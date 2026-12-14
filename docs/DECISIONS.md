@@ -8,3 +8,9 @@
 ## ADR-002: Windows Host Execution & Tooling
 - **Context:** Host is Windows with PowerShell execution policy restricting `npm.ps1`, `.venv` Python 3.12.16 (without `pip` module), Node v26.5.1, and no Docker/PostgreSQL/GPU.
 - **Decision:** Use `npm.cmd` / `npx.cmd` in PowerShell. Ensure `.venv` has package management (`ensurepip` or `uv`), maintain CPU-first defaults, and design PostgreSQL/LiveKit integrations with clean configuration boundaries plus local SQLite/WebSocket fallback modes so the full application runs natively on Windows without Docker.
+
+## ADR-003: Phase 1 Detector Backend Selection on Windows CPU
+- **Context:** Tested `torch==2.15.0+cpu` + `torchvision==0.29.2+cpu` + `rfdetr==1.13.2` and `onnxruntime==1.32.0` on the Windows host.
+- **Observed Blocker:** `torch` failed on import with `OSError: [WinError 126] ... Error loading torch\lib\shm.dll` and `onnxruntime==1.32.0` exited with code 1 on import.
+- **Decision:** Keep `RFDETRNanoAdapter` implemented in `vision/detection/adapters.py` (with graceful `MissingArtifactError` handling when `torch` DLLs cannot load) for Linux/CUDA/supported hosts, and retain `MobileNetSSDAdapter` (OpenCV DNN, `opencv-python==4.12.0.88`) as the verified, zero-blocker Windows CPU default backend.
+

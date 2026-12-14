@@ -3,14 +3,14 @@
 **Last updated:** 2026-12-15  
 **Current branch:** `dev`  
 **Baseline commit:** `00185fadf85a9fc971753f8fbc0a39c4e38e0dcb`  
-**Current phase:** Phase 0 — Research and Baseline Validation (Completed) → Starting Phase 1 — Computer Vision Engine
+**Current phase:** Phase 1 — Computer Vision Engine (Completed on Windows CPU; RF-DETR blocked on Windows `shm.dll`) → Starting Phase 2 — Real-Time Media and Streaming
 
 ## 1. Phase Summary
 
 | Phase | Name | Status | Notes |
 |---|---|---|---|
 | Phase 0 | Research and Baseline Validation | Completed | Baseline reproduced, tested, benchmarked, and upstream compatibility verified |
-| Phase 1 | Computer Vision Engine | Not Started | Next active phase: extract `vision/` engine, evaluate RF-DETR Nano vs MobileNet SSD, add CLI |
+| Phase 1 | Computer Vision Engine | Completed (CPU fallback) | `vision/` package, contracts, normalization, `SessionTracker`, `TemporalEventEngine`, CLI, 14/14 pytest, ruff clean. `RFDETRNano` adapter implemented; runtime blocked on Windows `torch\lib\shm.dll` (`WinError 126`) |
 | Phase 2 | Real-Time Media and Streaming | Not Started | LiveKit local/WSL2 or WebRTC/WebSocket streaming + bounded frame processing |
 | Phase 3 | Functional MVP and Persistence | Not Started | PostgreSQL/SQLAlchemy/Alembic (or local DB fallback documented if Postgres unavailable), temporal events, zone/line editor, redesigned UI |
 | Phase 4 | Persistent Visual Memory | Not Started | Keyframes, clips, retention, visual embeddings |

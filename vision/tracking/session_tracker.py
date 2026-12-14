@@ -1,0 +1,104 @@
+"""Session-scoped multi-object tracking using trackers.ByteTrackTracker."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from uuid import UUID
+
+import supervision as sv
+from trackers import ByteTrackTracker
+
+from vision.contracts import Detection
+from vision.detection import RawPredictions
+from vision.processing import normalize_boxes
+
+
+@dataclass(frozen=True, slots=True)
+class TrackerConfig:
+    """Configuration for session-scoped ByteTrack association."""
+
+    track_activation_threshold: float = 0.25
+    high_conf_det_threshold: float = 0.30
+    minimum_consecutive_frames: int = 1
+    lost_track_buffer: int = 30
+    minimum_iou_threshold: float = 0.30
+
+
+class SessionTracker:
+    """One ByteTrackTracker instance per processing session.
+
+    Track IDs are local to a session and never represent permanent identities.
+    """
+
+    def __init__(self, session_id: UUID, config: TrackerConfig | None = None) -> None:
+        self.session_id = session_id
+        self.config = config or TrackerConfig()
+        self._tracker = self._build_tracker()
+        self._class_names: dict[int, str] = {}
+
+    def _build_tracker(self) -> ByteTrackTracker:
+        return ByteTrackTracker(
+            track_activation_threshold=self.config.track_activation_threshold,
+            high_conf_det_threshold=self.config.high_conf_det_threshold,
+            minimum_consecutive_frames=self.config.minimum_consecutive_frames,
+            lost_track_buffer=self.config.lost_track_buffer,
+            minimum_iou_threshold=self.config.minimum_iou_threshold,
+        )
+
+    def reset(self, new_session_id: UUID | None = None) -> None:
+        """Reset tracker state on source discontinuity or seek."""
+        if new_session_id is not None:
+            self.session_id = new_session_id
+        self._tracker = self._build_tracker()
+        self._class_names.clear()
+
+    def update(
+        self,
+        predictions: RawPredictions,
+        width: int,
+        height: int,
+        display_threshold: float = 0.30,
+    ) -> list[Detection]:
+        """Associate detections with session-scoped track IDs.
+
+        Always calls tracker.update even when predictions are empty (valid blank frame).
+        Never call this for skipped frames or failed inference.
+        """
+        for cid, label in zip(predictions.class_ids, predictions.labels):
+            self._class_names[int(cid)] = label
+
+        if len(predictions.xyxy_px) == 0:
+            sv_dets = sv.Detections.empty()
+        else:
+            sv_dets = sv.Detections(
+                xyxy=predictions.xyxy_px,
+                confidence=predictions.confidences,
+                class_id=predictions.class_ids,
+            )
+
+        tracked = self._tracker.update(sv_dets)
+        if len(tracked) == 0:
+            return []
+
+        norm_boxes = normalize_boxes(tracked.xyxy, width, height)
+        results: list[Detection] = []
+        for idx in range(len(tracked)):
+            score = float(tracked.confidence[idx]) if tracked.confidence is not None else 0.0
+            if score < display_threshold:
+                continue
+            cid = int(tracked.class_id[idx]) if tracked.class_id is not None else 0
+            tid_raw = tracked.tracker_id[idx] if tracked.tracker_id is not None else None
+            tid = str(int(tid_raw)) if tid_raw is not None and int(tid_raw) >= 0 else None
+            x1, y1, x2, y2 = (float(v) for v in norm_boxes[idx])
+            if x2 <= x1 or y2 <= y1:
+                continue
+            label = self._class_names.get(cid, f"class_{cid}")
+            results.append(
+                Detection(
+                    class_id=cid,
+                    label=label,
+                    confidence=min(1.0, max(0.0, score)),
+                    xyxy=(x1, y1, x2, y2),
+                    track_id=tid,
+                )
+            )
+        return results
