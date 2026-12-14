@@ -2,14 +2,14 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
-class TimeBase(str, Enum):
+class TimeBase(StrEnum):
     """Explicit clock semantics for source timestamps."""
 
     FILE_PTS = "file_pts"
@@ -17,7 +17,7 @@ class TimeBase(str, Enum):
     ARRIVAL = "arrival"
 
 
-class SourceLifecycleState(str, Enum):
+class SourceLifecycleState(StrEnum):
     """Stream lifecycle states per PRD §17 and prompt §12.5."""
 
     IDLE = "idle"
@@ -34,7 +34,7 @@ class SourceLifecycleState(str, Enum):
     STOPPED = "stopped"
 
 
-class EventType(str, Enum):
+class EventType(StrEnum):
     """Canonical temporal event types."""
 
     OBJECT_APPEARED = "object_appeared"
@@ -51,7 +51,7 @@ class EventType(str, Enum):
     COVERAGE_INTERRUPTED = "coverage_interrupted"
 
 
-class CoverageStatus(str, Enum):
+class CoverageStatus(StrEnum):
     """Coverage state for temporal events."""
 
     COVERED = "covered"

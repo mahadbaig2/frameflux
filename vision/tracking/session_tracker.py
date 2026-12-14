@@ -63,7 +63,7 @@ class SessionTracker:
         Always calls tracker.update even when predictions are empty (valid blank frame).
         Never call this for skipped frames or failed inference.
         """
-        for cid, label in zip(predictions.class_ids, predictions.labels):
+        for cid, label in zip(predictions.class_ids, predictions.labels, strict=False):
             self._class_names[int(cid)] = label
 
         if len(predictions.xyxy_px) == 0:
