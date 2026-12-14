@@ -1,0 +1,53 @@
+"""Environment-based configuration for FrameFlux backend."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True, slots=True)
+class Settings:
+    """Application settings loaded from environment variables with safe local defaults."""
+
+    app_name: str = "FrameFlux API"
+    api_prefix: str = "/api/v1"
+    host: str = os.getenv("FRAMEFLUX_HOST", "127.0.0.1")
+    port: int = int(os.getenv("FRAMEFLUX_PORT", "8123"))
+
+    # Database: PostgreSQL in production/Compose, SQLite async fallback for local zero-dependency dev
+    database_url: str = os.getenv(
+        "FRAMEFLUX_DATABASE_URL",
+        "sqlite+aiosqlite:///./frameflux.db",
+    )
+
+    # Storage & Evidence
+    evidence_dir: Path = Path(os.getenv("FRAMEFLUX_EVIDENCE_DIR", ".data/evidence"))
+    uploads_dir: Path = Path(os.getenv("FRAMEFLUX_UPLOADS_DIR", ".data/uploads"))
+    max_upload_bytes: int = int(os.getenv("FRAMEFLUX_MAX_UPLOAD_BYTES", str(100 * 1024 * 1024)))
+    max_evidence_bytes: int = int(os.getenv("FRAMEFLUX_MAX_EVIDENCE_BYTES", str(2 * 1024 * 1024 * 1024)))
+    event_retention_days: int = int(os.getenv("FRAMEFLUX_EVENT_RETENTION_DAYS", "30"))
+    evidence_retention_days: int = int(os.getenv("FRAMEFLUX_EVIDENCE_RETENTION_DAYS", "7"))
+
+    # Vision engine defaults
+    default_model_id: str = os.getenv("FRAMEFLUX_DEFAULT_MODEL", "mobilenet-ssd")
+    default_device: str = os.getenv("FRAMEFLUX_DEFAULT_DEVICE", "cpu")
+    max_concurrent_sessions: int = int(os.getenv("FRAMEFLUX_MAX_SESSIONS", "4"))
+
+    # LiveKit (optional local SFU)
+    livekit_url: str = os.getenv("LIVEKIT_URL", "")
+    livekit_api_key: str = os.getenv("LIVEKIT_API_KEY", "")
+    livekit_api_secret: str = os.getenv("LIVEKIT_API_SECRET", "")
+
+    # Allowed CORS/WebSocket origins
+    allowed_origins: tuple[str, ...] = tuple(
+        o.strip()
+        for o in os.getenv(
+            "FRAMEFLUX_ALLOWED_ORIGINS",
+            "http://127.0.0.1:3000,http://localhost:3000",
+        ).split(",")
+        if o.strip()
+    )
+
+
+settings = Settings()

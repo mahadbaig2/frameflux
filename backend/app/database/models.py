@@ -1,0 +1,166 @@
+"""SQLAlchemy 2 ORM models for FrameFlux persistence."""
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from uuid import uuid4
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def _uuid_str() -> str:
+    return str(uuid4())
+
+
+class Base(DeclarativeBase):
+    """Declarative base for all FrameFlux models."""
+
+
+class VideoSource(Base):
+    """Registered video source (demo, file, webcam, screen, rtsp, rtmp)."""
+
+    __tablename__ = "video_sources"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    owner_id: Mapped[str] = mapped_column(String(64), default="local-operator", index=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    source_type: Mapped[str] = mapped_column(String(32), nullable=False)  # demo, file, webcam, screen, rtsp, rtmp
+    uri: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="idle")
+    config_revision: Mapped[int] = mapped_column(Integer, default=1)
+    config_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+    sessions: Mapped[list[StreamSession]] = relationship(back_populates="source", cascade="all, delete-orphan")
+
+
+class StreamSession(Base):
+    """Execution session for a video source."""
+
+    __tablename__ = "stream_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    source_id: Mapped[str] = mapped_column(ForeignKey("video_sources.id", ondelete="CASCADE"), index=True)
+    predecessor_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    config_revision: Mapped[int] = mapped_column(Integer, default=1)
+    model_id: Mapped[str] = mapped_column(String(64), default="mobilenet-ssd")
+    model_version: Mapped[str] = mapped_column(String(64), default="unknown")
+    time_base: Mapped[str] = mapped_column(String(32), default="file_pts")
+    status: Mapped[str] = mapped_column(String(32), default="starting")
+    termination_reason: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
+    stopped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    source: Mapped[VideoSource] = relationship(back_populates="sessions")
+    events: Mapped[list[TemporalEvent]] = relationship(back_populates="session", cascade="all, delete-orphan")
+
+
+class TemporalEvent(Base):
+    """Persisted temporal intelligence event with idempotency key."""
+
+    __tablename__ = "temporal_events"
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_temporal_event_idempotency"),
+        Index("ix_events_session_seq", "session_id", "confirmation_us"),
+        Index("ix_events_type_committed", "event_type", "committed_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    stream_id: Mapped[str] = mapped_column(String(36), index=True)
+    session_id: Mapped[str] = mapped_column(ForeignKey("stream_sessions.id", ondelete="CASCADE"), index=True)
+    source_name: Mapped[str] = mapped_column(String(200), default="Unknown")
+    track_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    object_class: Mapped[str] = mapped_column(String(120), nullable=False)
+    first_observed_us: Mapped[int] = mapped_column(Integer, default=0)
+    last_observed_us: Mapped[int] = mapped_column(Integer, default=0)
+    confirmation_us: Mapped[int] = mapped_column(Integer, default=0)
+    committed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
+    hit_count: Mapped[int] = mapped_column(Integer, default=1)
+    confidence_mean: Mapped[float] = mapped_column(Float, default=0.0)
+    confidence_max: Mapped[float] = mapped_column(Float, default=0.0)
+    rule_revision: Mapped[int] = mapped_column(Integer, default=1)
+    model_id: Mapped[str] = mapped_column(String(64), default="mobilenet-ssd")
+    model_version: Mapped[str] = mapped_column(String(64), default="unknown")
+    geometry_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    geometry_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    coverage_status: Mapped[str] = mapped_column(String(32), default="covered")
+    gap_flag: Mapped[bool] = mapped_column(Boolean, default=False)
+    reason: Mapped[str] = mapped_column(String(256), default="")
+    idempotency_key: Mapped[str] = mapped_column(String(256), nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+
+    session: Mapped[StreamSession] = relationship(back_populates="events")
+    evidence: Mapped[list[EventEvidence]] = relationship(back_populates="event", cascade="all, delete-orphan")
+
+
+class EventEvidence(Base):
+    """Private visual evidence (keyframe or clip) linked to a TemporalEvent."""
+
+    __tablename__ = "event_evidence"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    event_id: Mapped[str] = mapped_column(ForeignKey("temporal_events.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(32), default="keyframe")  # keyframe | clip
+    status: Mapped[str] = mapped_column(String(32), default="ready")  # pending | ready | failed | deleting
+    storage_key: Mapped[str] = mapped_column(String(500), nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    mime_type: Mapped[str] = mapped_column(String(64), default="image/jpeg")
+    width: Mapped[int] = mapped_column(Integer, default=0)
+    height: Mapped[int] = mapped_column(Integer, default=0)
+    caption: Mapped[str] = mapped_column(Text, default="")
+    embedding_model: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    embedding_json: Mapped[list[float] | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+
+    event: Mapped[TemporalEvent] = relationship(back_populates="evidence")
+
+
+class PipelinePreset(Base):
+    """Saved versioned pipeline configuration."""
+
+    __tablename__ = "pipeline_presets"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    config_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class AutomationRule(Base):
+    """Structured trigger-condition-action automation rule."""
+
+    __tablename__ = "automation_rules"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    object_class: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    action_type: Mapped[str] = mapped_column(String(32), default="internal_notification")  # internal_notification | webhook | save_evidence
+    destination: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    cooldown_sec: Mapped[int] = mapped_column(Integer, default=10)
+    last_triggered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    delivery_count: Mapped[int] = mapped_column(Integer, default=0)
+    last_status: Mapped[str] = mapped_column(String(64), default="idle")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

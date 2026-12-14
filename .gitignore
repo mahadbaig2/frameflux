@@ -44,4 +44,8 @@ next-env.d.ts
 .models/
 __pycache__/
 *.sqlite*
+*.db*
+.data/
+.pytest_cache/
+.ruff_cache/
 public/demo.mp4

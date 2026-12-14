@@ -1,0 +1,98 @@
+"""Temporal events query, filtering, export, and deletion endpoints."""
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import delete, desc, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.app.database import TemporalEvent, get_db
+
+router = APIRouter(tags=["events"])
+
+
+def _serialize_event(row: TemporalEvent) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "stream_id": row.stream_id,
+        "session_id": row.session_id,
+        "source_name": row.source_name,
+        "track_id": row.track_id,
+        "event_type": row.event_type,
+        "object_class": row.object_class,
+        "first_observed_us": row.first_observed_us,
+        "last_observed_us": row.last_observed_us,
+        "confirmation_us": row.confirmation_us,
+        "committed_at": row.committed_at.isoformat() if row.committed_at else None,
+        "hit_count": row.hit_count,
+        "confidence_mean": row.confidence_mean,
+        "confidence_max": row.confidence_max,
+        "rule_revision": row.rule_revision,
+        "model_id": row.model_id,
+        "model_version": row.model_version,
+        "geometry_id": row.geometry_id,
+        "geometry_name": row.geometry_name,
+        "coverage_status": row.coverage_status,
+        "gap_flag": row.gap_flag,
+        "reason": row.reason,
+        "idempotency_key": row.idempotency_key,
+    }
+
+
+@router.get("/events")
+async def list_events(
+    session_id: str | None = None,
+    stream_id: str | None = None,
+    event_type: str | None = None,
+    object_class: str | None = None,
+    q: str | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict[str, Any]]:
+    stmt = select(TemporalEvent).order_by(desc(TemporalEvent.committed_at))
+    if session_id:
+        stmt = stmt.where(TemporalEvent.session_id == session_id)
+    if stream_id:
+        stmt = stmt.where(TemporalEvent.stream_id == stream_id)
+    if event_type:
+        stmt = stmt.where(TemporalEvent.event_type == event_type)
+    if object_class:
+        stmt = stmt.where(TemporalEvent.object_class == object_class)
+    if q:
+        pattern = f"%{q}%"
+        stmt = stmt.where(
+            or_(
+                TemporalEvent.source_name.ilike(pattern),
+                TemporalEvent.object_class.ilike(pattern),
+                TemporalEvent.event_type.ilike(pattern),
+                TemporalEvent.reason.ilike(pattern),
+            )
+        )
+    stmt = stmt.offset(offset).limit(limit)
+    rows = (await db.execute(stmt)).scalars().all()
+    return [_serialize_event(r) for r in rows]
+
+
+@router.get("/events/{event_id}")
+async def get_event(event_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    row = await db.get(TemporalEvent, event_id)
+    if row is None:
+        raise HTTPException(404, "Event not found")
+    return _serialize_event(row)
+
+
+@router.delete("/events/{event_id}", status_code=204)
+async def delete_event(event_id: str, db: AsyncSession = Depends(get_db)) -> None:
+    row = await db.get(TemporalEvent, event_id)
+    if row is None:
+        raise HTTPException(404, "Event not found")
+    await db.delete(row)
+    await db.commit()
+
+
+@router.delete("/events", status_code=204)
+async def clear_events(db: AsyncSession = Depends(get_db)) -> None:
+    await db.execute(delete(TemporalEvent))
+    await db.commit()
