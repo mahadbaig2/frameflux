@@ -3,7 +3,7 @@
 **Last updated:** 2026-12-15  
 **Current branch:** `dev`  
 **Baseline commit:** `00185fadf85a9fc971753f8fbc0a39c4e38e0dcb`  
-**Current phase:** Phase 1 — Computer Vision Engine (Completed on Windows CPU; RF-DETR blocked on Windows `shm.dll`) → Starting Phase 2 — Real-Time Media and Streaming
+**Current phase:** Phases 0–3 Completed (Functional & Browser-Verified MVP); Phases 4–7 Core Implemented; Phase 6 Adaptive Benchmark Recorded
 
 ## 1. Phase Summary
 
@@ -11,13 +11,13 @@
 |---|---|---|---|
 | Phase 0 | Research and Baseline Validation | Completed | Baseline reproduced, tested, benchmarked, and upstream compatibility verified |
 | Phase 1 | Computer Vision Engine | Completed (CPU fallback) | `vision/` package, contracts, normalization, `SessionTracker`, `TemporalEventEngine`, CLI, 14/14 pytest, ruff clean. `RFDETRNano` adapter implemented; runtime blocked on Windows `torch\lib\shm.dll` (`WinError 126`) |
-| Phase 2 | Real-Time Media and Streaming | Not Started | LiveKit local/WSL2 or WebRTC/WebSocket streaming + bounded frame processing |
-| Phase 3 | Functional MVP and Persistence | Not Started | PostgreSQL/SQLAlchemy/Alembic (or local DB fallback documented if Postgres unavailable), temporal events, zone/line editor, redesigned UI |
-| Phase 4 | Persistent Visual Memory | Not Started | Keyframes, clips, retention, visual embeddings |
-| Phase 5 | Semantic Video Intelligence | Not Started | Hybrid retrieval, grounded assistant, retrieval evaluation |
-| Phase 6 | Adaptive Inference and Performance | Not Started | Motion/activity/pressure-aware sampling, ONNX Runtime benchmarks |
-| Phase 7 | Platform Expansion | Not Started | RTSP/RTMP, pipeline config UI, event automation, observability |
-| Phase 8 | Machine Learning Research | Not Started | Corpus evaluation, adaptive vs fixed-rate study, case study |
+| Phase 2 | Real-Time Media and Streaming | Completed (WS/HTTP + LiveKit grant) | Bounded 1-slot replaceable queue, executor-offloaded inference, WebSocket `/live`, LiveKit grant endpoint (LiveKit SFU unconfigured locally; WS/HTTP fallback verified) |
+| Phase 3 | Functional MVP and Persistence | Completed & Browser-Verified | FastAPI `/api/v1/*`, SQLAlchemy 2 + Alembic migrations, 8-route dark-first Next.js UI, Canvas overlays, Zone & Line editor, 18/18 pytest, 3/3 Playwright E2E |
+| Phase 4 | Persistent Visual Memory | Partially Implemented | Keyframe evidence capture, quota enforcement, private file serving, cascade deletion implemented; clip extraction & pgvector embeddings deferred |
+| Phase 5 | Semantic Video Intelligence | Partially Implemented | Hybrid SQL/text search (`/api/v1/search`) and grounded assistant (`/api/v1/assistant`) with citations & abstention implemented; VLM/vector recall eval deferred |
+| Phase 6 | Adaptive Inference and Performance | Measured (Negative Result on traffic) | `benchmarks/run_benchmarks.py` compared fixed 5/10 Hz vs motion-adaptive 10 Hz; continuous traffic prevented frame skipping |
+| Phase 7 | Platform Expansion | Partially Implemented | Model catalog, pipeline presets, automation rules CRUD, `/api/v1/metrics` implemented; live RTSP/RTMP ingest & Prometheus deferred |
+| Phase 8 | Machine Learning Research | Not Started | Deferred pending labeled multi-scene corpus |
 
 ## 2. Requirements Traceability Matrix
 

@@ -1,12 +1,22 @@
+import type { Metadata } from "next";
 import "./globals.css";
-export const metadata = {
-  title: "FrameFlux | Video intelligence",
-  description: "Monitor and review object tracks in local video.",
+
+export const metadata: Metadata = {
+  title: "FrameFlux | Real-Time Video Intelligence",
+  description:
+    "Open-source real-time video intelligence and continuous machine perception platform.",
 };
-export default function Layout({ children }: { children: React.ReactNode }) {
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
-    <html lang="en">
-      <body>{children}</body>
+    <html lang="en" className="dark">
+      <body className="min-h-screen bg-[#090C10] text-[#F0F4F8] antialiased">
+        {children}
+      </body>
     </html>
   );
 }

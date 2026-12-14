@@ -1,72 +1,97 @@
-# FrameFlux
+# FrameFlux — Intelligence in every stream
 
-Single-user local video monitor. The included demo starts automatically after setup.
-Open a browser-compatible video or choose **Use webcam** and grant camera permission.
-The monitor draws detected tracks, reports recent processing time and estimated inference FPS,
-and lets you change the sampling rate and confidence threshold. Event history supports filtering,
-JSON export and deletion. Selecting an available timestamp seeks the current video and starts a fresh session.
+Open-source, local-first real-time video intelligence and continuous machine perception platform.
 
-## Setup
+FrameFlux transforms continuous video streams (demo clips, local files, webcams, screen shares) into structured, searchable, and actionable temporal events using a decoupled **Media / Intelligence / Control** architecture.
 
-Use Linux with Node 24, npm, Python 3.12, uv, Bash, curl and OpenCV's system libraries
-(libGL and GLib). Use a Chromium browser with H.264 playback. From the repository root run
+## Implemented Capabilities
 
+- **Standalone Computer Vision Engine (`vision/`)**: Typed `DetectorAdapter` interface (`MobileNetSSDAdapter` verified on CPU, `RFDETRNanoAdapter` implemented for supported PyTorch hosts), `ByteTrackTracker` session association, frame normalization, and `python -m vision process` CLI.
+- **Bounded Real-Time Processing (`backend/`)**: FastAPI `/api/v1/*` control plane with a single-slot replaceable frame buffer (`capacity=1`), executor-offloaded inference, WebSocket live event/prediction streaming (`/api/v1/sessions/{id}/live`), and LiveKit room token minting (`/api/v1/sessions/{id}/grant`).
+- **Temporal Event Engine**: State machine with confirmation windows, occlusion bridging, coverage-gap interruption, polygon zones, counting lines, and idempotency keys persisted via SQLAlchemy 2 + Alembic (SQLite async local default, PostgreSQL + pgvector ready via `docker-compose.yml`).
+- **Visual Memory & Grounded Assistant**: Opt-in private keyframe evidence capture with quota enforcement, hybrid SQL + text search (`/api/v1/search`), and an evidence-grounded assistant (`/api/v1/assistant`) with explicit citations and abstention.
+- **Dark-First Developer UI (`app/`)**: 8-route Next.js App Router interface with Overview, Live Monitor (HTML5 `<canvas>` overlays + interactive Zone & Counting Line editor), Streams, Events Explorer (JSON/CSV export), Visual Memory, Video Assistant, Pipelines & Automation Rules, and Settings.
+
+## Architecture
+
+```mermaid
+flowchart TB
+  subgraph Media["Media Plane"]
+    M[Camera / Screen / File] --> P[Original Browser Playback]
+    M --> Q[Bounded Latest-Frame Buffer]
+  end
+  subgraph Intelligence["Intelligence Plane (vision/)"]
+    Q --> I[DetectorAdapter + ByteTrack]
+    I --> E[TemporalEventEngine]
+  end
+  subgraph Control["Control Plane (backend/ & app/)"]
+    API[FastAPI /api/v1 + WebSocket] --> DB[(SQLite / PostgreSQL)]
+    E -->|Confirmed Events| API
+    I -->|Transient Predictions| API
+    API --> UI[Next.js App Router UI]
+  end
+```
+
+## Quick Start (Windows PowerShell / Linux / macOS)
+
+### 1. Install Dependencies
+
+**Frontend (Node 20+):**
 ```sh
 npm ci
-uv venv --python 3.12 .venv
-uv pip sync requirements.txt
-.venv/bin/python fetch_assets.py
-bash run.sh
 ```
 
-Open http://localhost:3000 on the same machine. The launcher verifies assets,
-starts FastAPI on loopback port 8123 and runs Next.js on loopback port 3000.
-Ctrl+C stops the launcher. For production-mode local testing, stop development,
-run `npm run build`, then `bash run.sh start`. Running Next.js alone omits detection.
+**Python (3.12):**
+```sh
+python -m venv .venv
+# Windows PowerShell: .venv\Scripts\python.exe -m pip install -r requirements.txt
+# Linux/macOS: .venv/bin/pip install -r requirements.txt
+```
+Install backend packages (`sqlalchemy[asyncio]`, `alembic`, `aiosqlite`, `psycopg[binary]`, `livekit-api`, `httpx`, `python-multipart`, `pytest`, `ruff`) and fetch verified baseline assets:
+```sh
+.venv\Scripts\python.exe fetch_assets.py
+.venv\Scripts\alembic.exe upgrade head
+```
 
-## Verification
+### 2. Run the Application
+
+Start the FastAPI backend on `127.0.0.1:8123`:
+```sh
+.venv\Scripts\uvicorn.exe backend.app.main:app --host 127.0.0.1 --port 8123 --no-access-log
+```
+
+Start the Next.js frontend on `127.0.0.1:3000`:
+```sh
+npm.cmd run dev -- -H 127.0.0.1
+```
+
+Open **http://127.0.0.1:3000** in Chromium.
+
+### 3. Standalone Vision CLI
 
 ```sh
-npm run lint
-.venv/bin/python -m unittest
-npm run build
+.venv\Scripts\python.exe -m vision process --input public/demo.mp4 --model mobilenet-ssd --fps 5 --benchmark
 ```
 
-Tests exercise the actual model and ByteTrack on consecutive demo frames plus
-occlusion and loss transitions. To smoke-test manually, wait for labeled boxes,
-pause, open history, reload and check the records remain. Try a local video and
-seek. Test camera permissions and disconnect with a real device. Stop camera
-returns to the demo. Entering history pauses processing and releases the camera.
+## Verification & Testing
 
-## Implementation and limits
+- **Python unit & integration tests (18 tests):** `.venv\Scripts\python.exe -m pytest -v`
+- **Python lint:** `.venv\Scripts\ruff.exe check vision/ backend/`
+- **Frontend lint & typecheck & build:** `npm.cmd run lint`, `npx.cmd tsc --noEmit`, `npm.cmd run build`
+- **Playwright E2E browser tests (3 tests):** `npx.cmd playwright test`
 
-This first build uses a smaller local stack than the target in [PRD.md](PRD.md).
-The browser plays original video, samples a maximum 640-pixel JPEG and waits for
-each response before sending another frame. Next proxies requests to a single
-Python worker. OpenCV MobileNet SSD recognizes 20 VOC classes. ByteTrack associates
-detections and a confirmed track triggers an appearance. Two seconds without a
-visible match triggers loss at the last visible offset. Threshold changes can
-cause visibility changes. Gaps over 1.5 seconds clear the visible set.
-Frame times are browser playback offsets. Boxes expire after 300 ms on files
-and 500 ms on cameras, so low sampling rates can produce intermittent boxes.
-Processing time includes server decode and tracking. It excludes network latency.
+## Screenshots
 
-Run only on a trusted local machine. There is no login or tenant isolation.
-If accessed remotely, JPEG frames and filenames go to the machine running Python.
-No audio is requested and sampled frames are not written to disk. SQLite keeps
-the latest 500 event rows including source names in events.sqlite across restarts.
-Use Clear all to delete history. Disable query logging in any additional proxy.
-The default launcher suppresses API access logs. A browser refresh cannot restore a
-local file handle. Demo playback loops and creates new events on each pass.
+- [Overview Dashboard](docs/screenshots/overview.png)
+- [Live Monitor with Canvas Detections](docs/screenshots/monitor.png)
+- [Mobile Responsive Monitor (390×844)](docs/screenshots/mobile-monitor.png)
 
-The detector is a CPU baseline. RF-DETR evaluation, LiveKit, PostgreSQL,
-multi-user security, retained evidence, search and the full PRD performance
-and recovery gates remain future work.
+## Branching Strategy
 
-## Local assets
+`dev` → `staging` → `production` (preserving `main`).
 
-[MobileNet SSD](https://github.com/chuanqi305/MobileNet-SSD) and the
-[ImageAI traffic example](https://github.com/OlafenwaMoses/ImageAI/tree/master/data-videos)
-are downloaded separately with SHA-256 verification. The clip bears a WildFilmsIndia
-watermark. The repository excludes downloaded assets. Verify media and weight
-rights before redistribution or public use. Use only authorized video.
+## Security & Privacy Defaults
+
+- Video-only capture (audio disabled by default).
+- Continuous recording disabled by default; keyframe evidence is opt-in and quota-bounded.
+- Local-first execution with zero mandatory external AI APIs.
