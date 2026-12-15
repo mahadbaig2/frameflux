@@ -48,7 +48,7 @@ python -m venv .venv
 # Windows PowerShell: .venv\Scripts\python.exe -m pip install -r requirements.txt
 # Linux/macOS: .venv/bin/pip install -r requirements.txt
 ```
-Install backend packages (`sqlalchemy[asyncio]`, `alembic`, `aiosqlite`, `psycopg[binary]`, `livekit-api`, `httpx`, `python-multipart`, `pytest`, `ruff`) and fetch verified baseline assets:
+Use `requirements-dev.txt` in place of `requirements.txt` to install the test and benchmark dependencies. Fetch the verified assets and apply migrations:
 ```sh
 .venv\Scripts\python.exe fetch_assets.py
 .venv\Scripts\alembic.exe upgrade head
@@ -100,6 +100,14 @@ With both services running, set TEST_LIVEKIT=1 and run
 for ten five-second control-plane interruptions. Tests use Chrome fake video
 and write events to the running backend. Use a separate test database to
 keep those events out of personal history.
+
+### Event review
+
+Open Event Explorer to filter by source, local calendar date and event type.
+Select an event to inspect its coverage and session settings. Linked files
+open at the confirmation timestamp. Older events without stored media
+associations and live sessions without recordings show their playback status.
+Uploads remain available for one hour.
 
 ### 3. Standalone Vision CLI
 

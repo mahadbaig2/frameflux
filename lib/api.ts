@@ -15,7 +15,39 @@ export interface ApiSource {
   updated_at: string | null;
 }
 
+export interface SessionDiagnostics {
+  input_fps: number;
+  effective_fps: number;
+  target_fps: number;
+  inference_p50_ms: number;
+  inference_p95_ms: number;
+  worker_p95_ms: number;
+  window_samples: number;
+  queue_depth: number;
+  queue_high_water: number;
+  in_flight: boolean;
+  failed_inferences: number;
+  persistence_retries: number;
+  lost_events: number;
+  completed_frames: number;
+  skipped_frames: number;
+  dropped_frames: number;
+  worker_alive: boolean;
+  last_result_ms_ago: number | null;
+}
+
 export interface ApiEvent {
+  playback?: {
+    status: "available" | "expired" | "missing" | "not_recorded" | "unknown";
+    url?: string;
+    kind?: string;
+    fps?: number;
+    threshold?: number;
+    expires_at?: string;
+  };
+  session_status?: string;
+  termination_reason?: string;
+  config_revision?: number;
   id: string;
   stream_id: string;
   session_id: string;
@@ -191,9 +223,15 @@ export const api = {
       keepalive: true,
       method: "DELETE",
     }),
-  listEvents: (params?: { q?: string; event_type?: string; limit?: number }) => {
+  getSession: (id: string, signal?: AbortSignal) =>
+    request<{diagnostics: SessionDiagnostics | null}>(`/sessions/${id}`, { signal }),
+  listEvents: (params?: { q?: string; event_type?: string; limit?: number; offset?: number;
+    stream_id?: string; session_id?: string; since?: string; until?: string }) => {
     const sp = new URLSearchParams();
     if (params?.q) sp.set("q", params.q);
+    for (const key of ["offset", "stream_id", "session_id", "since", "until"] as const) {
+      if (params?.[key]) sp.set(key, String(params[key]));
+    }
     if (params?.event_type) sp.set("event_type", params.event_type);
     if (params?.limit) sp.set("limit", String(params.limit));
     const qs = sp.toString();

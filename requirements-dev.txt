@@ -1,0 +1,6 @@
+-r requirements.txt
+httpx==0.29.0
+psutil==7.2.2
+pytest==9.2.0
+ruff==0.17.7
+websockets==17.4

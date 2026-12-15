@@ -1,44 +1,54 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, Search, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
-import { api, type ApiEvent } from "@/lib/api";
+import { label, playbackStatus, Review } from "./Review";
+import { api, type ApiSource, type ApiEvent } from "@/lib/api";
 
 export default function EventsPage() {
   const [events, setEvents] = useState<ApiEvent[]>([]);
   const [query, setQuery] = useState("");
   const [eventType, setEventType] = useState("");
 
-  const load = useCallback(async () => {
-    try {
-      const data = await api.listEvents({
-        q: query.trim() || undefined,
-        event_type: eventType || undefined,
-        limit: 100,
-      });
-      setEvents(data);
-    } catch {
-      // ignore
-    }
-  }, [query, eventType]);
+  const [selected, setSelected] = useState<ApiEvent | null>(null);
+  const [sources, setSources] = useState<ApiSource[]>([]);
+  const [stream, setStream] = useState("");
+  const [date, setDate] = useState("");
+  const [page, setPage] = useState(0);
+  const [more, setMore] = useState(false);
+  const [revision, refresh] = useState(0);
+  const [error, setError] = useState("");
+  const size = 30;
+
+  const load = () => { setPage(0); refresh((x) => x + 1); };
+
+  useEffect(() => {
+    api.listSources().then(setSources).catch(() => setError("Could not load sources."));
+  }, []);
 
   useEffect(() => {
     let active = true;
-    api
-      .listEvents({
+    const start = date ? new Date(date + "T00:00:00") : undefined;
+    const end = start ? new Date(start) : undefined;
+    if (end) end.setDate(end.getDate() + 1);
+    const timer = window.setTimeout(() => {
+      api.listEvents({
         q: query.trim() || undefined,
-        event_type: eventType || undefined,
-        limit: 100,
-      })
-      .then((data) => {
-        if (active) setEvents(data);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [query, eventType]);
+        event_type: eventType || undefined, stream_id: stream || undefined,
+        since: start?.toISOString(), until: end?.toISOString(),
+        offset: page * size, limit: size + 1,
+      }).then((data) => {
+        if (!active) return;
+        setError("");
+        setMore(data.length > size);
+        setEvents(data.slice(0, size));
+      }).catch(() => {
+        if (active) setError("Could not refresh event history. Displayed results may be outdated.");
+      });
+    }, 150);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [query, eventType, stream, date, page, revision]);
 
   function exportCsv() {
     const header = "id,event_type,object_class,track_id,confidence_max,offset_s,source_name,committed_at\n";
@@ -106,13 +116,25 @@ export default function EventsPage() {
             type="text"
             placeholder="Filter by class, source, or reason..."
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            aria-label="Search history"
+            onChange={(e) => { setPage(0); setQuery(e.target.value); }}
             className="w-full rounded-md border border-[#252D38] bg-[#10151B] pl-8 pr-3 py-2 text-xs text-[#F0F4F8]"
           />
         </div>
         <select
+          aria-label="Source" value={stream}
+          className="max-w-48 rounded-md border border-[#252D38] bg-[#10151B] px-3 py-2 text-xs"
+          onChange={(e) => { setStream(e.target.value); setPage(0); }}>
+          <option value="">All sources</option>
+          {sources.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}
+        </select>
+        <input type="date" aria-label="Local event date" value={date}
+          className="rounded-md border border-[#252D38] bg-[#10151B] px-3 py-2 text-xs [color-scheme:dark]"
+          onChange={(e) => { setDate(e.target.value); setPage(0); }} />
+        <select
           value={eventType}
-          onChange={(e) => setEventType(e.target.value)}
+          aria-label="Event type"
+          onChange={(e) => { setPage(0); setEventType(e.target.value); }}
           className="rounded-md border border-[#252D38] bg-[#10151B] px-3 py-2 text-xs text-[#F0F4F8]"
         >
           <option value="">All event types</option>
@@ -125,6 +147,8 @@ export default function EventsPage() {
         </select>
       </div>
 
+      {error && <p role="alert" className="mb-3 text-xs text-[#FBBF24]">{error}</p>}
+      {selected && <Review event={selected} close={() => setSelected(null)} />}
       <section className="rounded-lg border border-[#252D38] bg-[#10151B] overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead className="border-b border-[#252D38] bg-[#151B23] text-[#94A3B8]">
@@ -149,7 +173,10 @@ export default function EventsPage() {
               events.map((ev) => (
                 <tr key={ev.id} className="hover:bg-[#151B23]/50">
                   <td className="px-4 py-2.5 font-mono-telemetry text-[#2DD4BF]">
-                    {ev.event_type}
+                    <button className="text-left capitalize hover:underline" onClick={() => setSelected(ev)}>
+                      {label(ev.event_type).replace("object ", "")}
+                    </button>
+                    <div className="mt-1 text-[10px] text-[#94A3B8]">{ev.committed_at && new Date(ev.committed_at).toLocaleString()}</div>
                   </td>
                   <td className="px-4 py-2.5 capitalize">
                     {ev.object_class} {ev.track_id ? `#${ev.track_id}` : ""}
@@ -158,7 +185,10 @@ export default function EventsPage() {
                     {Math.round(ev.confidence_max * 100)}%
                   </td>
                   <td className="px-4 py-2.5 font-mono-telemetry">
-                    {(ev.confirmation_us / 1_000_000).toFixed(2)}s
+                    <button onClick={() => setSelected(ev)} className="whitespace-nowrap text-left hover:underline">
+                      {(ev.confirmation_us / 1_000_000).toFixed(2)}s
+                      <span className={ev.playback?.url ? "block text-[#2DD4BF]" : "block text-[#94A3B8]"}>{playbackStatus(ev)}</span>
+                    </button>
                   </td>
                   <td className="px-4 py-2.5 text-[#94A3B8]">{ev.source_name}</td>
                   <td className="px-4 py-2.5 font-mono-telemetry text-[#94A3B8]">
@@ -180,6 +210,12 @@ export default function EventsPage() {
           </tbody>
         </table>
       </section>
+      <nav aria-label="History pages" className="mt-3 flex flex-wrap items-center gap-4 text-xs text-[#94A3B8]">
+        <span className="mr-auto">Page {page + 1} · {events.length} events · Exports use the current page</span>
+        <button onClick={load}>Latest</button>
+        <button disabled={!page} className="disabled:opacity-40" onClick={() => setPage(page-1)}>Previous</button>
+        <button disabled={!more} className="disabled:opacity-40" onClick={() => setPage(page+1)}>Next</button>
+      </nav>
     </AppShell>
   );
 }

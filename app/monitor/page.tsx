@@ -1,6 +1,7 @@
 "use client";
 
 import { MissingLiveKit, publishVideo } from "../../lib/livekit";
+import { Diagnostics } from "./Diagnostics";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
@@ -316,7 +317,7 @@ export default function LiveMonitorPage() {
           signal.throwIfAborted();
           const url = new URL(started.ws_path, window.location.href);
           url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
-          if (["localhost", "127.0.0.1"].includes(url.hostname)) url.host = "127.0.0.1:8123";
+          if (["localhost", "127.0.0.1"].includes(url.hostname)) url.host = process.env.NEXT_PUBLIC_FRAMEFLUX_WS_HOST ?? "127.0.0.1:8123";
           const ws = new WebSocket(url);
           socket = ws;
           const opening = window.setTimeout(interrupt, 10000);
@@ -334,7 +335,7 @@ export default function LiveMonitorPage() {
             if (msg.session_id !== sid) return;
             if (msg.state === "failed") { interrupt(); return; }
             if (msg.type === "event") {
-              void api.listEvents({ limit: 10 }).then(setLiveEvents).catch(() => {});
+              void api.listEvents({ limit: 10, session_id: sid }).then(setLiveEvents).catch(() => {});
             }
             if (v.seeking || v.paused || msg.type !== "prediction" || msg.frame_id <= lastFrame) return;
             lastFrame = msg.frame_id;
@@ -794,7 +795,7 @@ export default function LiveMonitorPage() {
                 </div>
               </div>
               <div className="p-3">
-                <div className="text-[11px] text-[#94A3B8]">Latency</div>
+                <div className="text-[11px] text-[#94A3B8]">Processing</div>
                 <div className="mt-0.5 font-mono-telemetry text-lg font-semibold">
                   {telemetry.ms ? `${telemetry.ms} ms` : "—"}
                 </div>
@@ -851,6 +852,7 @@ export default function LiveMonitorPage() {
         {/* Right Telemetry & Settings Sidebar */}
         {panelOpen && (
           <aside className="space-y-4">
+            {sessionId && <Diagnostics key={sessionId} sessionId={sessionId} />}
             <section className="rounded-lg border border-[#252D38] bg-[#10151B] p-4 space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-xs font-semibold uppercase tracking-wider text-[#94A3B8]">
@@ -870,6 +872,7 @@ export default function LiveMonitorPage() {
                   type="range"
                   min={30}
                   max={95}
+                  aria-label="Confidence threshold"
                   value={threshold}
                   onChange={(e) => setThreshold(Number(e.target.value))}
                   className="w-full accent-[#2DD4BF]"
@@ -885,6 +888,7 @@ export default function LiveMonitorPage() {
                   type="range"
                   min={1}
                   max={15}
+                  aria-label="Sample rate"
                   value={sampleRate}
                   onChange={(e) => setSampleRate(Number(e.target.value))}
                   className="w-full accent-[#2DD4BF]"
@@ -930,7 +934,7 @@ export default function LiveMonitorPage() {
                 ) : (
                   filteredDetections.map((det, idx) => (
                     <div
-                      key={`${det.track_id ?? idx}-${det.class_id}`}
+                      key={`${det.track_id ?? "untracked"}-${det.class_id}-${idx}`}
                       className="flex items-center justify-between px-4 py-2 text-xs"
                     >
                       <div className="flex items-center gap-2">

@@ -91,3 +91,29 @@ It does not emulate full network loss or a physical camera disconnect.
 A separate test killed the child process and verified API liveness, interrupted
 session status and replacement. RGB corner rotation and MP4 range reads
 and decoding are covered in backend/tests/test_native_media.py.
+
+## One-hour LiveKit stability run
+
+The Windows host published 108,000 synthetic 720p frames at 30 Hz using the
+demo traffic clip and sampled at 5 Hz. The API used an isolated SQLite
+database. The run included concurrent development work, dependency installs
+and tests, so it measures loaded-host behavior. This was the Milestone 1
+runtime before the Milestone 2 diagnostics and persistence changes.
+
+| Metric | Observed | PRD §35 gate |
+|---|---:|---:|
+| Duration | 3,600 s without a crash | 1 hour |
+| Predictions | 16,452 (4.57/s) | ≥4.75/s |
+| Inference p50 / p95 | 129.9 / 260.8 ms | p95 ≤180 ms |
+| SDK receipt to result p50 / p95 | 156.0 / 406.5 ms | Separate from capture-to-overlay |
+| API process-tree median RSS, minutes 10–15 / 55–60 | 420.3 / 203.9 MiB | Inspect final median against initial window |
+
+RSS decreased after Windows trimmed resident pages. These measurements do not
+establish retained heap size. No sustained RSS growth was observed. Throughput
+and inference latency missed the stated gates. There were 1,493 pending-frame
+replacements. Browser display FPS, optical latency and labeled accuracy were
+outside this harness.
+
+With local LiveKit running and `requirements-dev.txt` installed, run
+`python -m benchmarks.soak` from the repository root. The harness uses
+loopback port 8124 and writes samples and summary under `.models/`.
