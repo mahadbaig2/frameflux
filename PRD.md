@@ -1,4 +1,56 @@
-# FrameFlux — Intelligence in every stream
+# FrameFlux — Warehouse video search
+
+## Current product scope
+
+FrameFlux helps warehouse operators locate inventory movements and review the
+footage that supports them. The operator should be able to ask “When did
+SKU47 move?” and open a matching video segment. The previous general video
+intelligence design below remains an architectural reference. This scope
+takes precedence where the two differ.
+
+### Milestone 3 pilot
+
+| Area | Pilot requirement |
+|---|---|
+| Source | One camera view per query. Analyze a local H.264 MP4 or use the existing native LiveKit camera path. |
+| Route | Configure two distinct zones for the camera. The operator selects an origin and a destination at search time. |
+| Identity | Import a CSV of scans or record a scan in the UI. Each row links a unique scan ID, SKU and pallet or carton ID to an operator-confirmed origin zone entry. Track IDs are local to a session. |
+| Movement | Require a covered origin exit and subsequent destination entry for the same track and session. Stop the match on lost visibility, a coverage break, a competing scan or a return to the origin. |
+| Search | Accept a SKU or a simple movement question. Match the SKU exactly, ignoring case. Return the unit, route, source offsets and cited observations. Explain when the evidence is insufficient. |
+| Playback | Play the segment starting two seconds before departure and ending three seconds after arrival, within the linked recording. Access follows existing upload retention. Live sessions without recordings still provide observations, with playback unavailable. |
+| Observations | Label recorded-video offsets and application timestamps separately. The system has no absolute source clock for an uploaded recording unless a later integration supplies one. |
+| Scope | Local, single-operator pilot. Predictive maintenance, automated SKU recognition, continuous recording and building-wide tracking are future work. |
+
+CSV headers are `scan_id,sku,unit_id,entry_event_id`. The observation identifier
+comes from FrameFlux, so an external warehouse-management or barcode export
+requires an operator association in this pilot. Repeat imports with identical
+rows are idempotent. Conflicting associations are rejected.
+
+### Pilot acceptance
+
+- Using a staged or test recording, identify a unit in the origin zone,
+  associate a scan, and retrieve its destination observation and clip.
+- A different SKU, interrupted track, or covered destination event on another
+  track cannot return a matching movement.
+- Repeat a scan import, restart the API, and verify that results remain stable.
+- Verify uploaded playback, including an expired recording and live footage
+  with no retained clip.
+- Use LOCO for logistics detection evaluation and a labeled warehouse video
+  corpus for tracking and zone timing. A site pilot requires authorized
+  footage and a matching scan log. A seeded regression test verifies the
+  retrieval contract. Model accuracy and warehouse deployment are separate
+  acceptance checks.
+- Keep prior performance and hardware gates open until measured or explicitly
+  revised. Branch promotion for the warehouse pilot does not certify those gates.
+
+### Future fault review
+
+Join source video with asset-tagged maintenance and fleet records to answer
+questions about confirmed forklift faults. Visual stops, collisions and dropped
+loads are observations. Mechanical causes require a fault record or equivalent
+corroboration.
+
+## General architecture and historical requirements
 
 ## 1. Project metadata
 

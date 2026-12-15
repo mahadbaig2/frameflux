@@ -11,11 +11,12 @@ import av
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core import settings
-from backend.app.database import VideoSource, get_db
+from backend.app.database import TemporalEvent, VideoSource, get_db
+from backend.app.database.models import WarehouseScan
 
 router = APIRouter(tags=["sources"])
 
@@ -132,6 +133,8 @@ async def delete_source(source_id: str, db: AsyncSession = Depends(get_db)) -> N
     row = await db.get(VideoSource, source_id)
     if row is None:
         raise HTTPException(404, "Source not found")
+    entry_ids = select(TemporalEvent.id).where(TemporalEvent.stream_id == source_id)
+    await db.execute(delete(WarehouseScan).where(WarehouseScan.entry_event_id.in_(entry_ids)))
     await db.delete(row)
     await db.commit()
 

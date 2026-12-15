@@ -21,6 +21,7 @@ import { api, type ApiReadiness } from "@/lib/api";
 
 const NAV_ITEMS = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
+  { href: "/warehouse", label: "Warehouse Search", icon: Search },
   { href: "/monitor", label: "Live Monitor", icon: MonitorPlay },
   { href: "/streams", label: "Streams", icon: Radio },
   { href: "/events", label: "Events", icon: Activity },

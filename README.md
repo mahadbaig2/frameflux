@@ -4,6 +4,21 @@ Open-source, local-first real-time video intelligence and continuous machine per
 
 FrameFlux transforms continuous video streams (demo clips, local files, webcams, screen shares) into structured, searchable, and actionable temporal events using a decoupled **Media / Intelligence / Control** architecture.
 
+## Warehouse pilot
+
+1. Open an authorized recording or camera in the monitor. Draw and save two
+   zones for that source, then run analysis through a move.
+2. Open **Warehouse Search**, select the source and the two zones, and link the
+   scanned SKU and unit to its origin-zone observation. The page also imports
+   CSV logs with `scan_id,sku,unit_id,entry_event_id` headers.
+3. Ask “When did SKU47 move?” and review the cited clip. A match requires a
+   same-session track that exits the origin and enters the destination with
+   continuous coverage. Recorded clips use the original media and its expiry.
+   Live observations are searchable without a clip when no recording exists.
+
+Apply the latest Alembic migration before restarting an existing installation.
+See the warehouse scope in [PRD.md](PRD.md).
+
 ## Implemented Capabilities
 
 - **Standalone Computer Vision Engine (`vision/`)**: Typed `DetectorAdapter` interface (`MobileNetSSDAdapter` verified on CPU, `RFDETRNanoAdapter` implemented for supported PyTorch hosts), `ByteTrackTracker` session association, frame normalization, and `python -m vision process` CLI.

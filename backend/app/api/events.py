@@ -10,7 +10,7 @@ from sqlalchemy import delete, desc, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.database import StreamSession, TemporalEvent, get_db
-from backend.app.database.models import SessionMedia
+from backend.app.database.models import SessionMedia, WarehouseScan
 
 from .sources import upload_path
 
@@ -126,11 +126,13 @@ async def delete_event(event_id: str, db: AsyncSession = Depends(get_db)) -> Non
     row = await db.get(TemporalEvent, event_id)
     if row is None:
         raise HTTPException(404, "Event not found")
+    await db.execute(delete(WarehouseScan).where(WarehouseScan.entry_event_id == event_id))
     await db.delete(row)
     await db.commit()
 
 
 @router.delete("/events", status_code=204)
 async def clear_events(db: AsyncSession = Depends(get_db)) -> None:
+    await db.execute(delete(WarehouseScan))
     await db.execute(delete(TemporalEvent))
     await db.commit()

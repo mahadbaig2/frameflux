@@ -124,6 +124,19 @@ class TemporalEvent(Base):
     evidence: Mapped[list[EventEvidence]] = relationship(back_populates="event", cascade="all, delete-orphan")
 
 
+class WarehouseScan(Base):
+    """Operator-confirmed association between a scan and an observed zone entry."""
+
+    __tablename__ = "warehouse_scans"
+    scan_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    entry_event_id: Mapped[str] = mapped_column(
+        ForeignKey("temporal_events.id", ondelete="CASCADE"), unique=True
+    )
+    sku: Mapped[str] = mapped_column(String(80), index=True)
+    unit_id: Mapped[str] = mapped_column(String(80))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
 class EventEvidence(Base):
     """Private visual evidence (keyframe or clip) linked to a TemporalEvent."""
 
