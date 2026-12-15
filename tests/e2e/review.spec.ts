@@ -15,8 +15,8 @@ test("saved demo events open video at the confirmation offset", async ({ page })
   await button.click();
   const dialog = page.getByRole("dialog");
   const video = dialog.getByLabel("Event playback");
-  await expect.poll(async () => video.evaluate((element: HTMLVideoElement) =>
-    Math.abs(element.currentTime - offset))).toBeLessThan(0.06);
+  await expect.poll(async () => video.evaluate((element: HTMLVideoElement, expected) =>
+    Math.abs(element.currentTime - expected), offset)).toBeLessThan(0.06);
   await expect(dialog.getByText("Settings revision")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
