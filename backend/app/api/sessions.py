@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core import settings
 from backend.app.database import StreamSession, VideoSource, get_db
+from backend.app.database.models import SessionMedia
 from backend.app.streams import session_manager
 from vision.contracts import LineConfig, TimeBase, ZoneConfig
 
@@ -109,6 +110,7 @@ async def get_session(session_id: str, db: AsyncSession = Depends(get_db)) -> di
         "skipped_frames": managed.skipped_frames if managed else 0,
         "completed_frames": managed.completed_frames if managed else 0,
         "transport": managed.media_kind if managed else None,
+        "diagnostics": managed.diagnostics() if managed else None,
         "received_frames": managed.received_frames if managed else 0,
         "active_tracks": managed.active_tracks if managed else 0,
     }
@@ -165,13 +167,14 @@ class MediaInput(BaseModel):
 
 
 @router.post("/sessions/{session_id}/media")
-async def attach_media(session_id: str, media: MediaInput):
+async def attach_media(session_id: str, media: MediaInput, db: AsyncSession = Depends(get_db)):
     managed = session_manager.get(session_id)
     if not managed:
         raise HTTPException(404, "Session ended")
     async with managed.media_lock:
         if managed.media_kind or managed._closed or managed.frame_seq:
             raise HTTPException(409, "Input already selected or session ended")
+        expires_at = None
         if media.kind == "live":
             if not media.track_sid or not settings.livekit_url:
                 raise HTTPException(422, "LiveKit video track required")
@@ -181,13 +184,24 @@ async def attach_media(session_id: str, media: MediaInput):
             path = "public/demo.mp4"
             if media.kind == "file":
                 from .sources import upload_path
-                path = str(upload_path(media.upload_id))
+                video_file = upload_path(media.upload_id)
+                expires_at = datetime.fromtimestamp(video_file.stat().st_mtime + 3600, UTC)
+                path = str(video_file)
             args = ("file", path)
         managed.media_kind = media.kind
         try:
-            await asyncio.to_thread(managed.engine.call, *args)
+            attached = await asyncio.to_thread(managed.engine.call, *args)
+            if media.kind != "live":
+                managed.input_rate = float(attached)
         except RuntimeError as exc:
             raise HTTPException(503, "Media connection failed") from exc
+        db.add(SessionMedia(
+            session_id=session_id, kind=media.kind,
+            upload_id=str(media.upload_id) if media.kind == "file" else None,
+            expires_at=expires_at, fps=managed.target_fps, threshold=managed.display_threshold,
+        ))
+        await db.commit()
+        managed.media_expires = expires_at
         managed.last_heartbeat = time.monotonic()
         managed.media_task = asyncio.create_task(session_manager.consume(managed))
         return {"transport": media.kind}
@@ -271,6 +285,7 @@ async def session_live_ws(websocket: WebSocket, session_id: str) -> None:
                     if 0 <= t <= 864000:
                         if managed.position is not None:
                             managed.dropped_frames += 1
+                            managed.queue_high_water = 1
                         managed.position = t
                 except (KeyError, TypeError, ValueError):
                     continue

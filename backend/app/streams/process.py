@@ -92,7 +92,7 @@ async def _serve(pipe):
                         rgb, rgb.shape[1], rgb.shape[0], seq, stamp, engine.session_id, engine.stream_id, base
                     )
                     output = await asyncio.to_thread(engine.process_frame, frame)
-                    counters = (camera.received, camera.skipped, camera.dropped) if camera else None
+                    counters = (camera.received, camera.skipped, camera.dropped, camera.latest.qsize()) if camera else None
                     result = (
                         output,
                         rgb if args[-1] and output.events else None,

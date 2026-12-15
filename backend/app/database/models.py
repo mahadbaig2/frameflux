@@ -71,6 +71,20 @@ class StreamSession(Base):
     events: Mapped[list[TemporalEvent]] = relationship(back_populates="session", cascade="all, delete-orphan")
 
 
+class SessionMedia(Base):
+    """Immutable input identity and analysis settings for event review."""
+
+    __tablename__ = "session_media"
+    session_id: Mapped[str] = mapped_column(
+        ForeignKey("stream_sessions.id", ondelete="CASCADE"), primary_key=True
+    )
+    kind: Mapped[str] = mapped_column(String(16))
+    upload_id: Mapped[str | None] = mapped_column(String(36))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    fps: Mapped[float] = mapped_column(Float)
+    threshold: Mapped[float] = mapped_column(Float)
+
+
 class TemporalEvent(Base):
     """Persisted temporal intelligence event with idempotency key."""
 

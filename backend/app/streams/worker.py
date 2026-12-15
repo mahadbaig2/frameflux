@@ -5,6 +5,7 @@ import asyncio
 import hashlib
 import logging
 import time
+from collections import deque
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -14,7 +15,8 @@ from uuid import UUID, uuid4
 import cv2
 import numpy as np
 from fastapi import WebSocket
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 from backend.app.core import settings
 from backend.app.database import AsyncSessionLocal, EventEvidence, StreamSession, TemporalEvent, VideoSource
@@ -66,6 +68,13 @@ class ManagedSession:
     media_task: asyncio.Task | None = None
     cleanup: asyncio.Task | None = None
     media_kind: str = ""
+    media_expires: datetime | None = None
+    input_rate: float = 0.0
+    queued_samples: int = 0
+    persistence_retries: int = 0
+    lost_events: int = 0
+    queue_high_water: int = 0
+    timings: deque = field(default_factory=lambda: deque(maxlen=150))
     position: float | None = None
     received_frames: int = 0
     last_heartbeat: float = field(default_factory=time.monotonic)
@@ -80,6 +89,46 @@ class ManagedSession:
     _task: asyncio.Task[None] | None = None
     _wake: asyncio.Event = field(default_factory=asyncio.Event)
     _closed: bool = False
+
+
+    def diagnostics(self) -> dict[str, Any]:
+        samples = list(self.timings)
+        input_rate = self.input_rate
+        effective = 0.0
+        p50 = p95 = age = 0.0
+        if samples:
+            p50, p95 = np.percentile([s[2] for s in samples], (50, 95))
+            age = np.percentile([s[3] for s in samples], 95)
+        if len(samples) >= 2:
+            dt = max(0.001, samples[-1][0] - samples[0][0])
+            effective = (len(samples) - 1) / dt
+            if self.media_kind == "live":
+                input_rate = (samples[-1][1] - samples[0][1]) / dt
+        depth = int(self.pending is not None or self.position is not None or self.queued_samples > 0)
+        self.queue_high_water = max(self.queue_high_water, depth)
+        return {
+            "transport": self.media_kind or "http",
+            "input_fps": round(input_rate, 2),
+            "effective_fps": round(effective, 2),
+            "target_fps": self.target_fps,
+            "inference_p50_ms": round(float(p50), 2),
+            "inference_p95_ms": round(float(p95), 2),
+            "worker_p95_ms": round(float(age), 2),
+            "window_samples": len(samples),
+            "queue_depth": depth,
+            "queue_high_water": self.queue_high_water,
+            "in_flight": self.in_flight,
+            "failed_inferences": self.failed_inferences,
+            "persistence_retries": self.persistence_retries,
+            "lost_events": self.lost_events,
+            "received_frames": self.received_frames,
+            "completed_frames": self.completed_frames,
+            "skipped_frames": self.skipped_frames,
+            "dropped_frames": self.dropped_frames,
+            "worker_alive": self.engine.process.is_alive(),
+            "last_result_ms_ago": round((time.monotonic()-self.last_completed_wall)*1000)
+                if self.last_completed_wall else None,
+        }
 
 
 class SessionManager:
@@ -108,7 +157,7 @@ class SessionManager:
                 "skipped_frames": s.skipped_frames,
                 "completed_frames": s.completed_frames,
                 "active_tracks": s.active_tracks,
-                "queue_depth": 1 if s.pending is not None else 0,
+                **s.diagnostics(),
             }
             for s in self._sessions.values()
         ]
@@ -311,19 +360,32 @@ class SessionManager:
         live = managed.media_kind == "live"
         try:
             while not managed._closed:
+                if managed.media_expires and datetime.now(UTC) >= managed.media_expires:
+                    raise RuntimeError("Upload expired")
                 if time.monotonic() - managed.last_heartbeat > 20:
                     raise RuntimeError("Monitor heartbeat expired")
                 if not live and managed.position is None:
                     await asyncio.sleep(0.01)
                     continue
                 position, managed.position = managed.position, None
-                data = await asyncio.to_thread(managed.engine.call, "live" if live else "position",
-                                               position, managed.save_evidence)
+                managed.in_flight = True
+                try:
+                    data = await asyncio.to_thread(managed.engine.call, "live" if live else "position",
+                                                   position, managed.save_evidence)
+                except RuntimeError:
+                    managed.failed_inferences += 1
+                    raise
+                finally:
+                    managed.in_flight = False
                 if not data or managed._closed:
                     continue
                 result, rgb, counters, age = data
                 if counters:
-                    managed.received_frames, managed.skipped_frames, managed.dropped_frames = counters
+                    managed.received_frames, managed.skipped_frames, managed.dropped_frames, managed.queued_samples = counters
+                    if managed.dropped_frames:
+                        managed.queue_high_water = 1
+                else:
+                    managed.received_frames = result.prediction.frame_id + managed.dropped_frames
                 prediction = result.prediction.model_copy(update={"worker_age_ms": age})
                 managed.last_source_us = prediction.source_us
                 await self._handle_result(managed, prediction, result.events, rgb)
@@ -373,6 +435,7 @@ class SessionManager:
                 managed.inference_fps = 1.0 / dt
         managed.last_completed_wall = now
         managed.completed_frames += 1
+        managed.timings.append((now, managed.received_frames, prediction.inference_ms, prediction.worker_age_ms))
         managed.last_inference_ms = prediction.inference_ms
         managed.last_processing_ms = prediction.processing_ms
         managed.active_tracks = len(prediction.objects)
@@ -391,6 +454,21 @@ class SessionManager:
         events: list[TemporalEventContract],
         frame_rgb: np.ndarray | None,
     ) -> None:
+        for attempt in range(3):
+            try:
+                await self._write_events(managed, events, frame_rgb)
+                return
+            except OperationalError:
+                if attempt == 2:
+                    managed.lost_events += len(events)
+                    managed.state = SourceLifecycleState.DEGRADED
+                    logger.exception("Event writes exhausted retries for %s", managed.session_id)
+                    await self._broadcast_health(managed, "History write failed. Coverage may be incomplete.")
+                    return
+                managed.persistence_retries += 1
+                await asyncio.sleep(0.1 * 2**attempt)
+
+    async def _write_events(self, managed, events, frame_rgb):
         expires_at = datetime.now(UTC) + timedelta(days=settings.event_retention_days)
         async with AsyncSessionLocal() as db:
             for ev in events:
@@ -420,11 +498,15 @@ class SessionManager:
                     idempotency_key=ev.idempotency_key,
                     expires_at=expires_at,
                 )
-                db.add(row)
                 try:
-                    await db.flush()
+                    async with db.begin_nested():
+                        db.add(row)
+                        await db.flush()
                 except IntegrityError:
-                    await db.rollback()
+                    duplicate = await db.scalar(select(TemporalEvent.id).where(
+                        TemporalEvent.idempotency_key == ev.idempotency_key))
+                    if not duplicate:
+                        raise
                     continue
 
                 if managed.save_evidence and frame_rgb is not None:
@@ -451,7 +533,9 @@ class SessionManager:
             return
         raw_bytes = buf.tobytes()
         digest = hashlib.sha256(raw_bytes).hexdigest()
-        ev_id = str(uuid4())
+        if current_bytes + len(raw_bytes) > settings.max_evidence_bytes:
+            return
+        ev_id = str(ev.event_id)
         rel_key = f"{managed.session_id}/{ev_id}.jpg"
         dest = settings.evidence_dir / rel_key
         dest.parent.mkdir(parents=True, exist_ok=True)

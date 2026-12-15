@@ -1,20 +1,50 @@
 """Temporal events query, filtering, export, and deletion endpoints."""
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import delete, desc, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.database import TemporalEvent, get_db
+from backend.app.database import StreamSession, TemporalEvent, get_db
+from backend.app.database.models import SessionMedia
+
+from .sources import upload_path
 
 router = APIRouter(tags=["events"])
 
 
-def _serialize_event(row: TemporalEvent) -> dict[str, Any]:
+def playback_info(media: SessionMedia | None) -> dict[str, Any]:
+    if media is None:
+        return {"status": "unknown"}
+    info = {"kind": media.kind, "fps": media.fps, "threshold": media.threshold}
+    if media.kind == "live":
+        return {**info, "status": "not_recorded"}
+    if media.kind == "demo":
+        return {**info, "status": "available", "url": "/demo.mp4"}
+    if media.expires_at:
+        expiry = media.expires_at.replace(tzinfo=UTC)
+        info["expires_at"] = expiry.isoformat()
+        if expiry <= datetime.now(UTC):
+            return {**info, "status": "expired"}
+    try:
+        uid = UUID(media.upload_id or "")
+        upload_path(uid)
+    except (HTTPException, ValueError):
+        return {**info, "status": "missing"}
+    return {**info, "status": "available", "url": f"/api/v1/uploads/{uid}"}
+
+
+def _serialize_event(row: TemporalEvent, media=None, session=None) -> dict[str, Any]:
     return {
         "id": row.id,
+        "playback": playback_info(media),
+        "config_revision": session.config_revision if session else None,
+        "session_status": session.status if session else None,
+        "termination_reason": session.termination_reason if session else None,
         "stream_id": row.stream_id,
         "session_id": row.session_id,
         "source_name": row.source_name,
@@ -47,11 +77,20 @@ async def list_events(
     event_type: str | None = None,
     object_class: str | None = None,
     q: str | None = None,
+    since: datetime | None = None,
+    until: datetime | None = None,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict[str, Any]]:
-    stmt = select(TemporalEvent).order_by(desc(TemporalEvent.committed_at))
+    stmt = (select(TemporalEvent, SessionMedia, StreamSession)
+            .outerjoin(SessionMedia, SessionMedia.session_id == TemporalEvent.session_id)
+            .outerjoin(StreamSession, StreamSession.id == TemporalEvent.session_id)
+            .order_by(desc(TemporalEvent.committed_at), desc(TemporalEvent.id)))
+    if since:
+        stmt = stmt.where(TemporalEvent.committed_at >= since.astimezone(UTC))
+    if until:
+        stmt = stmt.where(TemporalEvent.committed_at < until.astimezone(UTC))
     if session_id:
         stmt = stmt.where(TemporalEvent.session_id == session_id)
     if stream_id:
@@ -71,8 +110,7 @@ async def list_events(
             )
         )
     stmt = stmt.offset(offset).limit(limit)
-    rows = (await db.execute(stmt)).scalars().all()
-    return [_serialize_event(r) for r in rows]
+    return [_serialize_event(*record) for record in (await db.execute(stmt)).all()]
 
 
 @router.get("/events/{event_id}")
@@ -80,7 +118,7 @@ async def get_event(event_id: str, db: AsyncSession = Depends(get_db)) -> dict[s
     row = await db.get(TemporalEvent, event_id)
     if row is None:
         raise HTTPException(404, "Event not found")
-    return _serialize_event(row)
+    return _serialize_event(row, await db.get(SessionMedia, row.session_id), await db.get(StreamSession, row.session_id))
 
 
 @router.delete("/events/{event_id}", status_code=204)
