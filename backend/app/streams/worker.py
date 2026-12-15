@@ -401,7 +401,7 @@ class SessionManager:
             try:
                 await asyncio.wait_for(managed._wake.wait(), 5)
             except TimeoutError:
-                if not managed.media_task and time.monotonic() - managed.last_heartbeat > 45:
+                if not managed.media_task and time.monotonic() - managed.last_heartbeat > 10:
                     managed.cleanup = asyncio.create_task(self.stop_session(str(managed.session_id), "idle_interrupted"))
                     return
                 continue

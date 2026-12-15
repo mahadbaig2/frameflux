@@ -36,6 +36,8 @@ test.describe("FrameFlux E2E Verification", () => {
     );
 
     await page.screenshot({ path: "docs/screenshots/monitor.png", fullPage: true });
+    await video.evaluate((element: HTMLVideoElement) => element.pause());
+    await expect.poll(async () => (await (await page.request.get("/api/v1/metrics")).json()).active_sessions).toBe(0);
     expect(errors).toEqual([]);
   });
 
@@ -53,6 +55,9 @@ test.describe("FrameFlux E2E Verification", () => {
       () => document.documentElement.scrollWidth > window.innerWidth + 2,
     );
     expect(overflow).toBe(false);
+    await expect(page.getByText(/Session .*File decoder/)).toBeVisible();
     await page.screenshot({ path: "docs/screenshots/mobile-monitor.png", fullPage: true });
+    await page.locator("video").evaluate((element: HTMLVideoElement) => element.pause());
+    await expect.poll(async () => (await (await page.request.get("/api/v1/metrics")).json()).active_sessions).toBe(0);
   });
 });

@@ -295,5 +295,5 @@ async def session_live_ws(websocket: WebSocket, session_id: str) -> None:
         pass
     finally:
         managed.subscribers.discard(websocket)
-        if not managed.subscribers and managed.media_kind and not managed._closed:
+        if not managed.subscribers and not managed._closed:
             await session_manager.stop_session(session_id, "socket_interrupted")
