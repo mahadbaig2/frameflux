@@ -61,6 +61,8 @@ class ManagedSession:
     dropped_frames: int = 0
     skipped_frames: int = 0
     completed_frames: int = 0
+    media_room: Any = None
+    media_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     failed_inferences: int = 0
     last_inference_ms: float = 0.0
     last_processing_ms: float = 0.0
@@ -160,6 +162,9 @@ class SessionManager:
         if managed is None:
             return False
         managed._closed = True
+        async with managed.media_lock:
+            if managed.media_room:
+                await managed.media_room.disconnect()
         managed.state = SourceLifecycleState.STOPPED
         managed._wake.set()
         if managed._task is not None:
@@ -168,11 +173,12 @@ class SessionManager:
                 await managed._task
             except asyncio.CancelledError:
                 pass
+        # Cancelling an await does not stop native inference already running in the executor.
+        await asyncio.to_thread(managed._executor.shutdown, wait=True, cancel_futures=True)
         closed_events = managed.engine.event_engine.close_session(max(0, managed.last_source_us))
         if closed_events:
             await self._persist_events(managed, closed_events, frame_rgb=None)
         managed.engine.close()
-        managed._executor.shutdown(wait=False, cancel_futures=True)
 
         async with AsyncSessionLocal() as db:
             row = await db.get(StreamSession, session_id)

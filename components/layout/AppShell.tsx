@@ -169,7 +169,7 @@ export function AppShell({
           </div>
           {!collapsed && health && (
             <div className="mt-1.5 font-mono-telemetry text-[11px] text-[#64748B]">
-              DB: {health.database} · LK: {health.livekit === "configured" ? "on" : "ws"}
+              DB: {health.database} · LK: {health.livekit === "configured" ? "configured" : "ws"}
             </div>
           )}
         </div>

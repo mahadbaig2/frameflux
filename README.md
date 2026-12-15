@@ -67,6 +67,24 @@ npm.cmd run dev -- -H 127.0.0.1
 
 Open **http://127.0.0.1:3000** in Chromium.
 
+### Optional local LiveKit transport
+
+Set `LIVEKIT_URL=ws://127.0.0.1:7880`, `LIVEKIT_API_KEY=frameflux`, and a private
+`LIVEKIT_API_SECRET` in the ignored root `.env` (generate with
+`python -c "import secrets; print(secrets.token_hex(32))"`). On Docker Desktop
+set `LIVEKIT_NODE_IP` to the Windows WSL virtual adapter IPv4 address.
+Check it after restarts with PowerShell
+`Get-NetIPAddress -AddressFamily IPv4 -InterfaceAlias '*WSL*'`.
+Use a private host interface reachable by both clients. The signaling port
+stays on localhost. Run `docker compose --profile media up -d livekit`
+and restart FastAPI after configuration changes.
+
+Open /monitor. The session label changes to LiveKit after a prediction returns.
+Sampled JPEG frames and predictions use reliable LiveKit WebRTC data streams.
+Session control and event history still use HTTP. If LiveKit is unavailable,
+the label shows HTTP/WS. To run the transport test with the app running,
+use `npx playwright test livekit.spec.ts` with `TEST_LIVEKIT=1`.
+
 ### 3. Standalone Vision CLI
 
 ```sh

@@ -1,5 +1,6 @@
 "use client";
 
+import { connectMonitor } from "../../lib/livekit";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
@@ -54,6 +55,7 @@ export default function LiveMonitorPage() {
 
   const [sourceMode, setSourceMode] = useState<SourceMode>(DEMO_SOURCE);
   const [registeredSource, setRegisteredSource] = useState<ApiSource | null>(null);
+  const [transport, setTransport] = useState("");
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [analyzing, setAnalyzing] = useState(true);
@@ -272,6 +274,7 @@ export default function LiveMonitorPage() {
     let activeSid: string | null = null;
     let timer: number | undefined;
     let expiry: number | undefined;
+    let media: Awaited<ReturnType<typeof connectMonitor>> = null;
     let ws: WebSocket | null = null;
     let lastSampledTime = -1;
     let lastCompletedWall = 0;
@@ -299,22 +302,34 @@ export default function LiveMonitorPage() {
         activeSid = started.session_id;
         setSessionId(activeSid);
 
-        // Open WebSocket for live event notifications
-        const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-        const wsHost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
-          ? `${window.location.hostname}:8123`
-          : window.location.host;
-        ws = new WebSocket(`${proto}//${wsHost}${started.ws_path}`);
-        ws.onmessage = (ev) => {
-          try {
-            const msg = JSON.parse(ev.data);
-            if (msg.type === "event") {
-              void api.listEvents({ limit: 10 }).then(setLiveEvents).catch(() => {});
+        media = await connectMonitor(activeSid).catch(() => null);
+        if (cancelled) {
+          media?.close();
+          return;
+        }
+        const fallback = () => {
+          media?.close();
+          media = null;
+          setTransport("HTTP/WS");
+          // Open WebSocket for live event notifications
+          const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+          const wsHost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
+            ? `${window.location.hostname}:8123`
+            : window.location.host;
+          ws = new WebSocket(`${proto}//${wsHost}${started.ws_path}`);
+          ws.onmessage = (ev) => {
+            try {
+              const msg = JSON.parse(ev.data);
+              if (msg.type === "event") {
+                void api.listEvents({ limit: 10 }).then(setLiveEvents).catch(() => {});
+              }
+            } catch {
+              // ignore malformed message
             }
-          } catch {
-            // ignore malformed message
-          }
+          };
+
         };
+        if (!media) fallback();
 
         const sample = async () => {
           if (cancelled || !activeSid || !v || !captureCtx) return;
@@ -337,12 +352,13 @@ export default function LiveMonitorPage() {
                   threshold: String(threshold / 100),
                   mode: "sync",
                 });
-                const res = await fetch(`/api/v1/sessions/${activeSid}/frame?${qs}`, {
+                const res = media ? await media.frame(blob, t) : await fetch(`/api/v1/sessions/${activeSid}/frame?${qs}`, {
                   method: "POST",
                   body: blob,
                 });
                 if (res.ok && !cancelled) {
                   const data = await res.json();
+                  if (media) setTransport("LiveKit");
                   const now = performance.now();
                   const objs: Detection[] = data.prediction?.objects ?? [];
                   detectionsRef.current = objs;
@@ -368,7 +384,7 @@ export default function LiveMonitorPage() {
               }
             }
           } catch {
-            // Keep playback independent of inference errors
+            if (!cancelled && media) fallback();
           } finally {
             if (!cancelled) {
               const wait = Math.max(20, 1000 / sampleRate - (performance.now() - tStart));
@@ -391,6 +407,8 @@ export default function LiveMonitorPage() {
       cancelled = true;
       window.clearTimeout(timer);
       window.clearTimeout(expiry);
+      media?.close();
+      setTransport("");
       ws?.close();
       if (activeSid) {
         void api.stopSession(activeSid).catch(() => {});
@@ -639,7 +657,7 @@ export default function LiveMonitorPage() {
                 )}
               </div>
               <div className="font-mono-telemetry text-[11px] text-[#94A3B8]">
-                {sessionId ? `Session ${sessionId.slice(0, 8)}` : "Standby"}
+                {sessionId ? `Session ${sessionId.slice(0, 8)} | ${transport || "Connecting"}` : "Standby"}
               </div>
             </div>
 

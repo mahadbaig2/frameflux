@@ -1,7 +1,10 @@
 """Session lifecycle, LiveKit grants, bounded frame ingest, and WebSocket live stream."""
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import asyncio
+import json
+import logging
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from typing import Any, Literal
 from uuid import UUID
@@ -125,13 +128,68 @@ async def create_livekit_grant(session_id: str) -> dict[str, Any]:
             "reason": "LiveKit server credentials not configured in environment.",
         }
     from livekit import api as lk_api
+    from livekit import rtc
 
-    token = (
-        lk_api.AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
-        .with_identity(f"browser-{session_id[:8]}")
-        .with_grants(lk_api.VideoGrants(room_join=True, room=f"frameflux-{session_id}", can_publish=True))
-        .to_jwt()
-    )
+    room_name = f"frameflux-{session_id}"
+    browser = f"browser-{session_id[:8]}"
+
+    def grant(identity: str) -> str:
+        return (
+            lk_api.AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
+            .with_identity(identity)
+            .with_ttl(timedelta(minutes=10))
+            .with_grants(lk_api.VideoGrants(room_join=True, room=room_name, can_publish=False,
+                                            can_publish_data=True))
+            .to_jwt()
+        )
+
+    async with managed.media_lock:
+        if session_manager.get(session_id) is not managed:
+            raise HTTPException(404, "Session ended")
+        if managed.media_room is None:
+            room = rtc.Room()
+            pending: set[asyncio.Task] = set()
+
+            async def infer(reader: rtc.ByteStreamReader) -> None:
+                try:
+                    async with asyncio.timeout(10):
+                        frame = bytearray()
+                        async for chunk in reader:
+                            if len(frame) + len(chunk) > 2_000_000:
+                                return
+                            frame.extend(chunk)
+                        t = float(reader.info.name.removesuffix(".jpg"))
+                        if not 0 <= t <= 864000:
+                            return
+                        result = await session_manager.process_frame_sync(
+                            session_id=session_id, rgb=_decode_jpeg_to_rgb(bytes(frame)),
+                            source_us=round(t * 1_000_000), time_base=TimeBase.FILE_PTS,
+                            threshold=managed.display_threshold,
+                        )
+                        if session_manager.get(session_id) is not managed:
+                            return
+                        await room.local_participant.send_text(
+                            json.dumps(result), topic="prediction",
+                            destination_identities=[browser], compress=False,
+                        )
+                except Exception:
+                    logging.exception("LiveKit frame failed")
+
+            def receive(reader: rtc.ByteStreamReader, identity: str) -> None:
+                if identity == browser and not pending:
+                    task = asyncio.create_task(infer(reader))
+                    pending.add(task)
+                    task.add_done_callback(pending.discard)
+
+            room.register_byte_stream_handler("frame", receive)
+            try:
+                await asyncio.wait_for(room.connect(settings.livekit_url, grant("worker")), 12)
+            except Exception as exc:
+                await room.disconnect()
+                raise HTTPException(503, "LiveKit worker unavailable") from exc
+            managed.media_room = room
+
+    token = grant(browser)
     return {
         "livekit_enabled": True,
         "url": settings.livekit_url,
