@@ -1,6 +1,7 @@
 """Model catalog, pipeline presets, and automation rules endpoints."""
 from __future__ import annotations
 
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
@@ -11,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.database import AutomationRule, PipelinePreset, get_db
+from vision.detection.warehouse import MODEL_PATH
 
 router = APIRouter(tags=["pipelines-and-rules"])
 
@@ -49,7 +51,16 @@ async def list_models() -> list[dict[str, Any]]:
     except (ImportError, OSError) as exc:
         rfdetr_reason = str(exc)
 
+    warehouse_ready = MODEL_PATH.is_file() and find_spec("onnxruntime") is not None
     return [
+        {
+            "id": "warehouse-loco",
+            "name": "Warehouse LOCO (CPU)",
+            "device": "cpu",
+            "license": "AGPL-3.0",
+            "available": warehouse_ready,
+            "reason": "Ready" if warehouse_ready else "Install the warehouse runtime and provision the optional model",
+        },
         {
             "id": "mobilenet-ssd",
             "name": "MobileNet SSD (VOC 20)",

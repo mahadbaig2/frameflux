@@ -358,6 +358,10 @@ def create_detector(spec: ModelSpecification) -> DetectorAdapter:
         adapter = MobileNetSSDAdapter()
     elif key in ("rfdetr-nano", "rfdetr_nano"):
         adapter = RFDETRNanoAdapter()
+    elif key == "warehouse-loco":
+        from .warehouse import WarehouseDetector
+
+        adapter = WarehouseDetector()
     else:
         raise ValueError(f"Unsupported model_id: {spec.model_id!r}")
     adapter.load(spec)

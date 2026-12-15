@@ -16,6 +16,11 @@ FrameFlux transforms continuous video streams (demo clips, local files, webcams,
    continuous coverage. Recorded clips use the original media and its expiry.
    Live observations are searchable without a clip when no recording exists.
 
+The Warehouse LOCO detector is optional. Install `requirements-warehouse.txt`,
+provision the pinned assets, and select **Warehouse LOCO (CPU)** in the monitor.
+The base detector remains available for existing sources. See the
+[warehouse validation guide](docs/WAREHOUSE_VALIDATION.md).
+
 Apply the latest Alembic migration before restarting an existing installation.
 See the warehouse scope in [PRD.md](PRD.md).
 

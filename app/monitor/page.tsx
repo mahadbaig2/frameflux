@@ -23,7 +23,7 @@ import {
   Upload,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
-import { api, type ApiEvent, type ApiSource } from "@/lib/api";
+import { api, type ApiEvent, type ApiModelInfo, type ApiSource } from "@/lib/api";
 import type { Detection, LineConfig, NormalizedPoint, ZoneConfig } from "@/types/contracts";
 
 type SourceMode =
@@ -66,6 +66,13 @@ export default function LiveMonitorPage() {
   const [aspectRatio, setAspectRatio] = useState(16 / 9);
 
   // Settings
+  const [models, setModels] = useState<ApiModelInfo[]>([]);
+  const [modelId, setModelId] = useState("");
+  useEffect(() => {
+    let active = true;
+    api.listModels().then(items => { if (active) setModels(items); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
   const [threshold, setThreshold] = useState(55);
   const [sampleRate, setSampleRate] = useState(5);
   const [showOverlays, setShowOverlays] = useState(true);
@@ -305,7 +312,7 @@ export default function LiveMonitorPage() {
         });
         try {
           const started = await api.startSession(registeredSource.id, {
-            threshold: threshold / 100, fps: sampleRate, save_evidence: saveEvidence,
+            model_id: modelId || undefined, threshold: threshold / 100, fps: sampleRate, save_evidence: saveEvidence,
             time_base: live ? "live_relative" : "file_pts",
             predecessor_id: previous.current, zones, lines,
           });
@@ -414,7 +421,7 @@ export default function LiveMonitorPage() {
       window.removeEventListener("pagehide", leave);
       leave();
     };
-  }, [playing, analyzing, registeredSource, sourceMode, threshold, sampleRate, saveEvidence, zones, lines, epoch]);
+  }, [playing, analyzing, registeredSource, sourceMode, modelId, threshold, sampleRate, saveEvidence, zones, lines, epoch]);
   async function startWebcam() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false });
@@ -863,6 +870,16 @@ export default function LiveMonitorPage() {
                 </span>
               </div>
 
+              <label className="grid gap-1 text-xs text-[#94A3B8]">
+                Detector
+                <select value={modelId} onChange={(event) => setModelId(event.target.value)}
+                  className="w-full rounded border border-[#334155] bg-[#151B23] p-2 text-[#F0F4F8]">
+                  <option value="">Source default</option>
+                  {models.map((model) => <option key={model.id} value={model.id} disabled={!model.available}>
+                    {model.name}{model.available ? "" : " · unavailable"}
+                  </option>)}
+                </select>
+              </label>
               <div>
                 <div className="flex justify-between text-xs mb-1">
                   <span className="text-[#94A3B8]">Confidence</span>
@@ -870,7 +887,7 @@ export default function LiveMonitorPage() {
                 </div>
                 <input
                   type="range"
-                  min={30}
+                  min={5}
                   max={95}
                   aria-label="Confidence threshold"
                   value={threshold}
