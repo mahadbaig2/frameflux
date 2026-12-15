@@ -276,7 +276,8 @@ class RFDETRNanoAdapter(DetectorAdapter):
             kwargs["pretrain_weights"] = spec.weights_path
         self._model = RFDETRNano(**kwargs)
         self._spec = spec
-        self._class_names = getattr(self._model, "class_names", {}) or {}
+        names = getattr(self._model, "class_names", {}) or {}
+        self._class_names = names if isinstance(names, dict) else dict(enumerate(names))
         try:
             import importlib.metadata as meta
 
@@ -328,7 +329,10 @@ class RFDETRNanoAdapter(DetectorAdapter):
         boxes, scores, cids, invalid_count = clip_and_filter_boxes(
             raw_boxes, scores, cids, frame.width, frame.height
         )
-        labels = [self._class_names.get(int(c), f"class_{int(c)}") for c in cids]
+        # Pretrained COCO uses sparse category IDs. Prefer SDK-resolved names.
+        names = getattr(detections, "data", {}).get("class_name")
+        resolved = dict(zip(detections.class_id, names)) if names is not None else self._class_names
+        labels = [str(resolved.get(int(c), f"class_{int(c)}")) for c in cids]
         return RawPredictions(
             xyxy_px=boxes,
             confidences=scores,

@@ -41,3 +41,35 @@ Executed on 2026-12-15 across the first 300 frames of `public/demo.mp4` (`mobile
 
 **Finding:** On `public/demo.mp4` (continuous highway traffic), motion-adaptive sampling did not skip frames because scene motion exceeded the threshold on every sample interval. Thus it did not achieve the PRD §37 ≥20% compute savings target on continuous-motion footage; fixed-rate 5 Hz remains the default baseline.
 
+
+## Milestone 1 CPU detector comparison, 2026-12-15
+
+Windows i7-1265U, same demo hash as above, RGB frames 0-89, batch one, score
+threshold 0.5, 30 warmups then 60 measured frames. Single exploratory run,
+cached weights, no decode, tracking, transport or rendering in the timings.
+MobileNet uses two OpenCV threads. Nano uses three CPU threads in PyTorch
+or ORT. ONNX includes normalization and score filtering but no final box
+conversion. System load was uncontrolled. Do not use this as a soak or accuracy gate.
+
+| Detector | Load s | First ms | p50 ms | p95 ms | Offline FPS |
+|---|---:|---:|---:|---:|---:|
+| MobileNet SSD | 0.20 | 439 | 55 | 222 | 12.00 |
+| RF-DETR Nano native | 20.58 | 1081 | 1022 | 1079 | 1.16 |
+| RF-DETR Nano ONNX CPU | 0.48 | 293 | 285 | 375 | 3.32 |
+
+Keep MobileNet as the local default. None passed the 180 ms p95 target
+in this run. Both Nano paths counted 1173 detections with counts agreeing
+on all 60 frames. This does not establish localization, class or tracking quality.
+No labeled ground truth, GPU or isolated inference server comparison in this run.
+The export is fixed at 384x384. Nano checkpoint SHA256
+d8d6b9ee57d4d0ed2b1f305163624712a0532cb7bce0c747317984fc5457440d.
+
+Use Python 3.12 with the project dependencies plus torch 2.15.0+cpu,
+torchvision 0.29.2+cpu, rfdetr 1.13.2, onnx 1.23.2, onnxscript 0.7.2 and
+onnxruntime 1.32.0. Provision models online first. Raw timings go to .models/.
+
+```sh
+python -m benchmarks.detectors --model mobilenet-ssd
+python -m benchmarks.detectors --model rfdetr-nano --export
+python -m benchmarks.detectors --model onnx
+```
