@@ -1,44 +1,36 @@
-// A monitor sends one sampled JPEG at a time, preserving the source playback clock.
-export async function connectMonitor(id: string) {
-  const response = await fetch(`/api/v1/sessions/${id}/grant`, { method: "POST" });
+import type { Room } from "livekit-client";
+
+// Publish a clone so ending an analysis session never stops the local preview.
+export async function publishVideo(id: string, stream: MediaStream, screen: boolean,
+                                   interrupted: () => void, signal: AbortSignal) {
+  const response = await fetch(`/api/v1/sessions/${id}/grant`, { method: "POST", signal });
   if (!response.ok) throw new Error("LiveKit grant failed");
   const grant = await response.json();
-  if (!grant.livekit_enabled) return null;
-  const { Room } = await import("livekit-client");
-  const room = new Room();
-  let pending: ((response: Response) => void) | undefined;
-  let fail: (() => void) | undefined;
-  room.registerTextStreamHandler("prediction", async (reader, sender) => {
-    if (sender.identity === "worker") pending?.(new Response(await reader.readAll()));
-  });
-  function close() {
-    fail?.();
+  if (!grant.livekit_enabled) throw new Error("Configure LiveKit to analyze camera or screen video.");
+  const sdk = await import("livekit-client");
+  signal.throwIfAborted();
+  const room: Room = new sdk.Room({ disconnectOnPageLeave: true });
+  const track = stream.getVideoTracks()[0].clone();
+  const close = () => {
+    room.removeAllListeners();
+    track.stop();
     void room.disconnect();
-  }
+  };
+  signal.addEventListener("abort", close, { once: true });
   try {
-    await room.connect(grant.url, grant.token);
+    await room.connect(grant.url, grant.token, { autoSubscribe: false, maxRetries: 0 });
+    signal.throwIfAborted();
+    room.on(sdk.RoomEvent.Disconnected, interrupted);
+    room.on(sdk.RoomEvent.Reconnecting, interrupted);
+    room.on(sdk.RoomEvent.LocalTrackUnpublished, interrupted);
+    const publication = await room.localParticipant.publishTrack(track, {
+      source: screen ? sdk.Track.Source.ScreenShare : sdk.Track.Source.Camera,
+      simulcast: false,
+      videoCodec: "vp8",
+    });
+    return publication.trackSid;
   } catch (error) {
     close();
     throw error;
   }
-  return {
-    close,
-    async frame(blob: Blob, time: number) {
-      let timer: number | undefined;
-      try {
-        return await new Promise<Response>((resolve, reject) => {
-          pending = resolve;
-          fail = () => reject(new Error("LiveKit frame delivery failed"));
-          timer = window.setTimeout(fail, 10000);
-          const file = new File([blob], `${time}.jpg`, { type: "image/jpeg" });
-          void room.localParticipant.sendFile(file, {
-            topic: "frame", destinationIdentities: ["worker"], compress: false,
-          }).catch(reject);
-        });
-      } finally {
-        window.clearTimeout(timer);
-        pending = fail = undefined;
-      }
-    },
-  };
 }

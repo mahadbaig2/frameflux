@@ -36,7 +36,6 @@ class Settings:
     # Vision engine defaults
     default_model_id: str = os.getenv("FRAMEFLUX_DEFAULT_MODEL", "mobilenet-ssd")
     default_device: str = os.getenv("FRAMEFLUX_DEFAULT_DEVICE", "cpu")
-    max_concurrent_sessions: int = int(os.getenv("FRAMEFLUX_MAX_SESSIONS", "4"))
 
     # LiveKit (optional local SFU)
     livekit_url: str = os.getenv("LIVEKIT_URL", "")

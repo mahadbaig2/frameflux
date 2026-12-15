@@ -167,6 +167,7 @@ export const api = {
       threshold?: number;
       fps?: number;
       time_base?: string;
+      predecessor_id?: string;
       save_evidence?: boolean;
       zones?: unknown[];
       lines?: unknown[];

@@ -5,9 +5,9 @@ import asyncio
 import hashlib
 import logging
 import time
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -27,8 +27,9 @@ from vision.contracts import (
     TimeBase,
     ZoneConfig,
 )
-from vision.engine import VisionEngine
 from vision.processing import FrameInput, rgb_to_bgr
+
+from .process import VisionProcess
 
 logger = logging.getLogger("frameflux.streams")
 
@@ -52,7 +53,8 @@ class ManagedSession:
     display_threshold: float
     target_fps: float
     save_evidence: bool
-    engine: VisionEngine
+    engine: VisionProcess
+    model_version: str
     state: SourceLifecycleState = SourceLifecycleState.STARTING
     pending: PendingFrame | None = None
     in_flight: bool = False
@@ -61,7 +63,11 @@ class ManagedSession:
     dropped_frames: int = 0
     skipped_frames: int = 0
     completed_frames: int = 0
-    media_room: Any = None
+    media_task: asyncio.Task | None = None
+    media_kind: str = ""
+    position: float | None = None
+    received_frames: int = 0
+    last_heartbeat: float = field(default_factory=time.monotonic)
     media_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     failed_inferences: int = 0
     last_inference_ms: float = 0.0
@@ -72,7 +78,6 @@ class ManagedSession:
     subscribers: set[WebSocket] = field(default_factory=set)
     _task: asyncio.Task[None] | None = None
     _wake: asyncio.Event = field(default_factory=asyncio.Event)
-    _executor: ThreadPoolExecutor = field(default_factory=lambda: ThreadPoolExecutor(max_workers=1, thread_name_prefix="ff-vision"))
     _closed: bool = False
 
 
@@ -82,6 +87,11 @@ class SessionManager:
     def __init__(self) -> None:
         self._sessions: dict[str, ManagedSession] = {}
         self._lock = asyncio.Lock()
+        self._idle: VisionProcess | None = None
+
+    def prewarm(self):
+        if self._idle is None:
+            self._idle = VisionProcess()
 
     def list_active(self) -> list[dict[str, Any]]:
         return [
@@ -121,22 +131,17 @@ class SessionManager:
         chosen_model = model_id or settings.default_model_id
 
         async with self._lock:
-            if len(self._sessions) >= settings.max_concurrent_sessions:
-                # Evict oldest session cleanly
-                oldest_id = next(iter(self._sessions))
-                await self._stop_unlocked(oldest_id, reason="evicted_capacity")
-
-            engine = VisionEngine.from_model_id(
-                model_id=chosen_model,
-                device=settings.default_device,
-                display_threshold=display_threshold,
-                stream_id=stream_id,
-                session_id=sid,
-            )
-            if zones is not None:
-                engine.event_engine.zones = zones
-            if lines is not None:
-                engine.event_engine.lines = lines
+            if self._sessions:
+                raise ValueError("Another session is active. Stop it before starting a new input.")
+            self.prewarm()
+            engine, self._idle = self._idle, None
+            options = dict(model_id=chosen_model, device=settings.default_device,
+                           display_threshold=display_threshold, stream_id=stream_id, session_id=sid)
+            try:
+                version = await asyncio.to_thread(engine.call, "load", options, zones, lines)
+            except BaseException:
+                await asyncio.to_thread(engine.kill)
+                raise
 
             managed = ManagedSession(
                 stream_id=stream_id,
@@ -146,7 +151,7 @@ class SessionManager:
                 display_threshold=display_threshold,
                 target_fps=target_fps,
                 save_evidence=save_evidence,
-                engine=engine,
+                engine=engine, model_version=version,
                 state=SourceLifecycleState.RUNNING,
             )
             managed._task = asyncio.create_task(self._worker_loop(managed), name=f"session-{sid}")
@@ -163,8 +168,9 @@ class SessionManager:
             return False
         managed._closed = True
         async with managed.media_lock:
-            if managed.media_room:
-                await managed.media_room.disconnect()
+            if managed.media_task:
+                managed.media_task.cancel()
+                await asyncio.gather(managed.media_task, return_exceptions=True)
         managed.state = SourceLifecycleState.STOPPED
         managed._wake.set()
         if managed._task is not None:
@@ -173,12 +179,16 @@ class SessionManager:
                 await managed._task
             except asyncio.CancelledError:
                 pass
-        # Cancelling an await does not stop native inference already running in the executor.
-        await asyncio.to_thread(managed._executor.shutdown, wait=True, cancel_futures=True)
-        closed_events = managed.engine.event_engine.close_session(max(0, managed.last_source_us))
+        try:
+            closed_events = await asyncio.wait_for(
+                asyncio.to_thread(managed.engine.call, "close", max(0, managed.last_source_us)), 2)
+            self._idle = managed.engine
+        except (RuntimeError, TimeoutError, ValueError):
+            await asyncio.to_thread(managed.engine.kill)
+            closed_events = []
+            reason = "worker_interrupted"
         if closed_events:
             await self._persist_events(managed, closed_events, frame_rgb=None)
-        managed.engine.close()
 
         async with AsyncSessionLocal() as db:
             row = await db.get(StreamSession, session_id)
@@ -202,9 +212,10 @@ class SessionManager:
         if managed is None or managed._closed:
             raise KeyError(f"Session {session_id} not active")
 
+        if managed.media_kind:
+            raise ValueError("Session already owns a media input")
         if threshold is not None:
             managed.display_threshold = threshold
-            managed.engine.display_threshold = threshold
 
         if source_us <= managed.last_source_us:
             managed.skipped_frames += 1
@@ -250,9 +261,10 @@ class SessionManager:
         if managed is None or managed._closed:
             raise KeyError(f"Session {session_id} not active")
 
+        if managed.media_kind:
+            raise ValueError("Session already owns a media input")
         if threshold is not None:
             managed.display_threshold = threshold
-            managed.engine.display_threshold = threshold
 
         if source_us <= managed.last_source_us:
             managed.skipped_frames += 1
@@ -275,7 +287,7 @@ class SessionManager:
         loop = asyncio.get_running_loop()
         managed.in_flight = True
         try:
-            res = await loop.run_in_executor(managed._executor, managed.engine.process_frame, frame_in)
+            res = await loop.run_in_executor(None, partial(managed.engine.call, "frame", frame_in, managed.display_threshold))
         finally:
             managed.in_flight = False
 
@@ -287,6 +299,32 @@ class SessionManager:
             "ms": round(res.prediction.processing_ms),
         }
 
+    async def consume(self, managed: ManagedSession) -> None:
+        live = managed.media_kind == "live"
+        try:
+            while not managed._closed:
+                if time.monotonic() - managed.last_heartbeat > 20:
+                    raise RuntimeError("Monitor heartbeat expired")
+                if not live and managed.position is None:
+                    await asyncio.sleep(0.01)
+                    continue
+                position, managed.position = managed.position, None
+                data = await asyncio.to_thread(managed.engine.call, "live" if live else "position",
+                                               position, managed.save_evidence)
+                if not data or managed._closed:
+                    continue
+                result, rgb, counters, age = data
+                if counters:
+                    managed.received_frames, managed.skipped_frames, managed.dropped_frames = counters
+                prediction = result.prediction.model_copy(update={"worker_age_ms": age})
+                managed.last_source_us = prediction.source_us
+                await self._handle_result(managed, prediction, result.events, rgb)
+        except Exception as exc:
+            logger.warning("Media session interrupted: %s", exc)
+            managed.state = SourceLifecycleState.FAILED
+            await self._broadcast_health(managed, "Media worker interrupted")
+            managed.cleanup = asyncio.create_task(self.stop_session(str(managed.session_id), "media_interrupted"))
+
     async def _worker_loop(self, managed: ManagedSession) -> None:
         loop = asyncio.get_running_loop()
         while not managed._closed:
@@ -297,7 +335,7 @@ class SessionManager:
                 managed.pending = None
                 managed.in_flight = True
                 try:
-                    res = await loop.run_in_executor(managed._executor, managed.engine.process_frame, item.frame)
+                    res = await loop.run_in_executor(None, partial(managed.engine.call, "frame", item.frame, managed.display_threshold))
                     await self._handle_result(managed, res.prediction, res.events, item.frame.rgb)
                 except Exception as exc:
                     managed.failed_inferences += 1
@@ -312,7 +350,7 @@ class SessionManager:
         managed: ManagedSession,
         prediction: PredictionMessage,
         events: list[TemporalEventContract],
-        rgb: np.ndarray,
+        rgb: np.ndarray | None,
     ) -> None:
         now = time.monotonic()
         if managed.last_completed_wall > 0:
@@ -329,7 +367,7 @@ class SessionManager:
         if events:
             await self._persist_events(managed, events, frame_rgb=rgb)
 
-        await self._broadcast(managed, prediction.model_dump(mode="json"))
+        await self._broadcast(managed, {**prediction.model_dump(mode="json"), "dropped_frames": managed.dropped_frames})
         for ev in events:
             await self._broadcast(managed, ev.model_dump(mode="json"))
 
@@ -445,7 +483,7 @@ class SessionManager:
         stale: list[WebSocket] = []
         for ws in list(managed.subscribers):
             try:
-                await ws.send_json(payload)
+                await asyncio.wait_for(ws.send_json(payload), 0.5)
             except Exception:
                 stale.append(ws)
         for ws in stale:
@@ -454,6 +492,9 @@ class SessionManager:
     async def shutdown_all(self) -> None:
         for sid in list(self._sessions.keys()):
             await self.stop_session(sid, reason="server_shutdown")
+        if self._idle:
+            await asyncio.to_thread(self._idle.kill)
+            self._idle = None
 
 
 session_manager = SessionManager()

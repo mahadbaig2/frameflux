@@ -1,6 +1,6 @@
 "use client";
 
-import { connectMonitor } from "../../lib/livekit";
+import { publishVideo } from "../../lib/livekit";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
@@ -27,7 +27,7 @@ import type { Detection, LineConfig, NormalizedPoint, ZoneConfig } from "@/types
 
 type SourceMode =
   | { kind: "demo"; name: string; url: string }
-  | { kind: "file"; name: string; url: string }
+  | { kind: "file"; uploadId: string; name: string; url: string }
   | { kind: "webcam"; name: string; stream: MediaStream }
   | { kind: "screen"; name: string; stream: MediaStream };
 
@@ -266,160 +266,153 @@ export default function LiveMonitorPage() {
     };
   }, [sourceMode]);
 
-  // Manage backend session + frame sampling loop
+  const [epoch, setEpoch] = useState(0);
+  const previous = useRef<string | undefined>(undefined);
+  const lifecycle = useRef(Promise.resolve());
+
   useEffect(() => {
-    if (!playing || !analyzing || !registeredSource) return;
-
-    let cancelled = false;
-    let activeSid: string | null = null;
-    let timer: number | undefined;
-    let expiry: number | undefined;
-    let media: Awaited<ReturnType<typeof connectMonitor>> = null;
-    let ws: WebSocket | null = null;
-    let lastSampledTime = -1;
-    let lastCompletedWall = 0;
-
     const v = videoRef.current;
-    if (!v) return;
-
-    const captureCanvas = document.createElement("canvas");
-    const captureCtx = captureCanvas.getContext("2d");
-
-    async function run() {
-      if (!registeredSource) return;
-      try {
-        const started = await api.startSession(registeredSource.id, {
-          threshold: threshold / 100,
-          fps: sampleRate,
-          save_evidence: saveEvidence,
-          zones,
-          lines,
-        });
-        if (cancelled) {
-          void api.stopSession(started.session_id).catch(() => {});
-          return;
-        }
-        activeSid = started.session_id;
-        setSessionId(activeSid);
-
-        media = await connectMonitor(activeSid).catch(() => null);
-        if (cancelled) {
-          media?.close();
-          return;
-        }
-        const fallback = () => {
-          media?.close();
-          media = null;
-          setTransport("HTTP/WS");
-          // Open WebSocket for live event notifications
-          const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-          const wsHost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
-            ? `${window.location.hostname}:8123`
-            : window.location.host;
-          ws = new WebSocket(`${proto}//${wsHost}${started.ws_path}`);
-          ws.onmessage = (ev) => {
-            try {
-              const msg = JSON.parse(ev.data);
-              if (msg.type === "event") {
-                void api.listEvents({ limit: 10 }).then(setLiveEvents).catch(() => {});
-              }
-            } catch {
-              // ignore malformed message
-            }
-          };
-
-        };
-        if (!media) fallback();
-
-        const sample = async () => {
-          if (cancelled || !activeSid || !v || !captureCtx) return;
-          const tStart = performance.now();
-          const t = v.currentTime;
-          try {
-            if (v.readyState >= 2 && !v.seeking && t > lastSampledTime) {
-              lastSampledTime = t;
-              const scale = Math.min(1, 640 / Math.max(v.videoWidth || 640, v.videoHeight || 360));
-              captureCanvas.width = Math.max(1, Math.round((v.videoWidth || 640) * scale));
-              captureCanvas.height = Math.max(1, Math.round((v.videoHeight || 360) * scale));
-              captureCtx.drawImage(v, 0, 0, captureCanvas.width, captureCanvas.height);
-
-              const blob = await new Promise<Blob | null>((done) =>
-                captureCanvas.toBlob(done, "image/jpeg", 0.82),
-              );
-              if (blob && !cancelled) {
-                const qs = new URLSearchParams({
-                  t: String(t),
-                  threshold: String(threshold / 100),
-                  mode: "sync",
-                });
-                const res = media ? await media.frame(blob, t) : await fetch(`/api/v1/sessions/${activeSid}/frame?${qs}`, {
-                  method: "POST",
-                  body: blob,
-                });
-                if (res.ok && !cancelled) {
-                  const data = await res.json();
-                  if (media) setTransport("LiveKit");
-                  const now = performance.now();
-                  const objs: Detection[] = data.prediction?.objects ?? [];
-                  detectionsRef.current = objs;
-                  setDetections(objs);
-                  setTelemetry((prev) => ({
-                    ms: data.ms ?? 0,
-                    fps: lastCompletedWall ? Math.min(sampleRate, 1000 / (now - lastCompletedWall)) : 0,
-                    dropped: prev.dropped,
-                  }));
-                  lastCompletedWall = now;
-
-                  window.clearTimeout(expiry);
-                  const budget = sourceMode.kind === "webcam" || sourceMode.kind === "screen" ? 500 : 350;
-                  expiry = window.setTimeout(() => {
-                    detectionsRef.current = [];
-                    setDetections([]);
-                  }, budget);
-
-                  if (data.changed) {
-                    void api.listEvents({ limit: 10 }).then(setLiveEvents).catch(() => {});
-                  }
-                }
-              }
-            }
-          } catch {
-            if (!cancelled && media) fallback();
-          } finally {
-            if (!cancelled) {
-              const wait = Math.max(20, 1000 / sampleRate - (performance.now() - tStart));
-              timer = window.setTimeout(sample, wait);
-            }
-          }
-        };
-
-        void sample();
-      } catch (err) {
-        if (!cancelled) {
-          setStatusMsg(err instanceof Error ? err.message : "Failed to start inference session");
-        }
-      }
-    }
-
-    void run();
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-      window.clearTimeout(expiry);
-      media?.close();
+    if (!v || !playing || !analyzing || !registeredSource) return;
+    const live = sourceMode.kind === "webcam" || sourceMode.kind === "screen";
+    const stop = new AbortController();
+    let interrupt = () => {};
+    const reset = () => {
+      detectionsRef.current = [];
+      setDetections([]);
       setTransport("");
-      ws?.close();
-      if (activeSid) {
-        void api.stopSession(activeSid).catch(() => {});
-      }
       setSessionId(null);
+      setTelemetry({ ms: 0, fps: 0, dropped: 0 });
     };
-  }, [playing, analyzing, registeredSource, sourceMode, threshold, sampleRate, saveEvidence, zones, lines]);
+    const leave = () => { stop.abort(); interrupt(); };
+    window.addEventListener("pagehide", leave);
 
+    lifecycle.current = lifecycle.current.then(async () => {
+      let since = 0;
+      let attempt = 0;
+      while (!stop.signal.aborted) {
+        const connection = new AbortController();
+        const { signal } = connection;
+        let sid: string | undefined;
+        let socket: WebSocket | undefined;
+        let timer: number | undefined;
+        let expiry: number | undefined;
+        let watchdog: number | undefined;
+        let lastFrame = 0;
+        let lastCompleted = 0;
+        let lastMessage = performance.now();
+        const disconnected = new Promise<void>((resolve) => {
+          interrupt = () => { connection.abort(); resolve(); };
+        });
+        try {
+          const started = await api.startSession(registeredSource.id, {
+            threshold: threshold / 100, fps: sampleRate, save_evidence: saveEvidence,
+            time_base: live ? "live_relative" : "file_pts",
+            predecessor_id: previous.current, zones, lines,
+          });
+          sid = started.session_id;
+          previous.current = sid;
+          if (stop.signal.aborted) return;
+          setSessionId(sid);
+          const track = live ? await publishVideo(sid, sourceMode.stream, sourceMode.kind === "screen", interrupt, signal) : undefined;
+          signal.throwIfAborted();
+          const url = new URL(started.ws_path, window.location.href);
+          url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+          if (["localhost", "127.0.0.1"].includes(url.hostname)) url.host = "127.0.0.1:8123";
+          const ws = new WebSocket(url);
+          socket = ws;
+          ws.onclose = interrupt;
+          ws.onerror = interrupt;
+          await new Promise<void>((resolve, reject) => {
+            ws.onopen = () => resolve();
+            signal.addEventListener("abort", () => reject(new Error("Metadata disconnected")), { once: true });
+          });
+          ws.onmessage = (event) => {
+            if (signal.aborted) return;
+            const msg = JSON.parse(event.data);
+            if (msg.session_id !== sid) return;
+            if (msg.state === "failed") { interrupt(); return; }
+            if (msg.type === "event") {
+              void api.listEvents({ limit: 10 }).then(setLiveEvents).catch(() => {});
+            }
+            if (msg.type !== "prediction" || msg.frame_id <= lastFrame) return;
+            lastFrame = msg.frame_id;
+            const now = performance.now();
+            lastMessage = now;
+            since = attempt = 0;
+            setStatusMsg("");
+            setTransport(live ? "LiveKit video" : "File decoder");
+            setTelemetry({
+              ms: msg.processing_ms,
+              fps: lastCompleted ? 1000 / Math.max(1, now - lastCompleted) : 0,
+              dropped: msg.dropped_frames ?? 0,
+            });
+            lastCompleted = now;
+            const age = live ? msg.worker_age_ms : Math.abs(v.currentTime * 1000 - msg.source_us / 1000);
+            const budget = live ? 500 : 250;
+            const objects: Detection[] = age <= budget ? msg.objects : [];
+            detectionsRef.current = objects;
+            setDetections(objects);
+            window.clearTimeout(expiry);
+            expiry = window.setTimeout(() => {
+              detectionsRef.current = [];
+              setDetections([]);
+            }, Math.max(0, budget - age));
+          };
+          const attached = await fetch(`/api/v1/sessions/${sid}/media`, {
+            method: "POST", signal, headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              kind: live ? "live" : sourceMode.kind, track_sid: track,
+              upload_id: sourceMode.kind === "file" ? sourceMode.uploadId : undefined,
+            }),
+          });
+          if (!attached.ok) throw new Error("Media input unavailable");
+          lastMessage = performance.now();
+          if (!live) {
+            const tick = () => {
+              if (!v.seeking && !v.paused && ws.readyState === WebSocket.OPEN && !ws.bufferedAmount)
+                ws.send(JSON.stringify({ position: v.currentTime }));
+            };
+            tick();
+            timer = window.setInterval(tick, 1000 / sampleRate);
+          }
+          watchdog = window.setInterval(() => {
+            if (performance.now() - lastMessage > 8000) interrupt();
+            else if (ws.readyState === WebSocket.OPEN) ws.send("ping");
+          }, 1500);
+          await disconnected;
+        } catch (error) {
+          if (!stop.signal.aborted && error instanceof Error) setStatusMsg(error.message);
+        } finally {
+          connection.abort();
+          window.clearInterval(watchdog);
+          window.clearInterval(timer);
+          window.clearTimeout(expiry);
+          socket?.close();
+          reset();
+          if (sid) await api.stopSession(sid).catch(() => {});
+        }
+        if (stop.signal.aborted) return;
+        since ||= Date.now();
+        const delay = Math.min(8000, 1000 * 2 ** attempt++) * (0.9 + Math.random() * 0.2);
+        if (Date.now() - since + delay > 30000) {
+          setStatusMsg("Analysis disconnected. Toggle inference to retry.");
+          return;
+        }
+        setStatusMsg("Analysis interrupted. Reconnecting with a fresh session…");
+        await new Promise<void>((resolve) => {
+          const timeout = window.setTimeout(resolve, delay);
+          interrupt = () => { window.clearTimeout(timeout); resolve(); };
+        });
+      }
+    });
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      leave();
+    };
+  }, [playing, analyzing, registeredSource, sourceMode, threshold, sampleRate, saveEvidence, zones, lines, epoch]);
   async function startWebcam() {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false });
       setSourceMode({ kind: "webcam", name: "Webcam", stream });
     } catch {
       setStatusMsg("Camera permission denied or unavailable. Use localhost or HTTPS.");
@@ -428,7 +421,7 @@ export default function LiveMonitorPage() {
 
   async function startScreenShare() {
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false });
       setSourceMode({ kind: "screen", name: "Screen share", stream });
     } catch {
       setStatusMsg("Screen share cancelled or unavailable.");
@@ -519,18 +512,28 @@ export default function LiveMonitorPage() {
           <input
             ref={fileInputRef}
             type="file"
-            accept="video/*"
+            accept="video/mp4"
             hidden
-            onChange={(e) => {
+            onChange={async (e) => {
               const f = e.target.files?.[0];
-              if (f) {
-                setSourceMode({
-                  kind: "file",
-                  name: f.name.slice(0, 160),
-                  url: URL.createObjectURL(f),
-                });
-              }
               e.target.value = "";
+              if (!f) return;
+              if (f.size > 100 * 1024 * 1024) {
+                setStatusMsg("File exceeds 100 MB.");
+                return;
+              }
+              const data = new FormData();
+              data.append("file", f);
+              setStatusMsg("Checking MP4. Local file access expires after one hour.");
+              try {
+                const response = await fetch("/api/v1/uploads", { method: "POST", body: data });
+                if (!response.ok) throw new Error((await response.json()).detail);
+                const { upload_id } = await response.json();
+                setSourceMode({ kind: "file", name: f.name.slice(0, 160), uploadId: upload_id,
+                  url: "/api/v1/uploads/" + upload_id });
+              } catch (error) {
+                setStatusMsg(error instanceof Error ? error.message : "Upload failed");
+              }
             }}
           />
           <button
@@ -676,6 +679,11 @@ export default function LiveMonitorPage() {
                   playsInline
                   className="block h-full w-full"
                   onPlay={() => setPlaying(true)}
+                  onSeeking={() => {
+                    detectionsRef.current = [];
+                    setDetections([]);
+                  }}
+                  onSeeked={() => setEpoch((n) => n + 1)}
                   onPause={() => setPlaying(false)}
                   onTimeUpdate={(e) => setPosition(e.currentTarget.currentTime)}
                   onLoadedMetadata={(e) => {

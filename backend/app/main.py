@@ -15,6 +15,7 @@ from backend.app.streams import session_manager
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     await init_db()
+    session_manager.prewarm()
     try:
         yield
     finally:

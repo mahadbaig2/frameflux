@@ -331,7 +331,7 @@ class RFDETRNanoAdapter(DetectorAdapter):
         )
         # Pretrained COCO uses sparse category IDs. Prefer SDK-resolved names.
         names = getattr(detections, "data", {}).get("class_name")
-        resolved = dict(zip(detections.class_id, names)) if names is not None else self._class_names
+        resolved = dict(zip(detections.class_id, names, strict=True)) if names is not None else self._class_names
         labels = [str(resolved.get(int(c), f"class_{int(c)}")) for c in cids]
         return RawPredictions(
             xyxy_px=boxes,

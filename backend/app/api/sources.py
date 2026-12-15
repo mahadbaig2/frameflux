@@ -1,10 +1,15 @@
 """Video source registration, configuration versioning, and bounded file uploads."""
 from __future__ import annotations
 
+import asyncio
+import time
+from pathlib import Path
 from typing import Any, Literal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
+import av
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -131,29 +136,62 @@ async def delete_source(source_id: str, db: AsyncSession = Depends(get_db)) -> N
     await db.commit()
 
 
+def upload_path(upload_id: UUID | None) -> Path:
+    path = settings.uploads_dir / f"{upload_id}.mp4"
+    if not upload_id or not path.is_file() or time.time() - path.stat().st_mtime > 3600:
+        raise HTTPException(404, "File missing or expired")
+    return path
+
+
+@router.get("/uploads/{upload_id}")
+async def read_upload(upload_id: UUID):
+    return FileResponse(upload_path(upload_id), media_type="video/mp4",
+                        headers={"Cache-Control": "private, no-store"})
+
+
+def validate_video(path):
+    with av.open(str(path)) as container:
+        if "mp4" not in container.format.name or len(container.streams) != 1:
+            raise ValueError("Use a video-only MP4")
+        stream = container.streams.video[0]
+        if (stream.codec_context.name != "h264" or stream.width > 1920 or stream.height > 1080
+                or not stream.average_rate or stream.average_rate > 60):
+            raise ValueError("Use H.264 up to 1080p60")
+        period = 1 / stream.average_rate
+        count = 0
+        for count, frame in enumerate(container.decode(stream), 1):
+            if (count > 18000 or frame.time is None or frame.time > 300 or frame.rotation
+                    or abs(frame.time - (count-1)*period) > 0.002
+                    or (frame.width, frame.height) != (stream.width, stream.height)):
+                raise ValueError("Use an upright constant-rate video up to five minutes")
+        if not count or count * period > 300:
+            raise ValueError("Empty or too long")
+
+
 @router.post("/uploads", status_code=201)
 async def upload_video(file: UploadFile = File(...)) -> dict[str, Any]:
-    """Validate and store a bounded local video file in private uploads storage."""
-    allowed_types = {"video/mp4", "video/webm", "video/quicktime", "application/octet-stream"}
-    if file.content_type and file.content_type not in allowed_types:
-        raise HTTPException(415, f"Unsupported media type: {file.content_type}")
-
     settings.uploads_dir.mkdir(parents=True, exist_ok=True)
+    for old in settings.uploads_dir.glob("*.mp4"):
+        if time.time() - old.stat().st_mtime > 3600:
+            try:
+                old.unlink(missing_ok=True)
+            except PermissionError:
+                pass
     upload_id = str(uuid4())
     dest = settings.uploads_dir / f"{upload_id}.mp4"
-
     total = 0
-    with dest.open("wb") as out:
-        while chunk := await file.read(1024 * 1024):
-            total += len(chunk)
-            if total > settings.max_upload_bytes:
-                out.close()
-                dest.unlink(missing_ok=True)
-                raise HTTPException(413, f"File exceeds maximum size of {settings.max_upload_bytes} bytes")
-            out.write(chunk)
-
-    return {
-        "upload_id": upload_id,
-        "filename": (file.filename or "upload.mp4")[:180],
-        "size_bytes": total,
-    }
+    try:
+        with dest.open("xb") as out:
+            while chunk := await file.read(1024 * 1024):
+                total += len(chunk)
+                if total > settings.max_upload_bytes:
+                    raise HTTPException(413, "File exceeds upload limit")
+                out.write(chunk)
+        await asyncio.to_thread(validate_video, dest)
+    except (ValueError, IndexError, av.error.FFmpegError) as exc:
+        dest.unlink(missing_ok=True)
+        raise HTTPException(422, "Expected video-only constant-rate H.264 MP4, up to 1080p60 and 5 min") from exc
+    except BaseException:
+        dest.unlink(missing_ok=True)
+        raise
+    return {"upload_id": upload_id, "filename": (file.filename or "upload.mp4")[:180], "size_bytes": total}

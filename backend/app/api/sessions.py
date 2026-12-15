@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
+import time
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from typing import Any, Literal
@@ -48,16 +48,21 @@ async def start_session(
     zones = payload.zones or [ZoneConfig.model_validate(z) for z in cfg.get("zones", [])]
     lines = payload.lines or [LineConfig.model_validate(ln) for ln in cfg.get("lines", [])]
 
-    managed = await session_manager.start_session(
-        stream_id=UUID(source.id),
-        source_name=source.name,
-        model_id=payload.model_id or cfg.get("model_id") or settings.default_model_id,
-        display_threshold=payload.threshold,
-        target_fps=payload.fps,
-        save_evidence=payload.save_evidence or bool(cfg.get("save_evidence", False)),
-        zones=zones,
-        lines=lines,
-    )
+    try:
+        managed = await session_manager.start_session(
+            stream_id=UUID(source.id),
+            source_name=source.name,
+            model_id=payload.model_id or cfg.get("model_id") or settings.default_model_id,
+            display_threshold=payload.threshold,
+            target_fps=payload.fps,
+            save_evidence=payload.save_evidence or bool(cfg.get("save_evidence", False)),
+            zones=zones,
+            lines=lines,
+        )
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(503, "Vision worker unavailable") from exc
 
     row = StreamSession(
         id=str(managed.session_id),
@@ -65,20 +70,25 @@ async def start_session(
         predecessor_id=payload.predecessor_id,
         config_revision=source.config_revision,
         model_id=managed.model_id,
-        model_version=managed.engine.detector.model_version,
+        model_version=managed.model_version,
         time_base=payload.time_base.value,
         status=managed.state.value,
     )
     source.status = "running"
     db.add(row)
-    await db.commit()
+    try:
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        await session_manager.stop_session(str(managed.session_id), "registration_failed")
+        raise
 
     return {
         "session_id": str(managed.session_id),
         "stream_id": str(managed.stream_id),
         "status": managed.state.value,
         "model_id": managed.model_id,
-        "model_version": managed.engine.detector.model_version,
+        "model_version": managed.model_version,
         "ws_path": f"{settings.api_prefix}/sessions/{managed.session_id}/live",
     }
 
@@ -98,6 +108,8 @@ async def get_session(session_id: str, db: AsyncSession = Depends(get_db)) -> di
         "dropped_frames": managed.dropped_frames if managed else 0,
         "skipped_frames": managed.skipped_frames if managed else 0,
         "completed_frames": managed.completed_frames if managed else 0,
+        "transport": managed.media_kind if managed else None,
+        "received_frames": managed.received_frames if managed else 0,
         "active_tracks": managed.active_tracks if managed else 0,
     }
 
@@ -127,75 +139,57 @@ async def create_livekit_grant(session_id: str) -> dict[str, Any]:
             "mode": "websocket_http_fallback",
             "reason": "LiveKit server credentials not configured in environment.",
         }
-    from livekit import api as lk_api
-    from livekit import rtc
+    return {"livekit_enabled": True, "url": settings.livekit_url,
+            "room": f"frameflux-{session_id}", "token": _grant(session_id, True)}
 
-    room_name = f"frameflux-{session_id}"
-    browser = f"browser-{session_id[:8]}"
 
-    def grant(identity: str) -> str:
-        return (
-            lk_api.AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
-            .with_identity(identity)
-            .with_ttl(timedelta(minutes=10))
-            .with_grants(lk_api.VideoGrants(room_join=True, room=room_name, can_publish=False,
-                                            can_publish_data=True))
-            .to_jwt()
-        )
+def _grant(sid: str, publisher: bool) -> str:
+    from livekit import api
+    return (
+        api.AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
+        .with_identity(f"browser-{sid[:8]}" if publisher else "worker")
+        .with_ttl(timedelta(minutes=10))
+        .with_grants(api.VideoGrants(
+            room_join=True, room=f"frameflux-{sid}", can_publish=publisher,
+            can_publish_sources=["camera", "screen_share"] if publisher else None,
+            can_subscribe=not publisher, can_publish_data=False,
+        )).to_jwt()
+    )
 
+
+class MediaInput(BaseModel):
+    kind: Literal["live", "demo", "file"]
+    track_sid: str | None = Field(None, pattern=r"^TR_[a-zA-Z0-9_-]{1,100}$")
+    upload_id: UUID | None = None
+
+
+@router.post("/sessions/{session_id}/media")
+async def attach_media(session_id: str, media: MediaInput):
+    managed = session_manager.get(session_id)
+    if not managed:
+        raise HTTPException(404, "Session ended")
     async with managed.media_lock:
-        if session_manager.get(session_id) is not managed:
-            raise HTTPException(404, "Session ended")
-        if managed.media_room is None:
-            room = rtc.Room()
-            pending: set[asyncio.Task] = set()
-
-            async def infer(reader: rtc.ByteStreamReader) -> None:
-                try:
-                    async with asyncio.timeout(10):
-                        frame = bytearray()
-                        async for chunk in reader:
-                            if len(frame) + len(chunk) > 2_000_000:
-                                return
-                            frame.extend(chunk)
-                        t = float(reader.info.name.removesuffix(".jpg"))
-                        if not 0 <= t <= 864000:
-                            return
-                        result = await session_manager.process_frame_sync(
-                            session_id=session_id, rgb=_decode_jpeg_to_rgb(bytes(frame)),
-                            source_us=round(t * 1_000_000), time_base=TimeBase.FILE_PTS,
-                            threshold=managed.display_threshold,
-                        )
-                        if session_manager.get(session_id) is not managed:
-                            return
-                        await room.local_participant.send_text(
-                            json.dumps(result), topic="prediction",
-                            destination_identities=[browser], compress=False,
-                        )
-                except Exception:
-                    logging.exception("LiveKit frame failed")
-
-            def receive(reader: rtc.ByteStreamReader, identity: str) -> None:
-                if identity == browser and not pending:
-                    task = asyncio.create_task(infer(reader))
-                    pending.add(task)
-                    task.add_done_callback(pending.discard)
-
-            room.register_byte_stream_handler("frame", receive)
-            try:
-                await asyncio.wait_for(room.connect(settings.livekit_url, grant("worker")), 12)
-            except Exception as exc:
-                await room.disconnect()
-                raise HTTPException(503, "LiveKit worker unavailable") from exc
-            managed.media_room = room
-
-    token = grant(browser)
-    return {
-        "livekit_enabled": True,
-        "url": settings.livekit_url,
-        "room": f"frameflux-{session_id}",
-        "token": token,
-    }
+        if managed.media_kind or managed._closed or managed.frame_seq:
+            raise HTTPException(409, "Input already selected or session ended")
+        if media.kind == "live":
+            if not media.track_sid or not settings.livekit_url:
+                raise HTTPException(422, "LiveKit video track required")
+            args = ("join", managed.target_fps, settings.livekit_url, _grant(session_id, False),
+                    f"browser-{session_id[:8]}", media.track_sid)
+        else:
+            path = "public/demo.mp4"
+            if media.kind == "file":
+                from .sources import upload_path
+                path = str(upload_path(media.upload_id))
+            args = ("file", path)
+        managed.media_kind = media.kind
+        try:
+            await asyncio.to_thread(managed.engine.call, *args)
+        except RuntimeError as exc:
+            raise HTTPException(503, "Media connection failed") from exc
+        managed.last_heartbeat = time.monotonic()
+        managed.media_task = asyncio.create_task(session_manager.consume(managed))
+        return {"transport": media.kind}
 
 
 def _decode_jpeg_to_rgb(data: bytes) -> np.ndarray:
@@ -250,6 +244,9 @@ async def session_live_ws(websocket: WebSocket, session_id: str) -> None:
         await websocket.close(code=4404, reason="Session not found")
         return
 
+    if websocket.headers.get("origin") not in (*settings.allowed_origins, None):
+        await websocket.close(code=4403)
+        return
     await websocket.accept()
     managed.subscribers.add(websocket)
     try:
@@ -261,11 +258,21 @@ async def session_live_ws(websocket: WebSocket, session_id: str) -> None:
                 "stream_id": str(managed.stream_id),
                 "state": managed.state.value,
                 "model_id": managed.model_id,
-                "model_version": managed.engine.detector.model_version,
+                "model_version": managed.model_version,
             }
         )
         while True:
             msg = await websocket.receive_text()
+            managed.last_heartbeat = time.monotonic()
+            if msg.startswith("{") and len(msg) < 100 and managed.media_kind in ("demo", "file"):
+                try:
+                    t = float(json.loads(msg)["position"])
+                    if 0 <= t <= 864000:
+                        if managed.position is not None:
+                            managed.dropped_frames += 1
+                        managed.position = t
+                except (KeyError, TypeError, ValueError):
+                    continue
             if msg == "ping":
                 await websocket.send_json({"v": 1, "type": "heartbeat", "session_id": session_id})
     except WebSocketDisconnect:
