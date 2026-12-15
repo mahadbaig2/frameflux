@@ -12,6 +12,8 @@ const nextConfig: NextConfig = {
   /* config options here */
   experimental: {
     agentFeedback: true,
+    // FastAPI enforces the 100 MiB file cap. Allow space for multipart headers.
+    proxyClientMaxBodySize: 101 * 1024 * 1024,
   },
   cacheComponents: true,
   partialPrefetching: true,
