@@ -121,9 +121,10 @@ async def stop_session(session_id: str, db: AsyncSession = Depends(get_db)) -> d
         row = await db.get(StreamSession, session_id)
         if row is None:
             raise HTTPException(404, "Session not found")
-        row.status = "stopped"
-        row.stopped_at = datetime.now(UTC)
-        await db.commit()
+        if row.stopped_at is None:
+            row.status = "stopped"
+            row.stopped_at = datetime.now(UTC)
+            await db.commit()
     return {"session_id": session_id, "status": "stopped"}
 
 
@@ -136,7 +137,7 @@ async def create_livekit_grant(session_id: str) -> dict[str, Any]:
     if not (settings.livekit_url and settings.livekit_api_key and settings.livekit_api_secret):
         return {
             "livekit_enabled": False,
-            "mode": "websocket_http_fallback",
+            "mode": "unconfigured",
             "reason": "LiveKit server credentials not configured in environment.",
         }
     return {"livekit_enabled": True, "url": settings.livekit_url,
@@ -279,3 +280,5 @@ async def session_live_ws(websocket: WebSocket, session_id: str) -> None:
         pass
     finally:
         managed.subscribers.discard(websocket)
+        if not managed.subscribers and managed.media_kind and not managed._closed:
+            await session_manager.stop_session(session_id, "socket_interrupted")

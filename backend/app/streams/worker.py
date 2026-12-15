@@ -17,7 +17,7 @@ from fastapi import WebSocket
 from sqlalchemy.exc import IntegrityError
 
 from backend.app.core import settings
-from backend.app.database import AsyncSessionLocal, EventEvidence, StreamSession, TemporalEvent
+from backend.app.database import AsyncSessionLocal, EventEvidence, StreamSession, TemporalEvent, VideoSource
 from vision.contracts import (
     LineConfig,
     PredictionMessage,
@@ -64,6 +64,7 @@ class ManagedSession:
     skipped_frames: int = 0
     completed_frames: int = 0
     media_task: asyncio.Task | None = None
+    cleanup: asyncio.Task | None = None
     media_kind: str = ""
     position: float | None = None
     received_frames: int = 0
@@ -90,7 +91,7 @@ class SessionManager:
         self._idle: VisionProcess | None = None
 
     def prewarm(self):
-        if self._idle is None:
+        if self._idle is None or not self._idle.process.is_alive():
             self._idle = VisionProcess()
 
     def list_active(self) -> list[dict[str, Any]]:
@@ -193,7 +194,10 @@ class SessionManager:
         async with AsyncSessionLocal() as db:
             row = await db.get(StreamSession, session_id)
             if row is not None:
-                row.status = SourceLifecycleState.STOPPED.value
+                source = await db.get(VideoSource, row.source_id)
+                if source:
+                    source.status = "idle"
+                row.status = "interrupted" if "interrupt" in reason else SourceLifecycleState.STOPPED.value
                 row.termination_reason = reason
                 row.stopped_at = datetime.now(UTC)
                 await db.commit()
@@ -212,6 +216,7 @@ class SessionManager:
         if managed is None or managed._closed:
             raise KeyError(f"Session {session_id} not active")
 
+        managed.last_heartbeat = time.monotonic()
         if managed.media_kind:
             raise ValueError("Session already owns a media input")
         if threshold is not None:
@@ -261,8 +266,11 @@ class SessionManager:
         if managed is None or managed._closed:
             raise KeyError(f"Session {session_id} not active")
 
+        managed.last_heartbeat = time.monotonic()
         if managed.media_kind:
             raise ValueError("Session already owns a media input")
+        if managed.in_flight or managed.pending is not None:
+            raise ValueError("One frame is already in flight")
         if threshold is not None:
             managed.display_threshold = threshold
 
@@ -328,7 +336,13 @@ class SessionManager:
     async def _worker_loop(self, managed: ManagedSession) -> None:
         loop = asyncio.get_running_loop()
         while not managed._closed:
-            await managed._wake.wait()
+            try:
+                await asyncio.wait_for(managed._wake.wait(), 5)
+            except TimeoutError:
+                if not managed.media_task and time.monotonic() - managed.last_heartbeat > 45:
+                    managed.cleanup = asyncio.create_task(self.stop_session(str(managed.session_id), "idle_interrupted"))
+                    return
+                continue
             managed._wake.clear()
             while managed.pending is not None and not managed._closed:
                 item = managed.pending

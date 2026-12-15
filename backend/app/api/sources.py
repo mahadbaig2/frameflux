@@ -154,7 +154,7 @@ def validate_video(path):
         if "mp4" not in container.format.name or len(container.streams) != 1:
             raise ValueError("Use a video-only MP4")
         stream = container.streams.video[0]
-        if (stream.codec_context.name != "h264" or stream.width > 1920 or stream.height > 1080
+        if (stream.codec_context.name != "h264" or stream.codec_context.width > 1920 or stream.codec_context.height > 1080
                 or not stream.average_rate or stream.average_rate > 60):
             raise ValueError("Use H.264 up to 1080p60")
         period = 1 / stream.average_rate
@@ -162,7 +162,7 @@ def validate_video(path):
         for count, frame in enumerate(container.decode(stream), 1):
             if (count > 18000 or frame.time is None or frame.time > 300 or frame.rotation
                     or abs(frame.time - (count-1)*period) > 0.002
-                    or (frame.width, frame.height) != (stream.width, stream.height)):
+                    or (frame.width, frame.height) != (stream.codec_context.width, stream.codec_context.height)):
                 raise ValueError("Use an upright constant-rate video up to five minutes")
         if not count or count * period > 300:
             raise ValueError("Empty or too long")

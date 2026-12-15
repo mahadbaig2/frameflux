@@ -1,12 +1,14 @@
 import type { Room } from "livekit-client";
 
 // Publish a clone so ending an analysis session never stops the local preview.
+export class MissingLiveKit extends Error {}
+
 export async function publishVideo(id: string, stream: MediaStream, screen: boolean,
                                    interrupted: () => void, signal: AbortSignal) {
   const response = await fetch(`/api/v1/sessions/${id}/grant`, { method: "POST", signal });
   if (!response.ok) throw new Error("LiveKit grant failed");
   const grant = await response.json();
-  if (!grant.livekit_enabled) throw new Error("Configure LiveKit to analyze camera or screen video.");
+  if (!grant.livekit_enabled) throw new MissingLiveKit("Configure LiveKit to analyze camera or screen video.");
   const sdk = await import("livekit-client");
   signal.throwIfAborted();
   const room: Room = new sdk.Room({ disconnectOnPageLeave: true });

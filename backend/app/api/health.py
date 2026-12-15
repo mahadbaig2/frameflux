@@ -39,7 +39,7 @@ async def readiness(db: AsyncSession = Depends(get_db)) -> dict[str, object]:
         "status": "ready" if (db_ok and mobilenet_ok) else "degraded",
         "database": "connected" if db_ok else "unavailable",
         "mobilenet_ssd": "available" if mobilenet_ok else "missing_artifacts",
-        "livekit": "configured" if livekit_configured else "fallback_websocket_http",
+        "livekit": "configured" if livekit_configured else "unconfigured",
     }
 
 

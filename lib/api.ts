@@ -187,6 +187,8 @@ export const api = {
     }),
   stopSession: (sessionId: string) =>
     request<{ session_id: string; status: string }>(`/sessions/${sessionId}`, {
+      signal: AbortSignal.timeout(4000),
+      keepalive: true,
       method: "DELETE",
     }),
   listEvents: (params?: { q?: string; event_type?: string; limit?: number }) => {

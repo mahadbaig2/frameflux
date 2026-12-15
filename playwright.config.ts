@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
+  workers: 1, // The MVP permits one active source.
   testDir: "./tests/e2e",
   timeout: 45_000,
   use: {

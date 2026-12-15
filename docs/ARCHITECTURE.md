@@ -1,6 +1,15 @@
 # FrameFlux Architecture
 
-## Current Baseline Architecture (Phase 0)
+## Milestone 1 runtime
+
+The monitor publishes camera or screen video only. LiveKit routes the selected
+track to a child process. Its SDK queue and latest-frame queue each have capacity
+one. A single executor call runs detection, tracking and event evaluation. The
+API persists results and broadcasts metadata. File inputs bypass LiveKit and
+follow browser playback offsets using a server-side decoder. A new session
+resets the decoder, tracker and event clock after seek or reconnect.
+
+## Historical baseline (Phase 0)
 
 The initial prototype consists of two processes:
 1. **Next.js Frontend (`app/page.tsx`)**: Single client component handling video playback, `<canvas>` JPEG frame extraction (max 640px), sequential HTTP `POST /vision/frame` polling, DOM bounding box overlays, and event history display. Next.js proxies `/vision/*` to `http://127.0.0.1:8123/*`.

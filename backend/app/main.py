@@ -2,19 +2,26 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import update
 
 from backend.app.api import api_router
 from backend.app.core import settings
-from backend.app.database import init_db
+from backend.app.database import AsyncSessionLocal, StreamSession, VideoSource, init_db
 from backend.app.streams import session_manager
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     await init_db()
+    async with AsyncSessionLocal() as db:
+        await db.execute(update(StreamSession).where(StreamSession.stopped_at.is_(None)).values(
+            stopped_at=datetime.now(UTC), status="interrupted", termination_reason="api_restart"))
+        await db.execute(update(VideoSource).where(VideoSource.status == "running").values(status="idle"))
+        await db.commit()
     session_manager.prewarm()
     try:
         yield

@@ -9,7 +9,9 @@ from livekit import rtc
 
 def upright(event):
     # SDK conversion handles padded input planes and produces packed RGB.
-    frame = event.frame.convert(rtc.VideoBufferType.RGB24)
+    frame = event.frame
+    if frame.type != rtc.VideoBufferType.RGB24:
+        frame = frame.convert(rtc.VideoBufferType.RGB24)
     pixels = np.frombuffer(frame.data, np.uint8).reshape(frame.height, frame.width, 3)
     return np.rot90(pixels, -int(event.rotation)).copy()
 

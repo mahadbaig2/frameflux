@@ -1,6 +1,15 @@
 # Known Limitations
 
-## Phase 0 Baseline Limitations
+## Milestone 1
+
+One local session and one API process per database. The LiveKit node address
+may need updating after a WSL restart. Testing used synthetic camera input.
+LiveKit video requires a working server and a reachable media interface.
+A media failure can interrupt coverage while local playback continues.
+Uploads have no per-owner authorization. Expired upload cleanup runs on the
+next upload. The CPU model selection and measured limits are in BENCHMARKS.md.
+
+## Historical Phase 0 Baseline Limitations
 1. **Transport overhead:** Browser extracts frames to `<canvas>`, encodes JPEG, and sends sequential HTTP POST requests (`/vision/frame`).
 2. **Blocking inference:** `vision.py` runs `cv2.dnn` synchronously inside the FastAPI async route handler, blocking the event loop during inference.
 3. **Detector accuracy:** MobileNet SSD (Caffe, 20 VOC classes, 300×300 input) has limited recall on small/occluded objects compared to modern DETR detectors.

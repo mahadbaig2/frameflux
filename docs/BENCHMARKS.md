@@ -73,3 +73,21 @@ python -m benchmarks.detectors --model mobilenet-ssd
 python -m benchmarks.detectors --model rfdetr-nano --export
 python -m benchmarks.detectors --model onnx
 ```
+
+## Native media smoke results
+
+Chrome simulated webcam, LiveKit 1.8.4 on Docker Desktop, isolated MobileNet
+worker, 5 Hz selection. After six seconds of warmup, the browser received
+150 predictions in 30 seconds (5.00/s) with zero JPEG frame POSTs. Inference
+p50/p95 was 63.59/74.81 ms. Worker age p50/p95 was 78/94 ms from SDK receipt
+to prediction. Neither includes source capture or overlay rendering. The
+session counters including warmup showed 732 frames received, 549 skipped
+by policy, 183 completed and zero replacements.
+
+The control-plane test disconnected the metadata socket and blocked session
+creation for five seconds. All ten trials delivered predictions in a new
+session 2.87-2.92 seconds after access returned. This uses demo playback.
+It does not emulate full network loss or a physical camera disconnect.
+A separate test killed the child process and verified API liveness, interrupted
+session status and replacement. RGB corner rotation and MP4 range reads
+and decoding are covered in backend/tests/test_native_media.py.

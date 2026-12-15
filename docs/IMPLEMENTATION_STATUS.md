@@ -3,23 +3,23 @@
 **Last updated:** 2026-12-15  
 **Current branch:** `dev`  
 **Baseline commit:** `00185fadf85a9fc971753f8fbc0a39c4e38e0dcb`  
-**Current phase:** Phases 0–3 Completed (Functional & Browser-Verified MVP); Phases 4–7 Core Implemented; Phase 6 Adaptive Benchmark Recorded
+**Current phase:** Milestone 1 implemented locally. Formal PRD acceptance remains open.
 
 ## 1. Phase Summary
 
 | Phase | Name | Status | Notes |
 |---|---|---|---|
 | Phase 0 | Research and Baseline Validation | Completed | Baseline reproduced, tested, benchmarked, and upstream compatibility verified |
-| Phase 1 | Computer Vision Engine | Completed (CPU fallback) | `vision/` package, contracts, normalization, `SessionTracker`, `TemporalEventEngine`, CLI, 14/14 pytest, ruff clean. `RFDETRNano` adapter implemented; runtime blocked on Windows `torch\lib\shm.dll` (`WinError 126`) |
-| Phase 2 | Real-Time Media and Streaming | Completed (WS/HTTP + LiveKit grant) | Bounded 1-slot replaceable queue, executor-offloaded inference, WebSocket `/live`, LiveKit grant endpoint (LiveKit SFU unconfigured locally; WS/HTTP fallback verified) |
-| Phase 3 | Functional MVP and Persistence | Completed & Browser-Verified | FastAPI `/api/v1/*`, SQLAlchemy 2 + Alembic migrations, 8-route dark-first Next.js UI, Canvas overlays, Zone & Line editor, 18/18 pytest, 3/3 Playwright E2E |
+| Phase 1 | Vision engine | Measured CPU baseline | Native Nano, ONNX and MobileNet compared. See BENCHMARKS.md. Labeled evaluation outstanding. |
+| Phase 2 | Native streaming | Simulated webcam verified | Scoped video publication, explicit track selection, isolated child and bounded sampling. Physical camera and marker latency tests pending. |
+| Phase 3 | MVP | In progress | File decoder, seeking, persistence and recovery paths exist. Soak and clean second-machine validation pending. |
 | Phase 4 | Persistent Visual Memory | Partially Implemented | Keyframe evidence capture, quota enforcement, private file serving, cascade deletion implemented; clip extraction & pgvector embeddings deferred |
 | Phase 5 | Semantic Video Intelligence | Partially Implemented | Hybrid SQL/text search (`/api/v1/search`) and grounded assistant (`/api/v1/assistant`) with citations & abstention implemented; VLM/vector recall eval deferred |
 | Phase 6 | Adaptive Inference and Performance | Measured (Negative Result on traffic) | `benchmarks/run_benchmarks.py` compared fixed 5/10 Hz vs motion-adaptive 10 Hz; continuous traffic prevented frame skipping |
 | Phase 7 | Platform Expansion | Partially Implemented | Model catalog, pipeline presets, automation rules CRUD, `/api/v1/metrics` implemented; live RTSP/RTMP ingest & Prometheus deferred |
 | Phase 8 | Machine Learning Research | Not Started | Deferred pending labeled multi-scene corpus |
 
-## 2. Requirements Traceability Matrix
+## 2. Historical Phase 0 traceability (superseded by the phase summary)
 
 | PRD ID | Requirement | Target Module(s) | Current Status | Verification Evidence |
 |---|---|---|---|---|
@@ -39,7 +39,7 @@
 - **RAM:** 31.44 GB
 - **GPU:** None (`nvidia-smi` unavailable)
 - **Disk:** C: 167.36 GB free, D: 157.13 GB free
-- **Docker / PostgreSQL / FFmpeg / uv:** Not installed on host PATH
+- Docker Desktop with WSL 2 and local LiveKit. SQLite is the tested default.
 - **Node.js / npm:** `v26.5.1` / `11.17.0` (via `npm.cmd`)
 - **Python (`.venv`):** `3.12.16`
 - **Key Frontend:** `next@16.5.1`, `react@19.3.1`, `tailwindcss@4.3.3`, `lucide-react@^1.91.0`, `typescript@^5`
@@ -48,20 +48,14 @@
 ## 4. Current Startup Commands
 
 - **Verify assets:** `.venv\Scripts\python.exe fetch_assets.py`
-- **Backend:** `.venv\Scripts\uvicorn.exe vision:app --host 127.0.0.1 --port 8123 --no-access-log`
+- **Backend:** `.venv\Scripts\uvicorn.exe backend.app.main:app --host 127.0.0.1 --port 8123 --no-access-log`
 - **Frontend:** `npm.cmd run dev -- -H 127.0.0.1`
-- **Tests:** `.venv\Scripts\python.exe -m unittest -v`
+- **Tests:** `.venv\Scripts\python.exe -m pytest -v`
 - **Lint & Typecheck & Build:** `npm.cmd run lint`, `npx.cmd tsc --noEmit`, `npm.cmd run build`
 
-## 5. External Blockers & Hardware Constraints
+## 5. Remaining validation
 
-- No NVIDIA GPU on local machine (CPU-only execution path is mandatory and primary).
-- Docker, PostgreSQL, and LiveKit server binaries are not currently installed on host PATH (will document exact requirements and provide SQLite/in-memory or local binary fallback paths where Docker/Postgres are absent, while keeping PostgreSQL + pgvector + LiveKit configurations production-ready).
-- Chrome remote debugging (`DevToolsActivePort`) is not enabled on the host browser profile; Playwright with installed Chrome (`C:\Program Files\Google\Chrome\Application\chrome.exe`) will be used for automated browser verification.
-
-## 6. Next Implementation Task
-
-Begin **Phase 1 — Computer Vision Engine**:
-1. Extract standalone `vision/` package with versioned detection contracts (`contracts/`), frame normalization, and `ByteTrackTracker` session wrapper.
-2. Evaluate native `rfdetr` (`RFDETRNano`, Apache-2.0) and ONNX Runtime against the MobileNet SSD baseline on `public/demo.mp4`.
-3. Implement `python -m vision process` CLI and comprehensive synthetic + real-model unit tests.
+Use a labeled, rights-cleared clip for IDF1, transition quality and coordinate
+alignment. Measure glass-to-overlay latency using clock markers on a real
+camera. Repeat timed runs and the one-hour soak. Compare an isolated inference
+server if available. GPU measurements remain unavailable on this host.

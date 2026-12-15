@@ -7,7 +7,7 @@ FrameFlux transforms continuous video streams (demo clips, local files, webcams,
 ## Implemented Capabilities
 
 - **Standalone Computer Vision Engine (`vision/`)**: Typed `DetectorAdapter` interface (`MobileNetSSDAdapter` verified on CPU, `RFDETRNanoAdapter` implemented for supported PyTorch hosts), `ByteTrackTracker` session association, frame normalization, and `python -m vision process` CLI.
-- **Bounded Real-Time Processing (`backend/`)**: FastAPI `/api/v1/*` control plane with a single-slot replaceable frame buffer (`capacity=1`), executor-offloaded inference, WebSocket live event/prediction streaming (`/api/v1/sessions/{id}/live`), and LiveKit room token minting (`/api/v1/sessions/{id}/grant`).
+- **Bounded Real-Time Processing (`backend/`)**: FastAPI `/api/v1/*` control plane with a single-slot replaceable frame buffer (`capacity=1`), supervised child-process inference, WebSocket live event/prediction streaming (`/api/v1/sessions/{id}/live`), and LiveKit room token minting (`/api/v1/sessions/{id}/grant`).
 - **Temporal Event Engine**: State machine with confirmation windows, occlusion bridging, coverage-gap interruption, polygon zones, counting lines, and idempotency keys persisted via SQLAlchemy 2 + Alembic (SQLite async local default, PostgreSQL + pgvector ready via `docker-compose.yml`).
 - **Visual Memory & Grounded Assistant**: Opt-in private keyframe evidence capture with quota enforcement, hybrid SQL + text search (`/api/v1/search`), and an evidence-grounded assistant (`/api/v1/assistant`) with explicit citations and abstention.
 - **Dark-First Developer UI (`app/`)**: 8-route Next.js App Router interface with Overview, Live Monitor (HTML5 `<canvas>` overlays + interactive Zone & Counting Line editor), Streams, Events Explorer (JSON/CSV export), Visual Memory, Video Assistant, Pipelines & Automation Rules, and Settings.
@@ -18,7 +18,8 @@ FrameFlux transforms continuous video streams (demo clips, local files, webcams,
 flowchart TB
   subgraph Media["Media Plane"]
     M[Camera / Screen / File] --> P[Original Browser Playback]
-    M --> Q[Bounded Latest-Frame Buffer]
+    M --> L[LiveKit track or local file decoder]
+    L --> Q[Bounded Latest-Frame Buffer]
   end
   subgraph Intelligence["Intelligence Plane (vision/)"]
     Q --> I[DetectorAdapter + ByteTrack]
@@ -67,7 +68,7 @@ npm.cmd run dev -- -H 127.0.0.1
 
 Open **http://127.0.0.1:3000** in Chromium.
 
-### Optional local LiveKit transport
+### LiveKit for webcam and screen analysis
 
 Set `LIVEKIT_URL=ws://127.0.0.1:7880`, `LIVEKIT_API_KEY=frameflux`, and a private
 `LIVEKIT_API_SECRET` in the ignored root `.env` (generate with
@@ -79,11 +80,26 @@ Use a private host interface reachable by both clients. The signaling port
 stays on localhost. Run `docker compose --profile media up -d livekit`
 and restart FastAPI after configuration changes.
 
-Open /monitor. The session label changes to LiveKit after a prediction returns.
-Sampled JPEG frames and predictions use reliable LiveKit WebRTC data streams.
-Session control and event history still use HTTP. If LiveKit is unavailable,
-the label shows HTTP/WS. To run the transport test with the app running,
-use `npx playwright test livekit.spec.ts` with `TEST_LIVEKIT=1`.
+The monitor publishes one native VP8 video track for a webcam or screen.
+A separate Python process subscribes by participant identity and track SID.
+The browser displays LiveKit video after receiving predictions. A metadata
+WebSocket carries predictions, events, health and playback positions. Video
+does not travel over that socket. Without LiveKit, camera preview stays local
+and camera inference is unavailable. The demo and uploaded files work without it.
+
+Use one monitor at a time. Run a single API process against its own database.
+Opening a second analysis session returns 409. Closing or seeking replaces
+the session. Use a trusted local machine only. Files are limited to 100 MiB,
+5 minutes and upright constant-rate video-only H.264 MP4 up to 1080p60.
+Uploads are stored under .data/uploads. File access expires in one hour.
+Expired files are swept on the next upload. This is not a guaranteed deletion
+deadline. Only use media you have permission to process.
+
+With both services running, set TEST_LIVEKIT=1 and run
+`npx playwright test livekit.spec.ts recovery.spec.ts`. Set TEST_RECOVERY=1
+for ten five-second control-plane interruptions. Tests use Chrome fake video
+and write events to the running backend. Use a separate test database to
+keep those events out of personal history.
 
 ### 3. Standalone Vision CLI
 
@@ -93,10 +109,10 @@ use `npx playwright test livekit.spec.ts` with `TEST_LIVEKIT=1`.
 
 ## Verification & Testing
 
-- **Python unit & integration tests (18 tests):** `.venv\Scripts\python.exe -m pytest -v`
+- **Python unit & integration tests:** `.venv\Scripts\python.exe -m pytest -v`
 - **Python lint:** `.venv\Scripts\ruff.exe check vision/ backend/`
 - **Frontend lint & typecheck & build:** `npm.cmd run lint`, `npx.cmd tsc --noEmit`, `npm.cmd run build`
-- **Playwright E2E browser tests (3 tests):** `npx.cmd playwright test`
+- **Playwright E2E browser tests:** `npx.cmd playwright test`
 
 ## Screenshots
 

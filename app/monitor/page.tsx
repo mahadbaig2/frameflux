@@ -1,6 +1,6 @@
 "use client";
 
-import { publishVideo } from "../../lib/livekit";
+import { MissingLiveKit, publishVideo } from "../../lib/livekit";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
@@ -48,6 +48,7 @@ function classColor(label: string): string {
 }
 
 export default function LiveMonitorPage() {
+  const previous = useRef<string | undefined>(undefined);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -90,19 +91,19 @@ export default function LiveMonitorPage() {
     let active = true;
     api
       .listSources()
-      .then((list) => {
-        if (!active || list.length === 0) return;
-        const primary = list[0];
+      .then(async (list) => {
+        if (!active) return;
+        const primary = list.find((row) => row.source_type === sourceMode.kind && row.name === sourceMode.name)
+          ?? await api.createSource({ name: sourceMode.name, source_type: sourceMode.kind });
+        if (!active) return;
         setRegisteredSource(primary);
         const cfg = primary.config || {};
-        if (Array.isArray(cfg.zones)) setZones(cfg.zones as ZoneConfig[]);
-        if (Array.isArray(cfg.lines)) setLines(cfg.lines as LineConfig[]);
+        setZones(Array.isArray(cfg.zones) ? cfg.zones as ZoneConfig[] : []);
+        setLines(Array.isArray(cfg.lines) ? cfg.lines as LineConfig[] : []);
       })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+      .catch(() => { if (active) setStatusMsg("Could not register this input."); });
+    return () => { active = false; };
+  }, [sourceMode]);
 
   // Draw Canvas overlays (detections + zones + lines + draft geometry)
   const redrawCanvas = useCallback(() => {
@@ -229,6 +230,7 @@ export default function LiveMonitorPage() {
     setDetections([]);
     detectionsRef.current = [];
     setPosition(0);
+    previous.current = undefined;
     setTelemetry({ ms: 0, fps: 0, dropped: 0 });
     setStatusMsg("");
 
@@ -260,19 +262,16 @@ export default function LiveMonitorPage() {
       v.srcObject = null;
       v.removeAttribute("src");
       v.load();
-      if (sourceMode.kind === "file" && sourceMode.url.startsWith("blob:")) {
-        URL.revokeObjectURL(sourceMode.url);
-      }
     };
   }, [sourceMode]);
 
   const [epoch, setEpoch] = useState(0);
-  const previous = useRef<string | undefined>(undefined);
   const lifecycle = useRef(Promise.resolve());
 
   useEffect(() => {
     const v = videoRef.current;
-    if (!v || !playing || !analyzing || !registeredSource) return;
+    if (!v || !playing || !analyzing || !registeredSource ||
+        registeredSource.source_type !== sourceMode.kind || registeredSource.name !== sourceMode.name) return;
     const live = sourceMode.kind === "webcam" || sourceMode.kind === "screen";
     const stop = new AbortController();
     let interrupt = () => {};
@@ -298,7 +297,7 @@ export default function LiveMonitorPage() {
         let expiry: number | undefined;
         let watchdog: number | undefined;
         let lastFrame = 0;
-        let lastCompleted = 0;
+        const completions: number[] = [];
         let lastMessage = performance.now();
         const disconnected = new Promise<void>((resolve) => {
           interrupt = () => { connection.abort(); resolve(); };
@@ -320,12 +319,15 @@ export default function LiveMonitorPage() {
           if (["localhost", "127.0.0.1"].includes(url.hostname)) url.host = "127.0.0.1:8123";
           const ws = new WebSocket(url);
           socket = ws;
+          const opening = window.setTimeout(interrupt, 10000);
+          signal.addEventListener("abort", () => window.clearTimeout(opening), { once: true });
           ws.onclose = interrupt;
           ws.onerror = interrupt;
           await new Promise<void>((resolve, reject) => {
             ws.onopen = () => resolve();
             signal.addEventListener("abort", () => reject(new Error("Metadata disconnected")), { once: true });
           });
+          window.clearTimeout(opening);
           ws.onmessage = (event) => {
             if (signal.aborted) return;
             const msg = JSON.parse(event.data);
@@ -334,19 +336,20 @@ export default function LiveMonitorPage() {
             if (msg.type === "event") {
               void api.listEvents({ limit: 10 }).then(setLiveEvents).catch(() => {});
             }
-            if (msg.type !== "prediction" || msg.frame_id <= lastFrame) return;
+            if (v.seeking || v.paused || msg.type !== "prediction" || msg.frame_id <= lastFrame) return;
             lastFrame = msg.frame_id;
             const now = performance.now();
             lastMessage = now;
             since = attempt = 0;
             setStatusMsg("");
             setTransport(live ? "LiveKit video" : "File decoder");
+            completions.push(now);
+            if (completions.length > 16) completions.shift();
             setTelemetry({
               ms: msg.processing_ms,
-              fps: lastCompleted ? 1000 / Math.max(1, now - lastCompleted) : 0,
+              fps: (completions.length - 1) * 1000 / Math.max(1, now - completions[0]),
               dropped: msg.dropped_frames ?? 0,
             });
-            lastCompleted = now;
             const age = live ? msg.worker_age_ms : Math.abs(v.currentTime * 1000 - msg.source_us / 1000);
             const budget = live ? 500 : 250;
             const objects: Detection[] = age <= budget ? msg.objects : [];
@@ -382,14 +385,15 @@ export default function LiveMonitorPage() {
           await disconnected;
         } catch (error) {
           if (!stop.signal.aborted && error instanceof Error) setStatusMsg(error.message);
+          if (error instanceof MissingLiveKit) return;
         } finally {
           connection.abort();
           window.clearInterval(watchdog);
           window.clearInterval(timer);
           window.clearTimeout(expiry);
-          socket?.close();
           reset();
           if (sid) await api.stopSession(sid).catch(() => {});
+          socket?.close();
         }
         if (stop.signal.aborted) return;
         since ||= Date.now();
@@ -522,6 +526,8 @@ export default function LiveMonitorPage() {
                 setStatusMsg("File exceeds 100 MB.");
                 return;
               }
+              if (!window.confirm("Upload " + f.name + " (" + (f.size / 1048576).toFixed(1) +
+                  " MiB) to the local server? Access expires in one hour. Expired files are removed on the next upload.")) return;
               const data = new FormData();
               data.append("file", f);
               setStatusMsg("Checking MP4. Local file access expires after one hour.");
