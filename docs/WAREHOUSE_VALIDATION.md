@@ -17,6 +17,7 @@ python -m pip install -r requirements-dev.txt -r requirements-warehouse.txt
 python -m benchmarks.warehouse_assets --model --real --crop
 python -m benchmarks.warehouse_tracks --video .models/warehouse/real-camera-026-0000.mp4 --result .models/warehouse/real-tracks.json
 python -m benchmarks.warehouse_tracks --video .models/warehouse/aisle-close.mp4 --result .models/warehouse/aisle-close.json --threshold 0.18
+python -m benchmarks.warehouse_eval --out .models/warehouse/eval_report.json
 ```
 
 Use a separate evaluation database and upload directory. This example uses PowerShell from the repository root.
@@ -59,3 +60,28 @@ same association with the observed track.
 
 These are two views and a scoped workflow replay. They do not establish
 warehouse-wide accuracy, IDF1 or live throughput.
+
+## Tracking evaluation and class-flip fix
+
+An independently labeled compact reference set ([warehouse_reference.json](../benchmarks/warehouse_reference.json), grounded in decoded grid frames from `real-camera-026-0000.mp4`, full-frame `Camera1.mp4`, and the `aisle-close.mp4` development crop at 5 Hz) was evaluated before and after adding confidence-weighted track class smoothing (`SessionTracker`, enabled for `warehouse-loco` with `class_smoothing_window=15`, `class_switch_margin=1.5`).
+
+| Recording | Metric | Before (`4f2c445`) | After class smoothing |
+|---|---|---|---|
+| `real-camera-026-0000.mp4` (300 frames @ 0.25) | Multi-class tracks | `{'5': {'forklift': 21, 'pallet_truck': 4, 'pallet': 2}}` | `{}` (0 flips) |
+| `real-camera-026-0000.mp4` | `real_forklift_1` / `real_pallet_1` / `real_pallet_2` | `4/4` (`tid 5`), `3/4` (`tid 0`), `0/4` | `4/4` (`tid 5`), `3/4` (`tid 0`), `0/4` |
+| `Camera1.mp4` full-frame (262 frames @ 0.18) | Multi-class tracks | `{'4': {'stillage': 11, 'forklift': 1}}` | `{}` (0 flips) |
+| `Camera1.mp4` full-frame (frame 1018, 42.42 s) | `sim_forklift_1` / `sim_pallet_1` | `0/1` / `0/1` | `0/1` / `0/1` (scale limit: ~35×33 px at 640×640) |
+| `aisle-close.mp4` dev crop (60 frames @ 0.18) | `sim_pallet_1` / `sim_forklift_1` | `3/4` (`tid 2`) / `0/4` | `3/4` (`tid 2`) / `0/4` |
+
+### Verified isolated SKU47 API and browser replay
+
+- Replayed against an isolated SQLite database (`.models/warehouse/replay_verify.db`) and upload directory (`.models/warehouse/uploads_verify`) on port `8126` (`55` samples, `track_id="2"`, `departed_s=6.42`, `arrived_s=8.21`, clip `4.42–11.21 s`).
+- Duplicate CSV import returned `repeated=1` (idempotent).
+- Browser verification in headless Chrome on `/warehouse` confirmed `PALLET-47 · Pickup aisle → Exit aisle`, cited observation IDs, `<video>` seek to `4.417 s`, playback stopping at `11.314 s`, and `SKU48` returning `No recorded move matches this SKU and zone pair.`
+
+### Remaining limitations
+
+- The compact reference set (9 labeled frames across 3 recordings) is a targeted failure benchmark, not a formal PRD IDF1 or event precision/recall corpus.
+- Full-frame 1920×1080 `Camera1.mp4` still misses the distant moving pallet (~35×33 px after 640×640 letterboxing) and the synthetic blue forklift.
+- `real_pallet_1` in `real-camera-026-0000.mp4` still loses track during >5 s forklift occlusion (`tid 0` → `tid 6` at `49.8 s`).
+

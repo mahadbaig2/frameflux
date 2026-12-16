@@ -71,12 +71,18 @@ class VisionEngine:
             confidence_floor=min(confidence_floor, display_threshold),
         )
         detector = create_detector(spec)
+        tracker_cfg = (
+            TrackerConfig(class_smoothing=True)
+            if model_id.lower() == "warehouse-loco"
+            else TrackerConfig()
+        )
         return cls(
             stream_id=stream_id or uuid4(),
             session_id=session_id or uuid4(),
             detector=detector,
             display_threshold=display_threshold,
             enable_tracking=enable_tracking,
+            tracker_config=tracker_cfg,
         )
 
     def reset_session(self, new_session_id: UUID | None = None) -> list[TemporalEventContract]:

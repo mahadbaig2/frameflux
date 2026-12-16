@@ -1,6 +1,7 @@
 """Session-scoped multi-object tracking using trackers.ByteTrackTracker."""
 from __future__ import annotations
 
+from collections import defaultdict, deque
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -21,6 +22,9 @@ class TrackerConfig:
     minimum_consecutive_frames: int = 1
     lost_track_buffer: int = 30
     minimum_iou_threshold: float = 0.30
+    class_smoothing: bool = False
+    class_smoothing_window: int = 15
+    class_switch_margin: float = 1.5
 
 
 class SessionTracker:
@@ -34,6 +38,10 @@ class SessionTracker:
         self.config = config or TrackerConfig()
         self._tracker = self._build_tracker()
         self._class_names: dict[int, str] = {}
+        self._class_history: dict[str, deque[tuple[int, float]]] = defaultdict(
+            lambda: deque(maxlen=self.config.class_smoothing_window)
+        )
+        self._stable_class: dict[str, int] = {}
 
     def _build_tracker(self) -> ByteTrackTracker:
         return ByteTrackTracker(
@@ -50,6 +58,37 @@ class SessionTracker:
             self.session_id = new_session_id
         self._tracker = self._build_tracker()
         self._class_names.clear()
+        self._class_history.clear()
+        self._stable_class.clear()
+
+    def _resolve_class_id(self, tid: str | None, raw_cid: int, score: float) -> int:
+        if not self.config.class_smoothing or tid is None:
+            return raw_cid
+        history = self._class_history[tid]
+        history.append((raw_cid, score))
+        if tid not in self._stable_class:
+            self._stable_class[tid] = raw_cid
+            return raw_cid
+
+        current_cid = self._stable_class[tid]
+        if raw_cid == current_cid:
+            return current_cid
+
+        weighted: dict[int, float] = defaultdict(float)
+        counts: dict[int, int] = defaultdict(int)
+        for cid, conf in history:
+            weighted[cid] += conf
+            counts[cid] += 1
+
+        best_cid = max(weighted, key=lambda c: weighted[c])
+        if (
+            best_cid != current_cid
+            and counts[best_cid] >= 2
+            and weighted[best_cid] >= weighted.get(current_cid, 0.0) * self.config.class_switch_margin
+        ):
+            self._stable_class[tid] = best_cid
+            return best_cid
+        return current_cid
 
     def update(
         self,
@@ -85,9 +124,10 @@ class SessionTracker:
             score = float(tracked.confidence[idx]) if tracked.confidence is not None else 0.0
             if score < display_threshold:
                 continue
-            cid = int(tracked.class_id[idx]) if tracked.class_id is not None else 0
+            cid_raw = int(tracked.class_id[idx]) if tracked.class_id is not None else 0
             tid_raw = tracked.tracker_id[idx] if tracked.tracker_id is not None else None
             tid = str(int(tid_raw)) if tid_raw is not None and int(tid_raw) >= 0 else None
+            cid = self._resolve_class_id(tid, cid_raw, score)
             x1, y1, x2, y2 = (float(v) for v in norm_boxes[idx])
             if x2 <= x1 or y2 <= y1:
                 continue

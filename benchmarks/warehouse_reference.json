@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "source_revision": "4f2c445",
+  "annotation_method": "Independent visual inspection of decoded frames with normalized 0.1 coordinate grid prior to inspecting detector predictions.",
+  "assumptions": [
+    "Boxes are tight upright [x1, y1, x2, y2] in [0, 1] source coordinates.",
+    "Evaluated at 5 Hz source-time sampling matching benchmarks/warehouse_tracks.py.",
+    "aisle-close.mp4 is a development fixture (seconds 36-48 of Camera1.mp4 cropped [250:1080, 875:1175]) and is reported separately from full-frame Camera1.mp4."
+  ],
+  "recordings": [
+    {
+      "id": "real-camera-026-0000",
+      "video_path": ".models/warehouse/real-camera-026-0000.mp4",
+      "sha256": "83ed232a2f5fe3031807ed19020e1a44fe386e89b68f9bea621797f1552c9cda",
+      "threshold": 0.25,
+      "is_development_crop": false,
+      "frames": [
+        {
+          "frame_index": 1218,
+          "seconds": 40.6,
+          "objects": [
+            {"object_id": "real_forklift_1", "label": "forklift", "xyxy": [0.48, 0.10, 0.57, 0.45], "visibility": "visible"},
+            {"object_id": "real_pallet_1", "label": "pallet", "xyxy": [0.31, 0.54, 0.43, 0.72], "visibility": "visible"},
+            {"object_id": "real_pallet_2", "label": "pallet", "xyxy": [0.335, 0.33, 0.42, 0.40], "visibility": "visible"}
+          ]
+        },
+        {
+          "frame_index": 1278,
+          "seconds": 42.6,
+          "objects": [
+            {"object_id": "real_forklift_1", "label": "forklift", "xyxy": [0.46, 0.13, 0.57, 0.57], "visibility": "visible"},
+            {"object_id": "real_pallet_1", "label": "pallet", "xyxy": [0.31, 0.54, 0.43, 0.72], "visibility": "visible"},
+            {"object_id": "real_pallet_2", "label": "pallet", "xyxy": [0.335, 0.33, 0.42, 0.40], "visibility": "visible"}
+          ]
+        },
+        {
+          "frame_index": 1338,
+          "seconds": 44.6,
+          "objects": [
+            {"object_id": "real_forklift_1", "label": "forklift", "xyxy": [0.42, 0.20, 0.56, 0.78], "visibility": "visible"},
+            {"object_id": "real_pallet_1", "label": "pallet", "xyxy": [0.31, 0.54, 0.43, 0.72], "visibility": "partially_occluded"},
+            {"object_id": "real_pallet_2", "label": "pallet", "xyxy": [0.335, 0.33, 0.42, 0.40], "visibility": "visible"}
+          ]
+        },
+        {
+          "frame_index": 1398,
+          "seconds": 46.6,
+          "objects": [
+            {"object_id": "real_forklift_1", "label": "forklift", "xyxy": [0.26, 0.43, 0.52, 1.0], "visibility": "edge_cropped"},
+            {"object_id": "real_pallet_1", "label": "pallet", "xyxy": [0.31, 0.54, 0.43, 0.72], "visibility": "partially_occluded"},
+            {"object_id": "real_pallet_2", "label": "pallet", "xyxy": [0.335, 0.33, 0.42, 0.40], "visibility": "visible"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Camera1-full",
+      "video_path": ".models/warehouse/Camera1.mp4",
+      "sha256": "f4ca29337818aa33d19574152d162b226b2c008d27ea4885365e10b9c32c3a63",
+      "threshold": 0.18,
+      "is_development_crop": false,
+      "frames": [
+        {
+          "frame_index": 1018,
+          "seconds": 42.42,
+          "objects": [
+            {"object_id": "sim_forklift_1", "label": "forklift", "xyxy": [0.51, 0.22, 0.595, 0.48], "visibility": "visible"},
+            {"object_id": "sim_pallet_1", "label": "pallet", "xyxy": [0.52, 0.445, 0.575, 0.54], "visibility": "visible"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aisle-close-crop",
+      "video_path": ".models/warehouse/aisle-close.mp4",
+      "sha256": "derived-camera1-36s-48s-crop",
+      "threshold": 0.18,
+      "is_development_crop": true,
+      "frames": [
+        {
+          "frame_index": 120,
+          "seconds": 5.0,
+          "objects": [
+            {"object_id": "sim_pallet_1", "label": "pallet", "xyxy": [0.51, 0.115, 0.84, 0.225], "visibility": "visible"},
+            {"object_id": "sim_forklift_1", "label": "forklift", "xyxy": [0.49, 0.0, 0.98, 0.18], "visibility": "edge_cropped"}
+          ]
+        },
+        {
+          "frame_index": 154,
+          "seconds": 6.42,
+          "objects": [
+            {"object_id": "sim_pallet_1", "label": "pallet", "xyxy": [0.41, 0.28, 0.76, 0.41], "visibility": "visible"},
+            {"object_id": "sim_forklift_1", "label": "forklift", "xyxy": [0.36, 0.0, 0.88, 0.33], "visibility": "edge_cropped"}
+          ]
+        },
+        {
+          "frame_index": 197,
+          "seconds": 8.21,
+          "objects": [
+            {"object_id": "sim_pallet_1", "label": "pallet", "xyxy": [0.30, 0.575, 0.71, 0.75], "visibility": "visible"},
+            {"object_id": "sim_forklift_1", "label": "forklift", "xyxy": [0.22, 0.20, 0.84, 0.62], "visibility": "visible"}
+          ]
+        },
+        {
+          "frame_index": 221,
+          "seconds": 9.21,
+          "objects": [
+            {"object_id": "sim_pallet_1", "label": "pallet", "xyxy": [0.21, 0.80, 0.69, 1.0], "visibility": "edge_cropped"},
+            {"object_id": "sim_forklift_1", "label": "forklift", "xyxy": [0.16, 0.36, 0.84, 0.84], "visibility": "visible"}
+          ]
+        }
+      ]
+    }
+  ]
+}
