@@ -64,6 +64,7 @@ class VisionEngine:
         enable_tracking: bool = True,
         stream_id: UUID | None = None,
         session_id: UUID | None = None,
+        tracker_config: TrackerConfig | None = None,
     ) -> VisionEngine:
         spec = ModelSpecification(
             model_id=model_id,
@@ -71,11 +72,14 @@ class VisionEngine:
             confidence_floor=min(confidence_floor, display_threshold),
         )
         detector = create_detector(spec)
-        tracker_cfg = (
-            TrackerConfig(class_smoothing=True)
-            if model_id.lower() == "warehouse-loco"
-            else TrackerConfig()
-        )
+        if tracker_config is None:
+            tracker_cfg = (
+                TrackerConfig(class_smoothing=True)
+                if model_id.lower() == "warehouse-loco"
+                else TrackerConfig()
+            )
+        else:
+            tracker_cfg = tracker_config
         return cls(
             stream_id=stream_id or uuid4(),
             session_id=session_id or uuid4(),

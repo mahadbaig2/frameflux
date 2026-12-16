@@ -129,6 +129,8 @@ async def find_movement(db: AsyncSession, anchor: TemporalEvent, query: Movement
     for event, competing_scan in events:
         if competing_scan or not usable(event) or event.event_type in STOP:
             break
+        if event.object_class != anchor.object_class:
+            break
         if event.geometry_id == query.from_zone_id:
             if event.event_type == ENTRY:
                 break

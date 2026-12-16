@@ -65,13 +65,13 @@ warehouse-wide accuracy, IDF1 or live throughput.
 
 An independently labeled compact reference set ([warehouse_reference.json](../benchmarks/warehouse_reference.json), grounded in decoded grid frames from `real-camera-026-0000.mp4`, full-frame `Camera1.mp4`, and the `aisle-close.mp4` development crop at 5 Hz) was evaluated before and after adding confidence-weighted track class smoothing (`SessionTracker`, enabled for `warehouse-loco` with `class_smoothing_window=15`, `class_switch_margin=1.5`).
 
-| Recording | Metric | Before (`4f2c445`) | After class smoothing |
+| Recording | Metric | Before (`--no-class-smoothing`) | After (`class_smoothing=True`) |
 |---|---|---|---|
-| `real-camera-026-0000.mp4` (300 frames @ 0.25) | Multi-class tracks | `{'5': {'forklift': 21, 'pallet_truck': 4, 'pallet': 2}}` | `{}` (0 flips) |
-| `real-camera-026-0000.mp4` | `real_forklift_1` / `real_pallet_1` / `real_pallet_2` | `4/4` (`tid 5`), `3/4` (`tid 0`), `0/4` | `4/4` (`tid 5`), `3/4` (`tid 0`), `0/4` |
-| `Camera1.mp4` full-frame (262 frames @ 0.18) | Multi-class tracks | `{'4': {'stillage': 11, 'forklift': 1}}` | `{}` (0 flips) |
+| `real-camera-026-0000.mp4` (300 frames @ 0.25) | Adjacent class flips | `6` (`tid 5`) | `0` |
+| `real-camera-026-0000.mp4` | Spatial / class-ok / `real_forklift_1` / `real_pallet_1` / `real_pallet_2` | `7/12` / `7/12` / `4/4` / `3/4` / `0/4` | `7/12` / `7/12` / `4/4` / `3/4` / `0/4` |
+| `Camera1.mp4` full-frame (262 frames @ 0.18) | Adjacent class flips | `1` (`tid 4`) | `0` |
 | `Camera1.mp4` full-frame (frame 1018, 42.42 s) | `sim_forklift_1` / `sim_pallet_1` | `0/1` / `0/1` | `0/1` / `0/1` (scale limit: ~35×33 px at 640×640) |
-| `aisle-close.mp4` dev crop (60 frames @ 0.18) | `sim_pallet_1` / `sim_forklift_1` | `3/4` (`tid 2`) / `0/4` | `3/4` (`tid 2`) / `0/4` |
+| `aisle-close.mp4` dev crop (60 frames @ 0.18) | Spatial / `sim_pallet_1` / `sim_forklift_1` / flips | `3/8` / `3/4` (`tid 2`) / `0/4` / `0` | `3/8` / `3/4` (`tid 2`) / `0/4` / `0` |
 
 ### Verified isolated SKU47 API and browser replay
 

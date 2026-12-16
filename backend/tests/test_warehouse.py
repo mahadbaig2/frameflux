@@ -72,3 +72,49 @@ def test_warehouse_scan_and_cited_clip_after_restart():
         assert client.post(path+"movements", json={**query, "question": "When did forklift F12 malfunction?"}).json()["status"] == "unsupported"
         assert client.delete("/api/v1/events/"+entry).is_success
         assert client.post(path+"movements", json=query).json()["matches"] == []
+
+
+def test_warehouse_rejects_movement_across_class_change():
+    source_id = str(uuid4())
+    session_id = str(uuid4())
+
+    async def seed_class_flip():
+        entry = TemporalEvent(
+            id=str(uuid4()), session_id=session_id, stream_id=source_id, source_name="Aisle",
+            event_type="object_entered_zone", object_class="pallet", track_id="9",
+            geometry_id="A", geometry_name="Pickup", confirmation_us=2_000_000, idempotency_key=str(uuid4()),
+            coverage_status="covered", gap_flag=False,
+        )
+        exit_flipped = TemporalEvent(
+            id=str(uuid4()), session_id=session_id, stream_id=source_id, source_name="Aisle",
+            event_type="object_exited_zone", object_class="forklift", track_id="9",
+            geometry_id="A", geometry_name="Pickup", confirmation_us=4_000_000, idempotency_key=str(uuid4()),
+            coverage_status="covered", gap_flag=False,
+        )
+        arrival_flipped = TemporalEvent(
+            id=str(uuid4()), session_id=session_id, stream_id=source_id, source_name="Aisle",
+            event_type="object_entered_zone", object_class="forklift", track_id="9",
+            geometry_id="B", geometry_name="Exit", confirmation_us=6_000_000, idempotency_key=str(uuid4()),
+            coverage_status="covered", gap_flag=False,
+        )
+        async with AsyncSessionLocal() as db:
+            pts = [{"x": 0.0, "y": 0.0}, {"x": 1.0, "y": 0.0}, {"x": 1.0, "y": 1.0}]
+            db.add(VideoSource(id=source_id, name="Aisle", source_type="demo", config_json={
+                "zones": [{"id": "A", "name": "Pickup", "points": pts}, {"id": "B", "name": "Exit", "points": pts}]
+            }))
+            await db.flush()
+            db.add(StreamSession(id=session_id, source_id=source_id, status="stopped", stopped_at=datetime.now(UTC)))
+            await db.flush()
+            db.add_all([entry, exit_flipped, arrival_flipped])
+            await db.commit()
+        return entry.id
+
+    with TestClient(app) as client:
+        entry_id = client.portal.call(seed_class_flip)
+        files = {"file": ("scans.csv", f"scan_id,sku,unit_id,entry_event_id\n{source_id}-flip,SKU99,PALLET-99,{entry_id}\n", "text/csv")}
+        assert client.post("/api/v1/warehouse/scans", files=files).json() == {"imported": 1, "repeated": 0}
+        res = client.post("/api/v1/warehouse/movements", json={
+            "source_id": source_id, "from_zone_id": "A", "to_zone_id": "B", "question": "SKU99"
+        }).json()
+        assert res["status"] == "insufficient_evidence"
+        assert res["matches"] == []

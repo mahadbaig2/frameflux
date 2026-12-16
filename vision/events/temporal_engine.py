@@ -208,11 +208,17 @@ class TemporalEventEngine:
             else:
                 st = self._tracks[tid]
                 prev_center = st.last_center
+                class_changed = det.class_id != st.class_id or det.label != st.object_class
+                st.object_class = det.label
+                st.class_id = det.class_id
                 st.last_observed_us = source_us
                 st.hit_count += 1
                 st.score_sum += det.confidence
                 st.score_max = max(st.score_max, det.confidence)
                 st.last_center = (cx, cy)
+
+                if class_changed and st.state in ("visible", "missing"):
+                    self._reconcile_class_change(st, prev_center, source_us)
 
                 if st.state == "tentative":
                     if (
@@ -259,6 +265,26 @@ class TemporalEventEngine:
                 del self._tracks[tid]
 
         return events
+
+    def _reconcile_class_change(
+        self,
+        st: _TrackState,
+        prev_center: tuple[float, float],
+        source_us: int,
+    ) -> None:
+        """Invalidate incompatible zone state on class correction without emitting fake transitions."""
+        for zone in self.zones:
+            if not zone.classes:
+                continue
+            if st.object_class not in zone.classes:
+                st.active_zones.discard(zone.id)
+                st.zone_entered_us.pop(zone.id, None)
+                st.zone_cooldown_until.pop(zone.id, None)
+            elif zone.id not in st.active_zones:
+                poly = [(p.x, p.y) for p in zone.points]
+                if _point_in_polygon(prev_center[0], prev_center[1], poly):
+                    st.active_zones.add(zone.id)
+                    st.zone_entered_us[zone.id] = source_us
 
     def _evaluate_geometry(
         self,

@@ -42,6 +42,8 @@ class SessionTracker:
             lambda: deque(maxlen=self.config.class_smoothing_window)
         )
         self._stable_class: dict[str, int] = {}
+        self._last_seen_step: dict[str, int] = {}
+        self._step: int = 0
 
     def _build_tracker(self) -> ByteTrackTracker:
         return ByteTrackTracker(
@@ -60,10 +62,21 @@ class SessionTracker:
         self._class_names.clear()
         self._class_history.clear()
         self._stable_class.clear()
+        self._last_seen_step.clear()
+        self._step = 0
+
+    def _prune_retired_tracks(self) -> None:
+        ttl = max(1, self.config.lost_track_buffer + 5)
+        expired = [tid for tid, seen in self._last_seen_step.items() if (self._step - seen) > ttl]
+        for tid in expired:
+            self._last_seen_step.pop(tid, None)
+            self._class_history.pop(tid, None)
+            self._stable_class.pop(tid, None)
 
     def _resolve_class_id(self, tid: str | None, raw_cid: int, score: float) -> int:
         if not self.config.class_smoothing or tid is None:
             return raw_cid
+        self._last_seen_step[tid] = self._step
         history = self._class_history[tid]
         history.append((raw_cid, score))
         if tid not in self._stable_class:
@@ -115,7 +128,9 @@ class SessionTracker:
             )
 
         tracked = self._tracker.update(sv_dets)
+        self._step += 1
         if len(tracked) == 0:
+            self._prune_retired_tracks()
             return []
 
         norm_boxes = normalize_boxes(tracked.xyxy, width, height)
@@ -141,4 +156,5 @@ class SessionTracker:
                     track_id=tid,
                 )
             )
+        self._prune_retired_tracks()
         return results
