@@ -1,7 +1,7 @@
 # FrameFlux — Warehouse CCTV Search
 ## Product requirements & executable engineering implementation specification
 
-**Revision:** 3.0 — 2026-12-17 (PKT)  
+**Revision:** 4.0 — 2026-12-17 (PKT)  
 **Repository:** `mahadbaig2/frameflux`  
 **Audited reference:** `3688c245ae8fb2224a31c216c846007d70c92b8a`  
 **Audience:** Codex, engineering contributors, and Mahad (learning and technical ownership)  
@@ -11,7 +11,7 @@
 
 ## 0. How to execute this specification
 
-**Revision 3 execution rule:** Section 19 defines mandatory synchronized ML research, Qwen-VL and MLOps work packages. Apply its cross-track gates alongside every A–K milestone; where an earlier section calls VLM optional, that refers only to the basic P0 retrieval tier, not the VLM-enabled release.
+**Revision 4 execution rule:** Section 20 is the authoritative cross-track scheduling and MLOps implementation contract; apply it together with Section 19. Section 19 defines mandatory synchronized ML research, Qwen-VL and MLOps work packages. Apply its cross-track gates alongside every A–K milestone; where an earlier section calls VLM optional, that refers only to the basic P0 retrieval tier, not the VLM-enabled release.
 
 - Work from `dev` according to the repository's `AGENTS.md`; inspect branch rules before creating a feature branch. Do not commit directly to staging or production, force push, or change the default branch. Start by recording the current HEAD and comparing it with the audited SHA; if newer code exists, update the implementation map before doing any work.
 - Execute milestones in dependency order. Each sub-milestone has a specific deliverable, files/interfaces to inspect or introduce, instructions and checks. Proposed file names are new targets, not claims that they exist. Prefer an equivalent existing module over duplicating it; document the actual path if different.
@@ -799,3 +799,173 @@ ML.11 (H): evaluate scan-to-track association with timestamp/zone constraints, d
 Implement commands (proposed interfaces, reconcile with existing code): `python -m ml.datasets.validate --config ml/configs/datasets.yaml`, `python -m ml.evaluation.detection --config ml/configs/detection.yaml`, `python -m ml.training.detection.train --config ml/configs/detection.yaml`, `python -m ml.evaluation.retrieval --config ml/configs/embeddings.yaml`, `python -m ml.evaluation.verification --config ml/configs/vlm.yaml`. Each must support a small fixture smoke run and write JSON metrics plus predictions/errors. Record actual commands and exit codes; do not claim these exist until implemented. Add tests for split leakage, malformed annotations, deterministic sampling, model checksum, schema validation, coordinate transforms, queue priority, timeout and version mismatch. Reuse pytest and existing CI. Training jobs are offline experiments, never invoked from a production request.
 
 For each ML/VL/OP milestone create docs/warehouse/milestones/<ID>.md with hypothesis, prerequisites, exact dataset/model versions, commands, hardware, actual metrics, failure examples, decision, rollback and learning notes. Explain transfer learning, contrastive objectives, video tokenization, quantization, calibration, temporal localization and model lifecycle as they arise. Update the A–K tracker with linked cross-track gates. First Codex session remains A.1, additionally create the ML/VL/OP tracker and source registry; do not download huge datasets or start training before license and hardware review.
+
+## 20. Revision 4 — executable cross-track delivery contract
+
+This section supersedes the lightweight registry and experiment tracking choices in sections 3, 19.2 and 19.8. MLflow and DVC are the default MLOps tools; FiftyOne and CVAT are the dataset inspection and annotation tools. Retain TensorBoard only as an optional training visualization. Do not create a competing custom registry. Existing JSON reports remain portable evidence and are logged as MLflow artifacts. The following is a proposed implementation contract, not a claim of installed software. Resolve exact compatible versions in OP.1, commit locks and document licenses. All commands are proposed POSIX commands; verify against pinned versions. No mandatory hosted service.
+
+### 20.1 Exact dependency graph and shared handoffs
+
+The table is a scheduling contract. Prerequisites are hard unless explicitly optional. The linked ML/VL/OP packages must supply their relevant artifacts before the SYS gate closes; conditional training can be closed as skipped with baseline evidence. Optional VLM and WMS work does not block basic search or core UI; it blocks the corresponding enabled feature release. A listed successor may have additional prerequisites. Parallel spikes may run in isolated environments, not mutate shared schemas before their gates. J.1 authorization must precede any LAN exposure, including earlier demos. K.1 test set is frozen early; final scoring is delayed until release candidate freeze.
+
+| SYS | Hard predecessors | Linked packages | Required handoff | Unlocks |
+|---|---|---|---|---|
+| A.1 | - | ML.1,VL.1,OP.1 | baseline inventory; source and model candidates; environment lock | A.2 |
+| A.2 | A.1 | OP.1 | reproduced baseline, dependency lock and failure log | A.3 |
+| A.3 | A.2,ML.1 | ML.2 | frozen split and fixture manifest | B.1,C.1,E.1 |
+| B.1 | A.3 | OP.2 | local RTSP fixture with checksum | B.2,B.3 |
+| B.2 | B.1 | OP.2 | source lifecycle and credential redaction | B.3 |
+| B.3 | B.2 | OP.2 | independent archive and segment manifest | B.4 |
+| B.4 | B.3 | ML.3,VL.2 | PTS/UTC evidence and sample lineage | B.5,D.1,E.2,VL.3 |
+| B.5 | B.4 | OP.2 | durable job contract and recovery test | E.2,F.4,VL.4 |
+| C.1 | A.3 | ML.4,OP.3 | offline inference runtime smoke | C.2 |
+| C.2 | C.1 | ML.4 | adapter parity and class map | C.3 |
+| C.3 | C.2,ML.2 | ML.4,ML.5,OP.3 | approved baseline or trained detector release | D.1 |
+| D.1 | C.3,B.4 | ML.6 | tracking regression and versioned thresholds | D.2,D.3 |
+| D.2 | D.1 | OP.4 | versioned zones and geometry tests | D.3 |
+| D.3 | D.2 | ML.6,VL.3,OP.4 | event truth and provenance | D.4 |
+| D.4 | D.3 | OP.4 | observation and crop manifests | E.2,VL.4 |
+| E.1 | A.3 | ML.7,ML.8 | approved encoder and embedding contract | E.2,E.3 |
+| E.2 | E.1,D.4,B.5 | VL.4 | periodic index and optional captions | E.4 |
+| E.3 | E.1 | OP.5 | pgvector schema and exact retrieval | E.4 |
+| E.4 | E.2,E.3 | OP.5 | backfill and atomic version switch | F.2 |
+| F.1 | A.3 | ML.9 | typed query plan and scope | F.2 |
+| F.2 | F.1,E.4 | VL.5 | independent ranked channels | F.3 |
+| F.3 | F.2 | OP.6 | RRF and deduplicated intervals | F.4 |
+| F.4 | F.3,B.5 | OP.6 | durable search and cancellation | F.5 |
+| F.5 | F.4,ML.9 | OP.6 | real footage search baseline and ablation | G.2,I.2 |
+| G.1 | VL.2,VL.3 | VL.6,OP.7 | independent verification benchmark | G.2 |
+| G.2 | G.1,F.5 | VL.6,ML.10,OP.7 | bounded verified search and fallback | G.3,I.3 |
+| G.3 | G.2 | VL.7 | reference image and grounded coordinates | I.3 |
+| H.1 | D.3 | ML.11 | normalized scan contract | H.2 |
+| H.2 | H.1 | ML.11,OP.8 | association benchmark and abstention | H.3 |
+| H.3 | H.2 | OP.8 | replay and connector boundary | I.4 |
+| I.1 | A.3 | OP.9 | design and API contract audit | I.2 |
+| I.2 | I.1,F.5 | ML.12 | search lifecycle UI | I.3 |
+| I.3 | I.2,F.5 | VL.6,VL.7 | playback and explicit verification state | I.4,I.5 |
+| I.4 | I.3,D.2 | ML.12,OP.9 | camera/zone/investigation feedback | I.5 |
+| I.5 | I.4 | OP.9 | operator E2E and feedback permissions | K.3 |
+| J.1 | A.3 | OP.9 | auth and media scope enforcement | J.2,K.2 |
+| J.2 | J.1,F.5 | OP.10 | offline Compose deployment | J.3,J.4 |
+| J.3 | J.2 | OP.10 | restore and retention proof | K.2 |
+| J.4 | J.2 | OP.10 | metrics and CI failure gates | K.2 |
+| K.1 | A.3,ML.9 | ML.13 | frozen independent pilot suite | K.3 |
+| K.2 | J.3,J.4,B.4 | ML.13,OP.11 | physical camera and soak evidence | K.3 |
+| K.3 | K.1,K.2,I.5,F.5 | ML.13,OP.11 | signed release decision and rollback manifest | pilot |
+
+### 20.2 Unified tracker and artifact protocol
+
+Create docs/warehouse/tracker.yaml and validate it in CI. Each record: id, track, title, depends_on[], optional_depends_on[], owner, status (not_started/ready/in_progress/blocked/passed/skipped_conditional/failed), acceptance[], artifacts[], evidence_commit, decision_ref, blocker, next_action. No cycles; all IDs resolve; passed requires evidence and passing hard predecessors; skipped_conditional requires decision and baseline report. A shared gate is a record with dependencies on all participating packages, not a manually checked box. Implement `python scripts/validate_milestones.py --tracker docs/warehouse/tracker.yaml` with cycle detection, missing-artifact and invalid transition tests. Never mark future work done. Store large artifacts by immutable URI plus SHA256, not in Git. Use UTC, schema_version, git_sha, dataset_id, model_version, config_hash, created_at in every report. Evidence paths: docs/warehouse/milestones/<id>.md, reports/<id>/<run_id>/metrics.json, predictions.jsonl, errors.jsonl, environment.json, decision.md; large reports stored in approved artifact store. Keep no secrets or raw customer footage in logs.
+
+### 20.3 MLOps infrastructure — precise implementation
+
+**OP.1.1 environment:** inspect Python/Node/OS/CPU/GPU, Docker and available disk; record actual versions. Separate ml/pyproject.toml or requirements lock from backend requirements. Pin MLflow, DVC, FiftyOne, PyTorch, RF-DETR, OpenCLIP, Transformers, PEFT and runtime dependencies only after isolated import and smoke tests. Use CPU profile by default; GPU profile explicit. Record lock checksum and pip check. Test fresh environment recreation and offline runtime after prefetch. No CUDA dependencies in API container.
+
+**OP.1.2 MLflow:** add compose profile mlops with internal tracking server, separate PostgreSQL database/role from app, persistent artifact volume and restricted network. Use pinned MLflow image or reproducible Dockerfile. Configure backend store URI via secret, artifact root via persistent local volume, tracking URI via environment. Verify exact server flags against installed version (artifact proxy versus direct filesystem access); prefer server-proxied artifacts so clients do not need host paths. Bind localhost for developer access; no public endpoint, require authenticated gateway before shared access. Run DB migrations with backup, health check and restart persistence test. Smoke: create experiment frameflux/detection, log params, metric, small artifact, reload after restart; register compatible model artifact, retrieve by version, verify hash. If native MLflow flavor cannot represent ONNX/GGUF/adapter, log a packaged artifact with manifest and tested loader; registry references approved package, not arbitrary executable code. Never deserialize untrusted model artifacts.
+
+**OP.1.3 DVC:** initialize once after inspecting existing Git/DVC config; create ignored data/cache directories and local filesystem remote outside repo. Proposed commands: dvc init; dvc remote add -d local /approved/path; dvc add data/warehouse_v1; dvc push; dvc pull. Replace placeholder with actual approved path. Commit .dvc metadata, dvc.yaml, dvc.lock, params.yaml and .gitignore, never data or credentials. Remote credentials local-only. Test clean checkout + dvc pull reproduces manifest hashes; test missing remote fails explicitly. Separate public and restricted datasets/remotes; no customer data in Colab or public remote without authorization.
+
+**OP.2.1 pipeline:** define DVC stages acquire_public, normalize, validate, split, build_detection, build_pairs, build_clips, evaluate_baseline. Each declares script/config/input dependencies and output manifest; no hidden network calls in validation. Training stages opt-in and separate from routine dvc repro; expensive GPU work never auto-runs in CI. Use dvc metrics for portable summaries, MLflow for experiment history. Record DVC lock hash in MLflow tags. Re-run preprocessing twice on small fixture; compare sorted manifest hashes. DVC cache is not a backup; test restore from remote.
+
+**OP.2.2 FiftyOne:** import normalized COCO and predictions into local dataset with sample_id, split, source_group, ground_truth, prediction, model_version, error_slice. Use dataset views for small objects, false positives, false negatives, duplicates and low-confidence examples; export reviewed sample IDs, not ad hoc mutated labels. Pin compatible FiftyOne/MongoDB runtime; isolate from app DB, restrict UI to local access. Test import/export roundtrip and deletion. **OP.2.3 CVAT:** deploy official pinned Compose separately; create project taxonomy and tasks by split group, import draft annotations, assign review, export COCO/track formats, validate and version via DVC. Never edit frozen test labels without new benchmark revision and independent review. Test one complete annotation roundtrip including frame mapping and ignored regions.
+
+**OP.3.1 experiment logging:** experiments frameflux/detection, frameflux/tracking, frameflux/embeddings, frameflux/retrieval, frameflux/vlm. Run tags: git_sha, dvc_lock_hash, dataset_version, split_hash, config_hash, hardware, seed, parent_model, license_review, purpose. Params: preprocessing, resolution, batch, effective batch, LR, epochs, optimizer, thresholds, runtime, quantization. Metrics: train/val curves, per-class and slice scores, latency, peak memory, throughput. Artifacts: config, environment, evaluation predictions, confusion matrix, error slices, model manifest, checksums, export parity. Never log raw restricted footage. Test run retrieval and reproducibility from logged config.
+
+**OP.3.2 registry:** registered families frameflux-detector, frameflux-embedder, frameflux-vlm; tracker and query planner are versioned configs, not fake trained models. Immutable model versions, aliases candidate/champion/previous (verify alias support in pinned MLflow). Approval record includes reviewer, benchmark revision, quality and latency gates, license, artifact hash and rollback target. Runtime resolves explicit version from release manifest, not mutable alias at every request. Alias promotion is not deployment. Export approved package to local model store, verify SHA256 at startup, fail closed on mismatch. Test candidate rejection, previous-version restore and missing artifact.
+
+**OP.4–OP.7 provenance:** add model_release_id, detector_version, tracker_config_hash, encoder_version, caption_model_version, prompt_version, sampler_version and query_config_hash where relevant; use additive migrations, avoid duplicating large metadata on every row by referencing immutable release table. Existing observations retain old versions or explicit unknown. Search jobs pin release snapshot at submission. Embedding changes create new namespace; backfill coverage and shadow compare before atomic activation. Caption changes version text index and retain provenance. VLM prompt or quantization changes count as release changes. Test concurrent search during cutover and rollback; no cross-version vector comparison.
+
+**OP.8–OP.9 feedback:** persist feedback ID, authorized actor, result/evidence ID, release snapshot, reason, review status, consent scope and retention deadline. Queue state submitted/reviewed/approved/rejected/exported/deleted. Only approved examples enter DVC dataset revision; no automatic training. Audit export and deletion; invalidate derived artifacts according to retention policy. CVAT task creation uses approved manifest, not direct unrestricted archive access.
+
+**OP.10 deployment and monitoring:** Compose profiles core, mlops, annotation, gpu; optional services never block core health. Use persistent volumes, resource limits, health checks, internal networks, non-root where supported, secrets and pinned images. CI: lint, typecheck, unit tests, migrations, tiny dataset validation, adapter contract, offline smoke, fixture retrieval regression, artifact checksum and tracker validation. GPU training is manual approved workflow; no automatic model promotion. Prometheus metrics with bounded labels: inference_requests_total{model_family,status}, inference_duration_seconds, queue_depth{kind}, dropped_frames_total, archive_gap_seconds, model_load_failures_total, index_coverage_ratio, verification_abstentions_total. No camera IDs or queries as unbounded labels. Grafana dashboards for ingestion, detector, embeddings, VLM, jobs, storage and release versions; alert on sustained backlog, recording gaps, OOM, disk pressure and repeated failures using measured baseline thresholds. Monitor drift proxies (class frequency, confidence, image quality, retrieval feedback) not claimed ground-truth accuracy. Test alerts with synthetic faults, restore from backup and rollback without losing recordings.
+
+**OP.11 release:** immutable release manifest includes app commit, DB schema revision, detector/encoder/VLM version and hashes, tracker/query/prompt/sampler configs, dataset and benchmark versions, runtime images, measured gates, feature flags, previous release and approval. Stage shadow/canary on authorized replay or pilot camera, compare latency/coverage and error slices; approve manually. Rollback swaps model package/config and embedding namespace atomically; preserve archive and audit trail. Re-evaluate after drift or material model/config changes; never train on final test. Record model card and dataset card.
+
+### 20.4 Fine-grained ML and VLM task checklist
+
+Every item below is an independently testable task within the parent work package. Implement in order; write exact commands and actual output to the parent report. Proposed paths may be reconciled with existing modules, not silently duplicated.
+
+| Task | Input → implementation → output | Acceptance |
+|---|---|---|
+| ML.1.1 | Existing assets → inventory weights, clips, annotations → sources.yaml | hashes and provenance present |
+| ML.1.2 | Candidate sources → license/terms review → approved/rejected list | no unclear assets in training |
+| ML.1.3 | Approved URLs → resumable acquisition and safe extraction → DVC raw manifest | checksum and path traversal tests |
+| ML.2.1 | Source labels → taxonomy mapping with ignore policy → taxonomy.yaml | unknown labels not negatives |
+| ML.2.2 | Raw annotations → COCO normalization → normalized manifest | dimensions, boxes, IDs valid |
+| ML.2.3 | Normalized samples → exact/near duplicate review and group split → split manifest | zero group overlap |
+| ML.2.4 | Split manifest → independent review and freeze → benchmark revision | immutable test hash |
+| ML.3.1 | B.4 archive → timestamped frame extraction → frame manifest | PTS/UTC roundtrip |
+| ML.3.2 | Frames → FiftyOne error/diversity views → sample selection | reproducible IDs |
+| ML.3.3 | Selected frames → CVAT review/export → versioned labels | roundtrip and audit |
+| ML.4.1 | Approved models → common adapter/preprocessing → baseline predictions | same test harness |
+| ML.4.2 | Predictions → COCO metrics and slices → MLflow runs | per-class and small-object scores |
+| ML.4.3 | Runtime → warm/cold latency and memory benchmark → candidate decision | measured hardware and budgets |
+| ML.5.1 | ML.4 errors → hypothesis and predeclared gate → training config | validation-only tuning |
+| ML.5.2 | Config → tiny overfit and checkpoint reload → smoke report | finite loss and reload |
+| ML.5.3 | Approved data → GPU transfer learning → MLflow run/checkpoint | seeds and actual hardware logged |
+| ML.5.4 | Checkpoint → held-out comparison → candidate decision | quality/latency tradeoff explicit |
+| ML.5.5 | Candidate → ONNX export/parity → registry package | output/class map parity and rollback |
+| ML.6.1 | Annotated sequences → tracker metrics → baseline | IDF1/HOTA where labels permit |
+| ML.6.2 | Validation errors → threshold sweep → config version | no test tuning |
+| ML.6.3 | Events → temporal matching → error propagation report | timestamp and event precision/recall |
+| ML.7.1 | Model candidates → pinned preprocessing/tokenizer → encoder contract | dimension and normalization tests |
+| ML.7.2 | Reviewed pairs → frame/crop retrieval → baseline runs | Recall@K/MRR and hard negatives |
+| ML.7.3 | Baselines → latency/storage comparison → encoder choice | resource budget documented |
+| ML.8.1 | Approved samples → reviewed captions and hard negatives → pair dataset | split and false-negative audit |
+| ML.8.2 | Baseline gaps → contrastive tuning hypothesis → config | skip if no justified gain |
+| ML.8.3 | Pairs → smoke/full training → checkpoint and metrics | reproducible MLflow run |
+| ML.8.4 | Candidate → comparison and namespace migration → release | shadow backfill and rollback |
+| ML.9.1 | Existing 50 queries → taxonomy and independent labels → benchmark manifest | relevant intervals and negatives |
+| ML.9.2 | Retrieval outputs → channel ablation → report | identical scopes and frozen queries |
+| ML.9.3 | Final ranking → held-out evaluation → gate evidence | no leakage, per-category results |
+| VL.1.1 | Qwen candidates → license/runtime matrix → candidate registry | exact revisions and compatibility |
+| VL.1.2 | Public frames/clips → CPU/GPU smoke → latency/memory report | actual video support tested |
+| VL.2.1 | B.4 media → ordered frame sampler → frame IDs and transforms | discontinuity and rotation tests |
+| VL.2.2 | Sampler → budget sweep → sampling config | no fabricated timestamps |
+| VL.3.1 | Clips → independent activity labels → temporal benchmark | positives, hard negatives, ambiguity |
+| VL.3.2 | Single/multi-frame inference → comparative metrics → decision | temporal error and hallucinations |
+| VL.4.1 | D.4 events + B.5 jobs → caption scheduler → bounded queue | priority, dedup, cancellation |
+| VL.4.2 | Sampled frames → structured caption → validated DB record | provenance and schema tests |
+| VL.4.3 | Workload replay → throughput and backpressure → enable decision | recording unaffected |
+| VL.5.1 | Captions → scoped FTS index → ranked channel | permission/time filters before rank |
+| VL.5.2 | F.3 fusion → caption ablation → decision | disable if no benefit |
+| VL.6.1 | G.1 benchmark → predicate prompt/schema → verifier adapter | strict enum and frame references |
+| VL.6.2 | F.5 candidates → bounded verification → result status | timeout and malformed output fallback |
+| VL.6.3 | Hard negatives → false acceptance/abstention/latency → gate | predeclared thresholds |
+| VL.7.1 | Grounding labels → coordinate conversion → overlay evidence | exact frame and valid box |
+| VL.7.2 | Reference images → encoder retrieval + VLM check → results | no persistent identity assertion |
+| ML.10.1 | VL.6 errors → prompt/sampler improvements → baseline rerun | fine-tune only if still inadequate |
+| ML.10.2 | Approved video instructions → PEFT smoke → adapter | reload and memory tests |
+| ML.10.3 | Adapter → independent evaluation → release or reject | hallucination/grounding regression checked |
+| ML.11.1 | Scans/tracks → labeled associations → benchmark | ambiguous and missing cases |
+| ML.11.2 | H.2 outputs → association metrics → gate | no invented SKU |
+| ML.12.1 | I.3 results → feedback schema and UI → review queue | access and consent tests |
+| ML.12.2 | Approved feedback → CVAT/DVC revision → dataset candidate | no automatic training |
+| ML.13.1 | Frozen release + K.1 suite → independent scoring → report | per-camera/domain slices |
+| ML.13.2 | K.2 soak → drift/resource review → release decision | rollback and limitations |
+
+### 20.5 Shared milestone gates and release tiers
+
+| Gate | Required evidence | Failure action |
+|---|---|---|
+| S0 reproducibility | A.1–A.3, ML.1–2, OP.1; clean baseline, frozen fixture, MLflow/DVC smoke | block dependent experiments |
+| S1 video truth | B.1–B.5, ML.3, VL.2, OP.2; playable timestamped archive, queue recovery, dataset roundtrip | block temporal labels/indexing |
+| S2 detector | C.1–C.3, ML.4–5, OP.3; baseline or approved trained package, parity and measured latency | retain existing detector |
+| S3 perception | D.1–D.4, ML.6, OP.4; tracking/event regression and provenance | disable unsupported event claims |
+| S4 memory | E.1–E.4, ML.7–8, OP.5; compatible vectors, coverage and rollback | keep previous namespace |
+| S5 basic search | F.1–F.5, ML.9, OP.6; real indexed footage, scoped retrieval, evidence playback | no polished UI release claim |
+| S6 VLM tier | G.1–G.3, VL.1–7, ML.10, OP.7; hard negatives, grounding, latency, fallback; caption channel may be disabled with evidence | basic search only |
+| S7 WMS tier | H.1–H.3, ML.11, OP.8; scan replay and human confirmation | disable WMS feature |
+| S8 operator | I.1–I.5, ML.12, OP.9; E2E, permissions, feedback review | no operator pilot |
+| S9 secure operations | J.1–J.4, OP.10; offline deployment, restore, monitoring and rollback | no LAN pilot |
+| S10 pilot | K.1–K.3, ML.13, OP.11; frozen held-out suite, physical camera soak, approval | limited pilot or reject |
+
+Proposed quality thresholds from original sections remain starting targets, not measured outcomes. Before each experiment freeze threshold, denominator, matching rule, latency hardware, sample count and failure policy. VLM initial proposed gates: schema validity >=99%, false acceptance <=10% on independently labeled hard negatives, negative abstention/rejection >=90%, p95 verification <=30s for bounded candidate set on declared target hardware; revise only before final test with documented rationale. Report uncertainty and sample sizes. A failed VLM gate cannot be hidden by disabling verification while marketing the VLM tier. Core retrieval must remain available during VLM outage. WMS and VLM tiers independently enabled; no cross-camera identity or employee scoring.
+
+### 20.6 First execution sequence and merge discipline
+
+Session 1: A.1 inventory only; create tracker skeleton and identify ML.1/VL.1/OP.1 prerequisites. Session 2: A.2 baseline and isolated OP.1 environment smoke. Session 3: A.3, ML.1–2 and frozen fixtures; no large downloads before license review. Then B.1–B.5 while C.1/E.1 isolated spikes proceed after S0. Close S1 before timestamp-dependent training samples. Close S2 before D.1. Close S3 and S4 before F.2. Close S5 before full operator search UI and query-time verifier integration. J.1 may proceed early; no LAN exposure until auth. K.1 dataset freeze early; score once after candidate freeze. Each PR changes one bounded work package or documented shared contract, links tracker IDs and includes tests/evidence. Promote dev → staging → production only after relevant gates and user approval; never auto-promote model weights. Document blockers, exact error, fallback and next action.
+
+### 20.7 Official implementation references to verify during OP.1
+
+https://mlflow.org/docs/latest/ ; https://dvc.org/doc ; https://docs.voxel51.com/ ; https://docs.cvat.ai/ ; https://github.com/QwenLM/Qwen3-VL ; https://github.com/roboflow/rf-detr ; https://prometheus.io/docs/ ; https://grafana.com/docs/ . These are reference entry points, not proof that specific versions or flags have been tested. Record pinned documentation/version and smoke results before implementation.
