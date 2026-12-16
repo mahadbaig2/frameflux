@@ -20,6 +20,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 
 from backend.app.core import settings
 from backend.app.database import AsyncSessionLocal, EventEvidence, StreamSession, TemporalEvent, VideoSource
+from backend.app.memory import EMBEDDING_MODEL_ID, compute_image_embedding
 from vision.contracts import (
     LineConfig,
     PredictionMessage,
@@ -543,6 +544,7 @@ class SessionManager:
 
         h, w = frame_rgb.shape[:2]
         caption = f"{ev.object_class} {ev.event_type.value} ({ev.confidence_max:.0%}) on {managed.source_name}"
+        embedding = compute_image_embedding(bgr)
         evidence = EventEvidence(
             id=ev_id,
             event_id=str(ev.event_id),
@@ -555,6 +557,8 @@ class SessionManager:
             width=w,
             height=h,
             caption=caption,
+            embedding_model=EMBEDDING_MODEL_ID,
+            embedding_json=embedding,
             expires_at=datetime.now(UTC) + timedelta(days=settings.evidence_retention_days),
         )
         db.add(evidence)

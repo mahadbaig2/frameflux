@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.automation import deliver_webhook, validate_webhook_destination
 from backend.app.database import AutomationRule, PipelinePreset, get_db
 from vision.detection.warehouse import MODEL_PATH
 
@@ -168,8 +169,12 @@ async def list_rules(db: AsyncSession = Depends(get_db)) -> list[dict[str, Any]]
 @router.post("/rules", status_code=201)
 async def create_rule(payload: RuleCreate, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
     if payload.action_type == "webhook":
-        if not payload.destination or not payload.destination.startswith(("http://127.0.0.1", "http://localhost", "https://")):
-            raise HTTPException(422, "Webhook destination must be an explicit https:// or local test URL")
+        if not payload.destination:
+            raise HTTPException(422, "Webhook rule requires a destination URL")
+        try:
+            validate_webhook_destination(payload.destination)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
     row = AutomationRule(
         id=str(uuid4()),
         name=payload.name,
@@ -203,3 +208,29 @@ async def delete_rule(rule_id: str, db: AsyncSession = Depends(get_db)) -> None:
         raise HTTPException(404, "Rule not found")
     await db.delete(row)
     await db.commit()
+
+
+@router.post("/rules/{rule_id}/test")
+async def test_rule_delivery(rule_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    """Execute a dry-run or local webhook test delivery for an automation rule."""
+    row = await db.get(AutomationRule, rule_id)
+    if row is None:
+        raise HTTPException(404, "Rule not found")
+    if row.action_type != "webhook" or not row.destination:
+        row.delivery_count += 1
+        row.last_status = "test_recorded"
+        await db.commit()
+        return {"status": "test_recorded", "rule_id": row.id}
+    result = await deliver_webhook(
+        row.destination,
+        {
+            "rule_id": row.id,
+            "name": row.name,
+            "event_type": row.event_type,
+            "test_mode": True,
+        },
+    )
+    row.delivery_count += 1
+    row.last_status = result["status"]
+    await db.commit()
+    return result

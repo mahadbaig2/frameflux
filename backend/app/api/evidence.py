@@ -12,6 +12,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core import settings
 from backend.app.database import EventEvidence, TemporalEvent, get_db
+from backend.app.memory import (
+    EMBEDDING_MODEL_ID,
+    cosine_similarity,
+    reconcile_orphan_evidence,
+    sweep_expired_evidence,
+)
 
 router = APIRouter(tags=["evidence-and-search"])
 
@@ -21,6 +27,7 @@ class SearchRequest(BaseModel):
     object_class: str | None = None
     event_type: str | None = None
     source_name: str | None = None
+    query_evidence_id: str | None = None
     limit: int = Field(default=20, ge=1, le=100)
 
 
@@ -93,6 +100,18 @@ async def delete_evidence(evidence_id: str, db: AsyncSession = Depends(get_db)) 
     await db.commit()
 
 
+@router.post("/evidence/sweep")
+async def sweep_evidence(db: AsyncSession = Depends(get_db)) -> dict[str, int]:
+    """Purge expired or deleting evidence and remove files from private storage."""
+    return await sweep_expired_evidence(db)
+
+
+@router.post("/evidence/reconcile")
+async def reconcile_evidence(db: AsyncSession = Depends(get_db)) -> dict[str, int]:
+    """Reconcile private storage files against database records after crashes."""
+    return await reconcile_orphan_evidence(db)
+
+
 @router.post("/search")
 async def hybrid_search(
     payload: SearchRequest, db: AsyncSession = Depends(get_db)
@@ -122,16 +141,50 @@ async def hybrid_search(
             )
         stmt = stmt.where(or_(*clauses))
 
-    events = (await db.execute(stmt.limit(payload.limit))).scalars().all()
-    results = []
-    for ev in events:
+    events = (await db.execute(stmt.limit(max(payload.limit * 3, 60)))).scalars().all()
+    now_utc = datetime.now(UTC)
+
+    # Optional visual vector similarity ranking when query_evidence_id is provided
+    query_vec: list[float] | None = None
+    if payload.query_evidence_id:
+        q_ev = await db.get(EventEvidence, payload.query_evidence_id)
+        if q_ev and q_ev.status == "ready" and q_ev.embedding_model == EMBEDDING_MODEL_ID and q_ev.embedding_json:
+            query_vec = q_ev.embedding_json
+
+    scored_rows: list[tuple[float, TemporalEvent, list[EventEvidence]]] = []
+    for rank_idx, ev in enumerate(events):
         ev_rows = (
             await db.execute(
                 select(EventEvidence).where(
-                    EventEvidence.event_id == ev.id, EventEvidence.status == "ready"
+                    EventEvidence.event_id == ev.id,
+                    EventEvidence.status == "ready",
                 )
             )
         ).scalars().all()
+        valid_ev = [
+            item
+            for item in ev_rows
+            if item.expires_at is None
+            or (item.expires_at if item.expires_at.tzinfo else item.expires_at.replace(tzinfo=UTC)) >= now_utc
+        ]
+
+        # Reciprocal Rank Fusion (k=60) between SQL/lexical rank and visual vector similarity
+        rrf_score = 1.0 / (60.0 + rank_idx + 1)
+        if query_vec is not None:
+            best_sim = max(
+                (
+                    cosine_similarity(query_vec, item.embedding_json)
+                    for item in valid_ev
+                    if item.embedding_model == EMBEDDING_MODEL_ID and item.embedding_json
+                ),
+                default=0.0,
+            )
+            rrf_score += max(0.0, best_sim)
+        scored_rows.append((rrf_score, ev, valid_ev))
+
+    scored_rows.sort(key=lambda t: t[0], reverse=True)
+    results = []
+    for score, ev, valid_ev in scored_rows[: payload.limit]:
         results.append(
             {
                 "event_id": ev.id,
@@ -144,6 +197,7 @@ async def hybrid_search(
                 "offset_s": round(ev.confirmation_us / 1_000_000, 2),
                 "committed_at": ev.committed_at.isoformat() if ev.committed_at else None,
                 "coverage_status": ev.coverage_status,
+                "rank_score": round(score, 4),
                 "evidence": [
                     {
                         "id": item.id,
@@ -151,14 +205,14 @@ async def hybrid_search(
                         "caption": item.caption,
                         "file_url": f"{settings.api_prefix}/evidence/{item.id}/file",
                     }
-                    for item in ev_rows
+                    for item in valid_ev
                 ],
             }
         )
     return {
         "query": payload.query,
         "count": len(results),
-        "mode": "sql_structured_and_text",
+        "mode": "hybrid_rrf_sql_and_vector" if query_vec is not None else "sql_structured_and_text",
         "results": results,
     }
 
@@ -172,6 +226,18 @@ async def grounded_assistant(
     Distinguishes direct detector observations from missing evidence and never fabricates events.
     """
     q_lower = payload.question.lower()
+    if any(k in q_lower for k in ("malfunction", "fault", "broken", "mechanical")):
+        return {
+            "answer": (
+                "Cannot confirm a mechanical forklift fault or malfunction from video alone. "
+                "Visual stops or stationary intervals are detector observations only; confirming a fault "
+                "requires an authorized fleet fault or maintenance record joined by equipment ID and time."
+            ),
+            "citations": [],
+            "uncertainty": "abstained_no_maintenance_record",
+            "source_type": "system_policy",
+            "observations_count": 0,
+        }
     tokens = [w.strip("?.,!") for w in q_lower.split() if len(w.strip("?.,!")) >= 3]
 
     stmt = select(TemporalEvent).order_by(desc(TemporalEvent.committed_at))

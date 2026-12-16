@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import APIRouter, Depends
+from fastapi.responses import PlainTextResponse
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -64,3 +65,39 @@ async def metrics(db: AsyncSession = Depends(get_db)) -> dict[str, object]:
         "evidence_storage_bytes": storage_bytes,
         "evidence_quota_bytes": settings.max_evidence_bytes,
     }
+
+
+@router.get("/metrics/prometheus", response_class=PlainTextResponse)
+async def prometheus_metrics(db: AsyncSession = Depends(get_db)) -> str:
+    """Prometheus text exposition format with bounded, non-identifying labels."""
+    active = session_manager.list_active()
+    total_events = (await db.execute(select(func.count()).select_from(TemporalEvent))).scalar_one()
+    total_sources = (await db.execute(select(func.count()).select_from(VideoSource))).scalar_one()
+    total_evidence = (await db.execute(select(func.count()).select_from(EventEvidence))).scalar_one()
+    storage_bytes = (
+        sum(p.stat().st_size for p in settings.evidence_dir.rglob("*") if p.is_file())
+        if settings.evidence_dir.exists()
+        else 0
+    )
+    dropped = sum(int(s.get("dropped_frames", 0)) for s in active)
+    lines = [
+        "# HELP frameflux_active_sessions Number of active inference sessions",
+        "# TYPE frameflux_active_sessions gauge",
+        f"frameflux_active_sessions {len(active)}",
+        "# HELP frameflux_total_sources Registered video sources",
+        "# TYPE frameflux_total_sources gauge",
+        f"frameflux_total_sources {total_sources}",
+        "# HELP frameflux_total_events Persisted temporal events",
+        "# TYPE frameflux_total_events counter",
+        f"frameflux_total_events {total_events}",
+        "# HELP frameflux_total_evidence Retained evidence records",
+        "# TYPE frameflux_total_evidence gauge",
+        f"frameflux_total_evidence {total_evidence}",
+        "# HELP frameflux_evidence_storage_bytes Retained evidence disk usage in bytes",
+        "# TYPE frameflux_evidence_storage_bytes gauge",
+        f"frameflux_evidence_storage_bytes {storage_bytes}",
+        "# HELP frameflux_dropped_frames Total dropped frames across active sessions",
+        "# TYPE frameflux_dropped_frames counter",
+        f"frameflux_dropped_frames {dropped}",
+    ]
+    return "\n".join(lines) + "\n"

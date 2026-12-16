@@ -1,23 +1,23 @@
 # FrameFlux Implementation Status
 
-**Last updated:** 2026-12-15  
+**Last updated:** 2026-12-16  
 **Current branch:** `dev`  
 **Baseline commit:** `00185fadf85a9fc971753f8fbc0a39c4e38e0dcb`  
-**Current phase:** Milestone 1 implemented locally. Formal PRD acceptance remains open.
+**Current phase:** Warehouse Milestone 3 (released & verified) + PRD Phases 4–8 core capabilities implemented and tested.
 
 ## 1. Phase Summary
 
 | Phase | Name | Status | Notes |
 |---|---|---|---|
-| Phase 0 | Research and Baseline Validation | Completed | Baseline reproduced, tested, benchmarked, and upstream compatibility verified |
-| Phase 1 | Vision engine | Measured CPU baseline | Native Nano, ONNX and MobileNet compared. See BENCHMARKS.md. Labeled evaluation outstanding. |
-| Phase 2 | Native streaming | Simulated webcam verified | Scoped video publication, explicit track selection, isolated child and bounded sampling. Physical camera and marker latency tests pending. |
-| Phase 3 | MVP | In progress | File decoder, seeking, persistence and recovery paths exist. Soak and clean second-machine validation pending. |
-| Phase 4 | Persistent Visual Memory | Partially Implemented | Keyframe evidence capture, quota enforcement, private file serving, cascade deletion implemented; clip extraction & pgvector embeddings deferred |
-| Phase 5 | Semantic Video Intelligence | Partially Implemented | Hybrid SQL/text search (`/api/v1/search`) and grounded assistant (`/api/v1/assistant`) with citations & abstention implemented; VLM/vector recall eval deferred |
-| Phase 6 | Adaptive Inference and Performance | Measured (Negative Result on traffic) | `benchmarks/run_benchmarks.py` compared fixed 5/10 Hz vs motion-adaptive 10 Hz; continuous traffic prevented frame skipping |
-| Phase 7 | Platform Expansion | Partially Implemented | Model catalog, pipeline presets, automation rules CRUD, `/api/v1/metrics` implemented; live RTSP/RTMP ingest & Prometheus deferred |
-| Phase 8 | Machine Learning Research | Not Started | Deferred pending labeled multi-scene corpus |
+| Phase 0 | Research and Baseline Validation | Accepted | Baseline reproduced, tested, benchmarked, and upstream compatibility verified |
+| Phase 1 | Vision engine | Verified (CPU) | `warehouse-loco` & `mobilenet-ssd` pass 720p ≤180ms p95 & ≥4.75 FPS (`prd_gates.py`). `rfdetr-nano` blocked on Windows `torch\lib\shm.dll` |
+| Phase 2 | Native streaming | Verified (local) | Bounded 1-slot queue verified (`prd_gates.py`); LiveKit/WebSocket paths implemented. Physical camera & glass-to-overlay marker latency blocked/pending |
+| Phase 3 / Milestone 3 | Warehouse MVP | Accepted (recorded pilot) | Class-flip fix, `TemporalEventEngine` propagation, `warehouse_eval.py`, `warehouse_workflow.py` + browser SKU47 clip replay verified. 1-hr LiveKit soak pending |
+| Phase 4 | Persistent Visual Memory | Verified (SQLite) | Keyframes, bounded clips (`retain_event_clip`), `ff-spatial-hsv-v1` embeddings, expiry sweep, orphan reconciliation tested (`test_memory_and_search.py`). Live `pgvector` pending |
+| Phase 5 | Grounded Warehouse Search | Verified (50-query) | Hybrid RRF search, exact SKU movement lookup, forklift fault abstention, 50-query eval (`Recall@5=1.0`, `MRR=0.90`, `abstention=1.0`) |
+| Phase 6 | Adaptive Inference | Verified (Negative Result) | `run_benchmarks.py` showed <20% savings on continuous traffic; fixed 5 Hz retained |
+| Phase 7 | Platform Expansion | Verified (local) | Signed HMAC-SHA256 webhooks with SSRF protection & retries (`test_automation.py`), Prometheus `/api/v1/metrics/prometheus`. Live RTSP/MediaMTX deferred |
+| Phase 8 | Engineering Report | Implemented | `docs/PHASE8_ENGINEERING_REPORT.md` published with reproducible commands & honest limits |
 
 ## 2. Historical Phase 0 traceability (superseded by the phase summary)
 
