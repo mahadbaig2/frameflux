@@ -1,0 +1,30 @@
+logLevel: info
+logDestinations: [stdout]
+
+rtsp: yes
+rtspAddress: :8554
+rtspTransports: [tcp]
+
+rtmp: no
+hls: no
+webrtc: no
+srt: no
+
+authMethod: internal
+authInternalUsers:
+  - user: ff_pub
+    pass: ff_local_pub_dev
+    ips: []
+    permissions:
+      - action: publish
+        path: warehouse-test
+  - user: ff_read
+    pass: ff_local_read_dev
+    ips: []
+    permissions:
+      - action: read
+        path: warehouse-test
+
+paths:
+  warehouse-test:
+    source: publisher

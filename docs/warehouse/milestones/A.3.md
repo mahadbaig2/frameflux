@@ -42,7 +42,7 @@ Prerequisites and actual environment:
   - `test`: `0` fixtures (`held_out_test_shortfall: true`; `K.1` / `S10` remains open until independent real warehouse cameras are cleared).
   - `exact_sha256_duplicates`: `0`; `group_overlaps_across_splits`: `0`.
 - **Pilot Queries (`pilot_queries.json`, 10 total):**
-  - `7` `verified_from_reference`, `1` `verified_from_replay_and_video` (`q03`), `1` `verified_from_replay_and_video` (`q06`), `1` `verified_simulated_scan` (`q10` SKU47), `1` `planned_gap_case` (`q09` out-of-coverage 120–180s).
+  - `6` `verified_from_reference`, `2` `verified_from_replay_and_video` (`q03`, `q06`), `1` `verified_simulated_scan` (`q10` SKU47), `1` `planned_gap_case` (`q09` out-of-coverage 120–180s).
 - **Why Split Leakage Invalidates Benchmarks:** Placing `taltech-aisle-close-crop` in `test` while `taltech-camera1` is in `dev` would evaluate on the exact same frames and camera geometry used to tune the crop and thresholds, inflating recall/IDF1 and hiding generalization failures on unseen cameras.
 
 ## Gate `S0` Criteria Status (Left Pending for Review)

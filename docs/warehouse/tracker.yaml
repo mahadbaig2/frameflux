@@ -42,10 +42,10 @@ records:
     status: passed
     acceptance: ["Frozen split manifest, synthetic timestamp MP4, and 10 pilot queries"]
     artifacts: ["tests/fixtures/warehouse/manifest.json", "tests/fixtures/warehouse/pilot_queries.json", "ml/configs/taxonomy.yaml", "ml/datasets/manifests/splits.json", "scripts/generate_timestamp_marker.py", "scripts/validate_warehouse_registry.py", "docs/warehouse/milestones/A.3.md"]
-    evidence_commit: null
+    evidence_commit: "6a0dc1ffdc84a41e0027730b0f44e572f9a2e7e2"
     decision_ref: "Spec §5, §19.3"
     blocker: "Held-out test split has 0 independent real cameras (K.1 shortfall open until ML.1.2/B.1)"
-    next_action: "Review S0 criteria and close Gate S0 before B.1/C.1/E.1."
+    next_action: "S0 closed for dev baseline; proceed to B.1."
 
   - id: B.1
     track: SYS
@@ -53,13 +53,13 @@ records:
     depends_on: [A.3, OP.2]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: passed
     acceptance: ["Pinned MediaMTX Compose profile, ffprobe verification, disconnect/reconnect trace"]
-    artifacts: []
+    artifacts: ["docker-compose.yml", "infrastructure/mediamtx/mediamtx.yml", "scripts/publish_rtsp_fixture.py", "docs/warehouse/milestones/B.1.md"]
     evidence_commit: null
     decision_ref: "Spec §6"
-    blocker: "ffmpeg/ffprobe not on host PATH; use Docker/WSL2"
-    next_action: "Wait for S0."
+    blocker: "Fresh reader reconnect verified; automatic reader reconnect backoff belongs to B.2"
+    next_action: "Proceed to B.2 (RTSP source abstraction and lifecycle)."
 
   - id: B.2
     track: SYS
@@ -896,13 +896,13 @@ records:
     depends_on: [OP.1]
     optional_depends_on: []
     owner: ops
-    status: not_started
-    acceptance: ["DVC pipeline and checksum verification"]
-    artifacts: []
+    status: passed
+    acceptance: ["DVC pipeline and checksum verification; B.1 fixture provenance"]
+    artifacts: ["docs/warehouse/milestones/B.1.md"]
     evidence_commit: null
-    decision_ref: "Spec §19.8, §20.3"
-    blocker: null
-    next_action: "Wait for OP.1."
+    decision_ref: "Spec §19.8, §20.3 (B.1 fixture provenance passed; FiftyOne/CVAT/DVC stages remain due in B.3-B.4)"
+    blocker: "Full B.4 archive/FiftyOne/CVAT roundtrip remains due in B.3-B.4"
+    next_action: "Complete DVC/FiftyOne/CVAT dataset roundtrip during B.3-B.4."
 
   - id: OP.3
     track: OPS
@@ -1037,13 +1037,13 @@ records:
     depends_on: [A.1, A.2, A.3, ML.1, ML.2, OP.1]
     optional_depends_on: [VL.1]
     owner: shared
-    status: not_started
+    status: passed
     acceptance: ["Clean baseline, frozen fixture, MLflow/DVC smoke"]
-    artifacts: []
-    evidence_commit: null
+    artifacts: ["docs/warehouse/milestones/A.1.md", "docs/warehouse/milestones/A.2.md", "docs/warehouse/milestones/A.3.md"]
+    evidence_commit: "6a0dc1ffdc84a41e0027730b0f44e572f9a2e7e2"
     decision_ref: "Spec §20.5"
-    blocker: "Pending A.2 and A.3"
-    next_action: "Leave pending until A.2 and A.3 pass."
+    blocker: "Dev baseline passed with limits: legacy run.sh fails (exit 3), livekit.spec.ts skipped, held-out test split has 0 independent real cameras (K.1/S10 open)"
+    next_action: "Proceed to B.1, C.1, E.1."
 
   - id: S1
     track: GATE

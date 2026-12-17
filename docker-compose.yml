@@ -30,5 +30,13 @@ services:
       - "${LIVEKIT_NODE_IP:-127.0.0.1}:7882:7882/udp"
     profiles: ["media"]
 
+  mediamtx:
+    image: bluenviron/mediamtx:v1.22.1@sha256:6f34ff2cb70de9822abf090b51e9a99cebf90f763b764e2364931df9cc27219a
+    ports:
+      - "127.0.0.1:${MEDIAMTX_RTSP_PORT:-8554}:8554"
+    volumes:
+      - ./infrastructure/mediamtx/mediamtx.yml:/mediamtx.yml:ro
+    profiles: ["rtsp"]
+
 volumes:
   pgdata:
