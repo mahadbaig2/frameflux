@@ -1,0 +1,26 @@
+services:
+  roboflow-inference:
+    image: roboflow/roboflow-inference-server-cpu:1.10.2@sha256:e39d2f1bc5d155a63cf1f4cdd7d2a201b11276bbe7ddc88510c9d861bc708684
+    ports:
+      - "127.0.0.1:${ROBOFLOW_INFERENCE_PORT:-9001}:9001"
+    environment:
+      PORT: "9001"
+      MODEL_CACHE_DIR: "/tmp/cache"
+      OFFLINE_MODE: "${ROBOFLOW_OFFLINE_MODE:-False}"
+      OFFLINE_MODE_WARM_UP: "${ROBOFLOW_OFFLINE_WARM_UP:-False}"
+      ALLOW_CUSTOM_PYTHON_EXECUTION_IN_WORKFLOWS: "False"
+      WORKFLOWS_ENABLED: "False"
+      ROBOFLOW_API_KEY: "${ROBOFLOW_API_KEY:-}"
+    volumes:
+      - roboflow_cache:/tmp/cache
+    cpus: 4.0
+    mem_limit: 4g
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:9001/info', timeout=3)\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+volumes:
+  roboflow_cache:
