@@ -11,6 +11,8 @@ from sqlalchemy import update
 from backend.app.api import api_router
 from backend.app.core import settings
 from backend.app.database import AsyncSessionLocal, StreamSession, VideoSource, init_db
+from backend.app.media.archive import reconcile_archive
+from backend.app.media.recorder import archive_recorder_manager
 from backend.app.streams import rtsp_source_manager, session_manager
 
 
@@ -26,10 +28,18 @@ async def lifespan(_app: FastAPI):
             .values(status="idle")
         )
         await db.commit()
+        await reconcile_archive(
+            db,
+            recordings_dir=settings.recordings_dir,
+            staging_dir=settings.recordings_staging_dir,
+            quarantine_dir=settings.recordings_quarantine_dir,
+            grace_seconds=0,
+        )
     session_manager.prewarm()
     try:
         yield
     finally:
+        await archive_recorder_manager.shutdown_all()
         await rtsp_source_manager.shutdown_all()
         await session_manager.shutdown_all()
 

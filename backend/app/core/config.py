@@ -28,6 +28,12 @@ class Settings:
     # Storage & Evidence
     evidence_dir: Path = Path(os.getenv("FRAMEFLUX_EVIDENCE_DIR", ".data/evidence"))
     uploads_dir: Path = Path(os.getenv("FRAMEFLUX_UPLOADS_DIR", ".data/uploads"))
+    recordings_dir: Path = Path(os.getenv("FRAMEFLUX_RECORDINGS_DIR", ".data/recordings"))
+    recordings_staging_dir: Path = Path(os.getenv("FRAMEFLUX_RECORDINGS_STAGING_DIR", ".data/recordings/.staging"))
+    recordings_quarantine_dir: Path = Path(os.getenv("FRAMEFLUX_RECORDINGS_QUARANTINE_DIR", ".data/recordings/.quarantine"))
+    recording_segment_seconds: int = int(os.getenv("FRAMEFLUX_RECORDING_SEGMENT_SECONDS", "60"))
+    recording_min_free_bytes: int = int(os.getenv("FRAMEFLUX_RECORDING_MIN_FREE_BYTES", str(512 * 1024 * 1024)))
+    recording_grace_seconds: int = int(os.getenv("FRAMEFLUX_RECORDING_GRACE_SECONDS", "30"))
     max_upload_bytes: int = int(os.getenv("FRAMEFLUX_MAX_UPLOAD_BYTES", str(100 * 1024 * 1024)))
     max_evidence_bytes: int = int(os.getenv("FRAMEFLUX_MAX_EVIDENCE_BYTES", str(2 * 1024 * 1024 * 1024)))
     event_retention_days: int = int(os.getenv("FRAMEFLUX_EVENT_RETENTION_DAYS", "30"))

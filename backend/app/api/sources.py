@@ -18,6 +18,7 @@ from backend.app.core import settings
 from backend.app.database import AsyncSessionLocal, TemporalEvent, VideoSource, get_db
 from backend.app.database.models import WarehouseScan
 from backend.app.media.contracts import SourceAdmissionError
+from backend.app.media.recorder import archive_recorder_manager
 from backend.app.streams import rtsp_source_manager
 from backend.app.streams.rtsp import (
     RtspAdmissionPolicy,
@@ -155,6 +156,7 @@ async def delete_source(source_id: str, db: AsyncSession = Depends(get_db)) -> N
     row = await db.get(VideoSource, source_id)
     if row is None:
         raise HTTPException(404, "Source not found")
+    await archive_recorder_manager.stop_recording(source_id)
     await rtsp_source_manager.stop_source(source_id)
     entry_ids = select(TemporalEvent.id).where(TemporalEvent.stream_id == source_id)
     await db.execute(delete(WarehouseScan).where(WarehouseScan.entry_event_id.in_(entry_ids)))
@@ -246,6 +248,7 @@ async def stop_rtsp_source(source_id: str, db: AsyncSession = Depends(get_db)) -
     row = await db.get(VideoSource, source_id)
     if row is None:
         raise HTTPException(404, "Source not found")
+    await archive_recorder_manager.stop_recording(source_id)
     await rtsp_source_manager.stop_source(source_id)
     row.status = "stopped"
     await db.commit()
