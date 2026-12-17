@@ -53,6 +53,7 @@ Host environment: Windows, 12th Gen Intel Core i7-1265U (10C/12T), 31.44 GB RAM,
 - **Cold container startup (`/info` ready):** `22,693 ms` (`22.69 s`).
 - **First request (weight download + ONNX session init + inference):** `28,255.82 ms` HTTP RTT (`671.45 ms` server-reported `time`).
 - **Warm smoke (`real_cam026_f1218.jpg`, `1920x1080`, SHA-256 `90cbf350b36b3df0ea8b0ce6691229daa6ad93e145ff8b730ab52926c99b801c`, `warmup=2`, `repeat=5`):**
+  - **Provenance & Attribution:** Extracted from `smartspaces-warehouse-026-cam0` (`MTMC_Tracking_2026/test/Warehouse_026/videos/Camera_0000.mp4`, Hugging Face revision `d38193be60906679124732a4be9a6516821e2bed`), frame `1218` (`40.6 s` at `30 FPS`). Attribution: NVIDIA PhysicalAI-SmartSpaces (**CC BY 4.0**).
   - **HTTP round-trip (ms):** `p50 = 587.835`, `p95 = 866.755`, `mean = 610.173` (samples: `381.279, 587.835, 605.663, 544.06, 932.028`).
   - **Server-reported `time` (ms):** `p50 = 547.887`, `p95 = 769.417`, `mean = 553.347` (samples: `339.516, 547.887, 557.146, 499.703, 822.485`).
 - **Container memory (`docker stats --no-stream`):** `1.498 GiB / 4 GiB` (`37.45%`), `37` PIDs.
@@ -98,11 +99,11 @@ Host environment: Windows, 12th Gen Intel Core i7-1265U (10C/12T), 31.44 GB RAM,
 
 ## 4. Offline Behavior Verification
 
-Outbound network isolation was verified by restarting the container with `--dns 127.0.0.1` and blackhole proxy env (`HTTP_PROXY=http://127.0.0.1:9`, `HTTPS_PROXY=http://127.0.0.1:9`, `NO_PROXY=127.0.0.1,localhost`) while preserving `127.0.0.1:9001:9001` and the cached `frameflux-c1_roboflow_cache` volume:
-1. **Outbound check (`docker exec ... requests.get('https://api.roboflow.com', timeout=3)`):** Failed with `ProxyError` / `ConnectionRefusedError` (`exit 1`), confirming outbound access is blocked.
+Cached restart was tested by restarting the container with `--dns 127.0.0.1` and blackhole proxy env (`HTTP_PROXY=http://127.0.0.1:9`, `HTTPS_PROXY=http://127.0.0.1:9`, `NO_PROXY=127.0.0.1,localhost`) while preserving `127.0.0.1:9001:9001` and the cached `frameflux-c1_roboflow_cache` volume:
+1. **Outbound check (`docker exec ... requests.get('https://api.roboflow.com', timeout=3)`):** Failed with `ProxyError` / `ConnectionRefusedError` (`exit 1`), confirming outbound access was blocked under the tested DNS/proxy configuration.
 2. **Default restart (`OFFLINE_MODE=False`):** Failed (`HTTP 500`, `exit 1`) because `inference_models.weights_providers.roboflow.get_model_metadata` calls `api.roboflow.com` before checking `/tmp/cache`.
 3. **Offline restart without warmup (`OFFLINE_MODE=True`):** Failed (`HTTP 500`, `exit 1`): `No offline-weights record found for model 'coco/38'. Build the offline cache by running once with network access and OFFLINE_MODE_WARM_UP=True, then restart with OFFLINE_MODE=True.`
-4. **Provisioned offline workflow (`OFFLINE_MODE_WARM_UP=True` online -> `OFFLINE_MODE=True` offline):** **Passed (`exit 0`)**. `rfdetr-nano` (`coco/38`) loaded from `/tmp/cache` with outbound access disabled and returned the exact detection (`304.871 ms` server time, `8025.256 ms` first-load HTTP RTT).
+4. **Provisioned offline workflow (`OFFLINE_MODE_WARM_UP=True` online -> `OFFLINE_MODE=True` offline):** **Passed (`exit 0`)** under the tested DNS/proxy configuration (`304.871 ms` server time, `8025.256 ms` first-load HTTP RTT). A stronger container egress-isolation claim (e.g., `--network none` or internal-only Docker network) requires a corresponding test.
 
 ---
 

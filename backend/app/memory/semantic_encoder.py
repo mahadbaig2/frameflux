@@ -175,6 +175,8 @@ class OpenCLIPEncoder:
         model_key: str = "openclip-vit-b-32-laion2b_s34b_b79k",
         architecture: str = "ViT-B-32",
         pretrained_id: str = "laion2b_s34b_b79k",
+        hf_revision: str = "1a25a446712ba5ee05982a381eed697ef9b435cf",
+        expected_checkpoint_digest: str | None = "ac4f8c4b88af6d963118cbf40ad93176d092abbedfcb752601ae1866352656e6",
         license_ref: str = "MIT (laion/CLIP-ViT-B-32-laion2B-s34B-b79K)",
         device: str = "cpu",
         local_files_only: bool = False,
@@ -199,6 +201,7 @@ class OpenCLIPEncoder:
                     downloaded = hf_hub_download(
                         repo_id=repo_id,
                         filename=fname,
+                        revision=hf_revision,
                         cache_dir=cache_str,
                         local_files_only=local_files_only,
                     )
@@ -207,9 +210,20 @@ class OpenCLIPEncoder:
                 except Exception:
                     continue
 
+        if checkpoint_path is None or not checkpoint_path.exists():
+            raise FileNotFoundError(
+                f"Unable to locate pinned OpenCLIP checkpoint for {repo_id!r} at revision {hf_revision!r}"
+            )
+        digest = _sha256_file(checkpoint_path)
+        if expected_checkpoint_digest is not None and digest != expected_checkpoint_digest:
+            raise ValueError(
+                f"OpenCLIP checkpoint SHA-256 mismatch for {checkpoint_path}: "
+                f"expected {expected_checkpoint_digest}, got {digest}"
+            )
+
         model, _, preprocess = open_clip.create_model_and_transforms(
             architecture,
-            pretrained=str(checkpoint_path) if checkpoint_path else pretrained_id,
+            pretrained=str(checkpoint_path),
             device=device,
             cache_dir=cache_str,
         )
@@ -225,7 +239,6 @@ class OpenCLIPEncoder:
         else:
             resolution = (int(image_size[0]), int(image_size[1]))
 
-        digest = _sha256_file(checkpoint_path) if checkpoint_path and checkpoint_path.exists() else "unknown"
         self._model = model
         self._preprocess = preprocess
         self._tokenizer = tokenizer
@@ -277,6 +290,8 @@ class SigLIPEncoder:
         *,
         model_key: str = "siglip-base-patch16-224",
         pretrained_id: str = "google/siglip-base-patch16-224",
+        hf_revision: str = "7fd15f0689c79d79e38b1c2e2e2370a7bf2761ed",
+        expected_checkpoint_digest: str | None = "2c63cb7d1f2e95ba501893cbb8faeb4ea9a3af295498d35097126228659c2af8",
         license_ref: str = "Apache-2.0 (google/siglip-base-patch16-224)",
         device: str = "cpu",
         local_files_only: bool = False,
@@ -291,26 +306,13 @@ class SigLIPEncoder:
         self._device = device
         cache_str = str(cache_dir) if cache_dir is not None else None
 
-        processor = AutoProcessor.from_pretrained(
-            pretrained_id,
-            cache_dir=cache_str,
-            local_files_only=local_files_only,
-        )
-        model = AutoModel.from_pretrained(
-            pretrained_id,
-            cache_dir=cache_str,
-            local_files_only=local_files_only,
-        ).to(device)
-        model.eval()
-        for p in model.parameters():
-            p.requires_grad_(False)
-
         checkpoint_path: Path | None = None
         for fname in ("model.safetensors", "pytorch_model.bin"):
             try:
                 downloaded = hf_hub_download(
                     repo_id=pretrained_id,
                     filename=fname,
+                    revision=hf_revision,
                     cache_dir=cache_str,
                     local_files_only=local_files_only,
                 )
@@ -319,7 +321,33 @@ class SigLIPEncoder:
             except Exception:
                 continue
 
-        digest = _sha256_file(checkpoint_path) if checkpoint_path and checkpoint_path.exists() else "unknown"
+        if checkpoint_path is None or not checkpoint_path.exists():
+            raise FileNotFoundError(
+                f"Unable to locate pinned SigLIP checkpoint for {pretrained_id!r} at revision {hf_revision!r}"
+            )
+        digest = _sha256_file(checkpoint_path)
+        if expected_checkpoint_digest is not None and digest != expected_checkpoint_digest:
+            raise ValueError(
+                f"SigLIP checkpoint SHA-256 mismatch for {checkpoint_path}: "
+                f"expected {expected_checkpoint_digest}, got {digest}"
+            )
+
+        processor = AutoProcessor.from_pretrained(
+            pretrained_id,
+            revision=hf_revision,
+            cache_dir=cache_str,
+            local_files_only=local_files_only,
+        )
+        model = AutoModel.from_pretrained(
+            pretrained_id,
+            revision=hf_revision,
+            cache_dir=cache_str,
+            local_files_only=local_files_only,
+        ).to(device)
+        model.eval()
+        for p in model.parameters():
+            p.requires_grad_(False)
+
         img_cfg = getattr(model.config, "vision_config", None)
         img_size = int(getattr(img_cfg, "image_size", 224))
         dim = int(getattr(img_cfg, "hidden_size", 768))
