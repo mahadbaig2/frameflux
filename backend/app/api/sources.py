@@ -15,8 +15,19 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core import settings
-from backend.app.database import TemporalEvent, VideoSource, get_db
+from backend.app.database import AsyncSessionLocal, TemporalEvent, VideoSource, get_db
 from backend.app.database.models import WarehouseScan
+from backend.app.media.contracts import SourceAdmissionError
+from backend.app.streams import rtsp_source_manager
+from backend.app.streams.rtsp import (
+    RtspAdmissionPolicy,
+    RtspSourceConfig,
+    SourceConflictError,
+    probe_rtsp_stream,
+    redact_rtsp_url,
+    sanitize_error,
+    validate_rtsp_target,
+)
 
 router = APIRouter(tags=["sources"])
 
@@ -35,15 +46,18 @@ class SourceUpdate(BaseModel):
 
 
 def _serialize_source(row: VideoSource) -> dict[str, Any]:
+    cfg = dict(row.config_json or {})
+    for sensitive_key in ("password", "rtsp_password", "credentials"):
+        cfg.pop(sensitive_key, None)
     return {
         "id": row.id,
         "owner_id": row.owner_id,
         "name": row.name,
         "source_type": row.source_type,
-        "uri": row.uri,
+        "uri": redact_rtsp_url(row.uri) if row.uri else row.uri,
         "status": row.status,
         "config_revision": row.config_revision,
-        "config": row.config_json or {},
+        "config": cfg,
         "created_at": row.created_at.isoformat() if row.created_at else None,
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
     }
@@ -78,15 +92,23 @@ async def list_sources(db: AsyncSession = Depends(get_db)) -> list[dict[str, Any
 
 @router.post("/sources", status_code=201)
 async def create_source(payload: SourceCreate, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
-    if payload.source_type in ("rtsp", "rtmp") and payload.uri:
-        lowered = payload.uri.lower()
-        if not (lowered.startswith("rtsp://") or lowered.startswith("rtmp://")):
-            raise HTTPException(422, "RTSP/RTMP source URI must start with rtsp:// or rtmp://")
+    stored_uri = payload.uri
+    if payload.source_type == "rtsp":
+        if not payload.uri:
+            raise HTTPException(422, "RTSP source requires a valid rtsp:// URI")
+        try:
+            validate_rtsp_target(payload.uri, RtspAdmissionPolicy())
+        except SourceAdmissionError as exc:
+            raise HTTPException(422, sanitize_error(str(exc))) from exc
+        stored_uri = redact_rtsp_url(payload.uri)
+    elif payload.source_type == "rtmp" and payload.uri:
+        if not payload.uri.lower().startswith("rtmp://"):
+            raise HTTPException(422, "RTMP source URI must start with rtmp://")
     row = VideoSource(
         id=str(uuid4()),
         name=payload.name,
         source_type=payload.source_type,
-        uri=payload.uri,
+        uri=stored_uri,
         status="idle",
         config_revision=1,
         config_json=payload.config,
@@ -133,10 +155,113 @@ async def delete_source(source_id: str, db: AsyncSession = Depends(get_db)) -> N
     row = await db.get(VideoSource, source_id)
     if row is None:
         raise HTTPException(404, "Source not found")
+    await rtsp_source_manager.stop_source(source_id)
     entry_ids = select(TemporalEvent.id).where(TemporalEvent.stream_id == source_id)
     await db.execute(delete(WarehouseScan).where(WarehouseScan.entry_event_id.in_(entry_ids)))
     await db.delete(row)
     await db.commit()
+
+
+@router.post("/sources/{source_id}/connection-test")
+async def test_source_connection(source_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    """Bounded admin RTSP connection probe (local dev boundary; full RBAC pending J.1)."""
+    row = await db.get(VideoSource, source_id)
+    if row is None:
+        raise HTTPException(404, "Source not found")
+    if row.source_type != "rtsp" or not row.uri:
+        raise HTTPException(422, "Connection test is supported only for configured RTSP sources")
+    cfg = row.config_json or {}
+    timeout_s = float(cfg.get("probe_timeout_s", 15.0))
+    secret_ref = cfg.get("secret_ref")
+    synthetic_replay = bool(cfg.get("synthetic_replay", False))
+    try:
+        res = await asyncio.to_thread(
+            probe_rtsp_stream,
+            row.uri,
+            secret_ref=secret_ref,
+            policy=RtspAdmissionPolicy(),
+            timeout_s=min(max(timeout_s, 1.0), 30.0),
+            synthetic_replay=synthetic_replay,
+        )
+    except SourceAdmissionError as exc:
+        raise HTTPException(422, sanitize_error(str(exc))) from exc
+    return {
+        "source_id": source_id,
+        "ok": res.ok,
+        "codec": res.codec,
+        "width": res.width,
+        "height": res.height,
+        "fps": res.fps,
+        "clock_quality": res.clock_quality.value,
+        "error": res.error,
+        "latency_ms": res.latency_ms,
+    }
+
+
+@router.post("/sources/{source_id}/rtsp/start", status_code=202)
+async def start_rtsp_source(source_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    """Start isolated RTSP reader lifecycle for a configured source."""
+    row = await db.get(VideoSource, source_id)
+    if row is None:
+        raise HTTPException(404, "Source not found")
+    if row.source_type != "rtsp" or not row.uri:
+        raise HTTPException(422, "Source is not an RTSP source")
+    cfg = row.config_json or {}
+    rtsp_cfg = RtspSourceConfig(
+        url=row.uri,
+        secret_ref=cfg.get("secret_ref"),
+        connect_timeout_s=float(cfg.get("connect_timeout_s", 5.0)),
+        read_timeout_s=float(cfg.get("read_timeout_s", 5.0)),
+        probe_timeout_s=float(cfg.get("probe_timeout_s", 10.0)),
+        synthetic_replay=bool(cfg.get("synthetic_replay", False)),
+    )
+
+    async def _sync_state(new_state: Any, _err: str | None) -> None:
+        async with AsyncSessionLocal() as sdb:
+            src_row = await sdb.get(VideoSource, source_id)
+            if src_row is not None:
+                src_row.status = new_state.value
+                await sdb.commit()
+
+    try:
+        runner = await rtsp_source_manager.start_source(
+            UUID(row.id),
+            rtsp_cfg,
+            policy=RtspAdmissionPolicy(),
+            on_state_change=_sync_state,
+        )
+    except SourceConflictError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except SourceAdmissionError as exc:
+        raise HTTPException(422, sanitize_error(str(exc))) from exc
+
+    row.status = runner.state.value
+    await db.commit()
+    return runner.status_dict()
+
+
+@router.post("/sources/{source_id}/rtsp/stop")
+async def stop_rtsp_source(source_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    """Idempotently stop the RTSP reader lifecycle for a configured source."""
+    row = await db.get(VideoSource, source_id)
+    if row is None:
+        raise HTTPException(404, "Source not found")
+    await rtsp_source_manager.stop_source(source_id)
+    row.status = "stopped"
+    await db.commit()
+    return {"source_id": source_id, "state": "stopped"}
+
+
+@router.get("/sources/{source_id}/rtsp/status")
+async def get_rtsp_source_status(source_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    """Return current RTSP lifecycle status, metrics, and sanitized failure reason."""
+    row = await db.get(VideoSource, source_id)
+    if row is None:
+        raise HTTPException(404, "Source not found")
+    runner = rtsp_source_manager.get(source_id)
+    if runner is not None:
+        return runner.status_dict()
+    return {"source_id": source_id, "state": row.status}
 
 
 def upload_path(upload_id: UUID | None) -> Path:

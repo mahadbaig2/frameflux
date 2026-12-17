@@ -170,3 +170,36 @@ evidence_gaps_and_a3_questions:
   a3_questions:
     - "Which additional SmartSpaces warehouse cameras will be held out exclusively for final K.1 testing? (Deferred to ML.1.2/B.1)"
     - "Should AGPL-3.0 loco.onnx remain benchmark-only while a permissive Apache-2.0/MIT detector is selected for C.3? (Open for C.3 ADR)"
+
+c1_roboflow_candidates:
+  - id: "rfdetr-nano-roboflow-coco38"
+    kind: "model_weights_service"
+    requested_model_id: "rfdetr-nano"
+    resolved_model_id: "coco/38"
+    model_package_id: "5362b72bfb9f01d2e0b8cba2048d932c"
+    runtime_image: "roboflow/roboflow-inference-server-cpu:1.10.2@sha256:e39d2f1bc5d155a63cf1f4cdd7d2a201b11276bbe7ddc88510c9d861bc708684"
+    client_sdk: "inference-sdk==1.10.2"
+    backend: "onnx"
+    quantization: "fp32"
+    input_resolution: "384x384"
+    weights_sha256: "479d018567c73d71db16690379d68567b0a70428769020a05481ef96fb595f8d"
+    weights_md5: "7ce512d5e0a19409b0aab081edddca1f"
+    license_runtime: "Apache-2.0 (roboflow/inference core)"
+    license_weights: "Apache-2.0 (roboflow/rf-detr Nano)"
+    provisioning_requirements: "Initial online warmup with OFFLINE_MODE_WARM_UP=True into MODEL_CACHE_DIR (/tmp/cache), then OFFLINE_MODE=True for outbound-disabled restarts; no ROBOFLOW_API_KEY required for public coco/38."
+    class_coverage: "80 COCO classes (person, truck, car, etc.); NO forklift or pallet classes."
+    fixture_provenance:
+      real_cam026_f1218_jpg:
+        sha256: "90cbf350b36b3df0ea8b0ce6691229daa6ad93e145ff8b730ab52926c99b801c"
+        parent_asset_id: "smartspaces-warehouse-026-cam0"
+        upstream_recording: "MTMC_Tracking_2026/test/Warehouse_026/videos/Camera_0000.mp4"
+        upstream_revision: "d38193be60906679124732a4be9a6516821e2bed"
+        extraction_frame: 1218
+        extraction_offset_s: 40.6
+        license: "CC BY 4.0"
+        attribution: "NVIDIA PhysicalAI-SmartSpaces"
+    review_status: "approved_c1_service_compatibility_spike_only_no_warehouse_classes"
+  - id: "rfdetr-plus-variants"
+    kind: "model_weights_candidate"
+    notes: "Atto, Femto, Pico, XL, 2XL detection variants under rfdetr[plus] use Roboflow Platform Model License 1.0 (non-Apache-2.0)."
+    review_status: "rejected_for_permissive_baseline_due_to_license"

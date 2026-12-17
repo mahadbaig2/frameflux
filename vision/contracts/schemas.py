@@ -28,6 +28,7 @@ class SourceLifecycleState(StrEnum):
     PROCESSING = "processing"
     PAUSED = "paused"
     RECONNECTING = "reconnecting"
+    OFFLINE = "offline"
     DEGRADED = "degraded"
     DISCONNECTED = "disconnected"
     FAILED = "failed"

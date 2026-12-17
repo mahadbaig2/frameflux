@@ -67,13 +67,13 @@ records:
     depends_on: [B.1, OP.2]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: passed
     acceptance: ["FrameSource boundary, RTSP reconnect backoff, credential redaction tests"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §6"
+    artifacts: ["backend/app/media/contracts.py", "backend/app/streams/rtsp.py", "backend/app/api/sources.py", "backend/tests/test_rtsp_source.py", "docs/warehouse/milestones/B.2.md"]
+    evidence_commit: "1b19f8a4ff935a68a156f707e9b27c8167a7a7ec"
+    decision_ref: "Spec §6 (local dev boundary while J.1 authorization is pending)"
     blocker: null
-    next_action: "Wait for B.1."
+    next_action: "Proceed to B.3 (Independent archive segment recorder)."
 
   - id: B.3
     track: SYS
@@ -123,13 +123,13 @@ records:
     depends_on: [A.3, ML.4, OP.3]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: passed
     acceptance: ["Pinned inference container smoke, offline weight test, license manifest"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §7"
-    blocker: null
-    next_action: "Wait for S0."
+    artifacts: ["infrastructure/roboflow/docker-compose.yml", "scripts/warehouse/smoke_roboflow.py", "docs/warehouse/milestones/C.1.md", "ml/datasets/manifests/sources.yaml"]
+    evidence_commit: "fffbf97c259df7a2df6b9aaff178d474b1de729e"
+    decision_ref: "Spec §7 (opt-in service candidate; COCO-only class gap and ~548ms p50 CPU latency)"
+    blocker: "Detector release not approved; rfdetr-nano lacks forklift/pallet classes"
+    next_action: "Proceed to C.2 (RoboflowInferenceAdapter)."
 
   - id: C.2
     track: SYS
@@ -221,13 +221,13 @@ records:
     depends_on: [A.3, ML.7, ML.8]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: passed
     acceptance: ["Image+text embedding contract, latency, and storage budget"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §20.1"
-    blocker: null
-    next_action: "Wait for S0."
+    artifacts: ["backend/app/memory/semantic_encoder.py", "backend/tests/test_semantic_encoder.py", "benchmarks/e1_encoder_benchmark.py", "reports/E.1/benchmark_results.json", "docs/warehouse/milestones/E.1.md"]
+    evidence_commit: "743c3467309161085d61c21de79f937ec0921b35"
+    decision_ref: "Spec §20.1 (exploratory CPU baseline on dev/val; 512-dim OpenCLIP provisional choice)"
+    blocker: "Held-out evaluation gap remains (K.1 test split has 0 independent cameras)"
+    next_action: "Proceed to E.3 (pgvector schema); keep E.2 blocked on D.4 and B.5."
 
   - id: E.2
     track: SYS
@@ -240,8 +240,8 @@ records:
     artifacts: []
     evidence_commit: null
     decision_ref: "Spec §20.1"
-    blocker: null
-    next_action: "Wait for E.1, D.4, B.5."
+    blocker: "Blocked on D.4 and B.5 data-path dependencies"
+    next_action: "Wait for D.4 and B.5."
 
   - id: E.3
     track: SYS
@@ -642,13 +642,13 @@ records:
     depends_on: [ML.2]
     optional_depends_on: []
     owner: ml
-    status: not_started
+    status: in_progress
     acceptance: ["mAP50, mAP50:95, small-object AP, p50/p95 latency logged to MLflow"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §19.4"
-    blocker: null
-    next_action: "Wait for ML.2."
+    artifacts: ["docs/warehouse/milestones/C.1.md"]
+    evidence_commit: "fffbf97c259df7a2df6b9aaff178d474b1de729e"
+    decision_ref: "Spec §19.4 (C.1 contributed rfdetr-nano service baseline; detector release not approved)"
+    blocker: "Full mAP50/mAP50:95 comparison against loco/RF-DETR pending C.3"
+    next_action: "Complete full detector comparison in C.3."
 
   - id: ML.5
     track: ML
@@ -684,13 +684,13 @@ records:
     depends_on: [ML.2]
     optional_depends_on: []
     owner: ml
-    status: not_started
+    status: passed
     acceptance: ["OpenCLIP vs SigLIP Recall@K/MRR and latency"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §19.5"
-    blocker: null
-    next_action: "Wait for ML.2."
+    artifacts: ["reports/E.1/benchmark_results.json", "docs/warehouse/milestones/E.1.md"]
+    evidence_commit: "743c3467309161085d61c21de79f937ec0921b35"
+    decision_ref: "Spec §19.5 (exploratory comparison on dev/val; held-out K.1 gap retained)"
+    blocker: "Held-out evaluation gap remains (test split has 0 independent cameras)"
+    next_action: "Re-verify on held-out cameras when K.1 is provisioned."
 
   - id: ML.8
     track: ML
@@ -698,13 +698,13 @@ records:
     depends_on: [ML.7]
     optional_depends_on: []
     owner: ml
-    status: not_started
+    status: skipped_conditional
     acceptance: ["Hard-negative gain or skipped_conditional"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §19.5"
+    artifacts: ["docs/warehouse/milestones/E.1.md"]
+    evidence_commit: "743c3467309161085d61c21de79f937ec0921b35"
+    decision_ref: "Spec §19.5 (skipped_conditional: insufficient reviewed pairs and 0 held-out test clips)"
     blocker: null
-    next_action: "Wait for ML.7."
+    next_action: "Revisit only after ML.1.2/B.1/ML.3 provision reviewed multi-camera pairs."
 
   - id: ML.9
     track: ML
@@ -896,7 +896,7 @@ records:
     depends_on: [OP.1]
     optional_depends_on: []
     owner: ops
-    status: passed
+    status: in_progress
     acceptance: ["DVC pipeline and checksum verification; B.1 fixture provenance"]
     artifacts: ["docs/warehouse/milestones/B.1.md"]
     evidence_commit: null
@@ -910,13 +910,13 @@ records:
     depends_on: [OP.1]
     optional_depends_on: []
     owner: ops
-    status: not_started
+    status: in_progress
     acceptance: ["Immutable detector registry package and rollback test"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §19.8"
-    blocker: null
-    next_action: "Wait for OP.1."
+    artifacts: ["docs/warehouse/milestones/C.1.md", "ml/datasets/manifests/sources.yaml"]
+    evidence_commit: "fffbf97c259df7a2df6b9aaff178d474b1de729e"
+    decision_ref: "Spec §19.8 (C.1 recorded rfdetr-nano digest and OFFLINE_MODE_WARM_UP protocol; release not approved)"
+    blocker: "Full detector package approval and parity rollback pending C.3"
+    next_action: "Finalize detector registry package in C.3."
 
   - id: OP.4
     track: OPS

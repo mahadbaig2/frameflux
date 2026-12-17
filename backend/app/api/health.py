@@ -1,6 +1,7 @@
 """Health, readiness, and observability metrics endpoints."""
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, Depends
@@ -10,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core import settings
 from backend.app.database import EventEvidence, TemporalEvent, VideoSource, get_db
-from backend.app.streams import session_manager
+from backend.app.streams import rtsp_source_manager, session_manager
 
 router = APIRouter(tags=["health"])
 
@@ -56,9 +57,11 @@ async def metrics(db: AsyncSession = Depends(get_db)) -> dict[str, object]:
         else 0
     )
 
+    rtsp_sources = rtsp_source_manager.list_status()
     return {
         "active_sessions": len(active),
         "sessions": active,
+        "rtsp_sources": rtsp_sources,
         "total_sources": total_sources,
         "total_events": total_events,
         "total_evidence": total_evidence,
@@ -80,6 +83,16 @@ async def prometheus_metrics(db: AsyncSession = Depends(get_db)) -> str:
         else 0
     )
     dropped = sum(int(s.get("dropped_frames", 0)) for s in active)
+    rtsp_sources = rtsp_source_manager.list_status()
+    rtsp_received = sum(int(r.get("received_frames", 0)) for r in rtsp_sources)
+    rtsp_decoded = sum(int(r.get("decoded_frames", 0)) for r in rtsp_sources)
+    rtsp_skipped = sum(int(r.get("skipped_frames", 0)) for r in rtsp_sources)
+    rtsp_dropped = sum(int(r.get("dropped_frames", 0)) for r in rtsp_sources)
+    rtsp_reconnects = sum(int(r.get("reconnect_count", 0)) for r in rtsp_sources)
+    last_cap_ts = max(
+        (datetime.fromisoformat(r["last_frame_at"]).timestamp() for r in rtsp_sources if r.get("last_frame_at")),
+        default=0.0,
+    )
     lines = [
         "# HELP frameflux_active_sessions Number of active inference sessions",
         "# TYPE frameflux_active_sessions gauge",
@@ -99,5 +112,23 @@ async def prometheus_metrics(db: AsyncSession = Depends(get_db)) -> str:
         "# HELP frameflux_dropped_frames Total dropped frames across active sessions",
         "# TYPE frameflux_dropped_frames counter",
         f"frameflux_dropped_frames {dropped}",
+        "# HELP frameflux_rtsp_received_frames Total RTSP frames received",
+        "# TYPE frameflux_rtsp_received_frames counter",
+        f"frameflux_rtsp_received_frames {rtsp_received}",
+        "# HELP frameflux_rtsp_decoded_frames Total RTSP frames decoded",
+        "# TYPE frameflux_rtsp_decoded_frames counter",
+        f"frameflux_rtsp_decoded_frames {rtsp_decoded}",
+        "# HELP frameflux_rtsp_skipped_frames Total RTSP frames skipped",
+        "# TYPE frameflux_rtsp_skipped_frames counter",
+        f"frameflux_rtsp_skipped_frames {rtsp_skipped}",
+        "# HELP frameflux_rtsp_dropped_frames Total RTSP frames dropped in latest-frame handoff",
+        "# TYPE frameflux_rtsp_dropped_frames counter",
+        f"frameflux_rtsp_dropped_frames {rtsp_dropped}",
+        "# HELP frameflux_rtsp_reconnects_total Total RTSP reconnect attempts",
+        "# TYPE frameflux_rtsp_reconnects_total counter",
+        f"frameflux_rtsp_reconnects_total {rtsp_reconnects}",
+        "# HELP frameflux_rtsp_last_capture_timestamp_seconds Unix timestamp of last RTSP frame",
+        "# TYPE frameflux_rtsp_last_capture_timestamp_seconds gauge",
+        f"frameflux_rtsp_last_capture_timestamp_seconds {last_cap_ts:.6f}",
     ]
     return "\n".join(lines) + "\n"

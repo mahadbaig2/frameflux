@@ -1,0 +1,222 @@
+{
+  "schema_version": 1,
+  "milestone": "E.1",
+  "created_at": "2026-12-18T01:25:00+05:00",
+  "created_before_model_evaluation": true,
+  "held_out_test_shortfall": true,
+  "shortfall_note": "No independent held-out test recording exists in frozen splits v1.0.0; all pairs use approved dev (grp_taltech_cam1) and val (grp_smartspaces_026_cam0) footage for exploratory compatibility and candidate comparison only. synthetic-timestamp-marker is excluded from semantic quality scoring.",
+  "candidates": [
+    {
+      "image_id": "ff_real_026_1218",
+      "fixture_id": "smartspaces-warehouse-026-cam0",
+      "recording_group": "grp_smartspaces_026_cam0",
+      "split": "val",
+      "view_kind": "full_frame",
+      "frame_index": 1218,
+      "seconds": 40.6,
+      "crop_xyxy_norm": null,
+      "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+      "description": "Overhead real warehouse CCTV frame with forklift and stationary pallets on floor."
+    },
+    {
+      "image_id": "ff_real_026_1338",
+      "fixture_id": "smartspaces-warehouse-026-cam0",
+      "recording_group": "grp_smartspaces_026_cam0",
+      "split": "val",
+      "view_kind": "full_frame",
+      "frame_index": 1338,
+      "seconds": 44.6,
+      "crop_xyxy_norm": null,
+      "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+      "description": "Overhead real warehouse frame where forklift passes beside stationary real_pallet_1 (nearby, not carrying)."
+    },
+    {
+      "image_id": "ff_real_026_1398",
+      "fixture_id": "smartspaces-warehouse-026-cam0",
+      "recording_group": "grp_smartspaces_026_cam0",
+      "split": "val",
+      "view_kind": "full_frame",
+      "frame_index": 1398,
+      "seconds": 46.6,
+      "crop_xyxy_norm": null,
+      "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+      "description": "Overhead real warehouse frame with forklift near bottom edge and stationary pallets."
+    },
+    {
+      "image_id": "ff_sim_cam1_1018",
+      "fixture_id": "taltech-camera1",
+      "recording_group": "grp_taltech_cam1",
+      "split": "dev",
+      "view_kind": "full_frame",
+      "frame_index": 1018,
+      "seconds": 42.42,
+      "crop_xyxy_norm": null,
+      "relevant_interval_label": "Camera1-full:42.0-44.0s",
+      "description": "3D simulated warehouse full frame with small blue forklift and pallet in aisle."
+    },
+    {
+      "image_id": "ff_sim_crop_154",
+      "fixture_id": "taltech-aisle-close-crop",
+      "recording_group": "grp_taltech_cam1",
+      "split": "dev",
+      "view_kind": "full_frame",
+      "frame_index": 154,
+      "seconds": 6.42,
+      "crop_xyxy_norm": null,
+      "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+      "description": "Aisle-close development clip frame showing pallet and edge-cropped blue forklift."
+    },
+    {
+      "image_id": "ff_sim_crop_197",
+      "fixture_id": "taltech-aisle-close-crop",
+      "recording_group": "grp_taltech_cam1",
+      "split": "dev",
+      "view_kind": "full_frame",
+      "frame_index": 197,
+      "seconds": 8.21,
+      "crop_xyxy_norm": null,
+      "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+      "description": "Aisle-close development clip frame showing blue forklift moving pallet along narrow aisle."
+    },
+    {
+      "image_id": "crop_real_forklift_1218",
+      "fixture_id": "smartspaces-warehouse-026-cam0",
+      "recording_group": "grp_smartspaces_026_cam0",
+      "split": "val",
+      "view_kind": "crop",
+      "frame_index": 1218,
+      "seconds": 40.6,
+      "crop_xyxy_norm": [0.48, 0.10, 0.57, 0.45],
+      "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+      "description": "Object crop of real_forklift_1 viewed from overhead."
+    },
+    {
+      "image_id": "crop_real_pallet_1218",
+      "fixture_id": "smartspaces-warehouse-026-cam0",
+      "recording_group": "grp_smartspaces_026_cam0",
+      "split": "val",
+      "view_kind": "crop",
+      "frame_index": 1218,
+      "seconds": 40.6,
+      "crop_xyxy_norm": [0.31, 0.54, 0.43, 0.72],
+      "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+      "description": "Object crop of stationary wooden pallet real_pallet_1 on floor."
+    },
+    {
+      "image_id": "crop_sim_blue_forklift_1018",
+      "fixture_id": "taltech-camera1",
+      "recording_group": "grp_taltech_cam1",
+      "split": "dev",
+      "view_kind": "crop",
+      "frame_index": 1018,
+      "seconds": 42.42,
+      "crop_xyxy_norm": [0.51, 0.22, 0.595, 0.48],
+      "relevant_interval_label": "Camera1-full:42.0-44.0s",
+      "description": "Object crop of blue simulated forklift sim_forklift_1."
+    },
+    {
+      "image_id": "crop_sim_pallet_197",
+      "fixture_id": "taltech-aisle-close-crop",
+      "recording_group": "grp_taltech_cam1",
+      "split": "dev",
+      "view_kind": "crop",
+      "frame_index": 197,
+      "seconds": 8.21,
+      "crop_xyxy_norm": [0.30, 0.575, 0.71, 0.75],
+      "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+      "description": "Object crop of simulated pallet sim_pallet_1."
+    }
+  ],
+  "queries": [
+    {
+      "query_id": "e1_q01_blue_forklift_scene",
+      "text": "blue forklift in a warehouse aisle",
+      "view_scope": "full_frame",
+      "split": "dev",
+      "positive_image_ids": ["ff_sim_cam1_1018", "ff_sim_crop_197"],
+      "hard_negative_image_ids": ["ff_real_026_1218", "ff_real_026_1338"],
+      "ambiguity_notes": "Tests color attribute ('blue') absent from detector class labels."
+    },
+    {
+      "query_id": "e1_q02_blue_forklift_crop",
+      "text": "close-up of a blue forklift",
+      "view_scope": "crop",
+      "split": "dev",
+      "positive_image_ids": ["crop_sim_blue_forklift_1018"],
+      "hard_negative_image_ids": ["crop_real_forklift_1218", "crop_sim_pallet_197"],
+      "ambiguity_notes": "Distinguishes blue simulated forklift crop from real overhead forklift crop."
+    },
+    {
+      "query_id": "e1_q03_overhead_cctv_pallets",
+      "text": "overhead CCTV view of warehouse racking and pallets on the floor",
+      "view_scope": "full_frame",
+      "split": "val",
+      "positive_image_ids": ["ff_real_026_1218", "ff_real_026_1338", "ff_real_026_1398"],
+      "hard_negative_image_ids": ["ff_sim_crop_154", "ff_sim_cam1_1018"],
+      "ambiguity_notes": "Tests stationary scene and camera viewpoint attribute ('overhead CCTV')."
+    },
+    {
+      "query_id": "e1_q04_stationary_floor_pallet",
+      "text": "wooden pallet resting stationary on the warehouse floor",
+      "view_scope": "crop",
+      "split": "val",
+      "positive_image_ids": ["crop_real_pallet_1218"],
+      "hard_negative_image_ids": ["crop_real_forklift_1218", "crop_sim_pallet_197"],
+      "ambiguity_notes": "Stationary floor pallet crop from val split."
+    },
+    {
+      "query_id": "e1_q05_overhead_real_forklift",
+      "text": "forklift truck viewed from above in a warehouse",
+      "view_scope": "crop",
+      "split": "val",
+      "positive_image_ids": ["crop_real_forklift_1218"],
+      "hard_negative_image_ids": ["crop_real_pallet_1218", "crop_sim_blue_forklift_1018"],
+      "ambiguity_notes": "Overhead real forklift crop vs floor pallet and simulated forklift."
+    },
+    {
+      "query_id": "e1_q06_narrow_aisle_crop",
+      "text": "narrow warehouse aisle with a pallet on the floor",
+      "view_scope": "full_frame",
+      "split": "dev",
+      "positive_image_ids": ["ff_sim_crop_154", "ff_sim_crop_197"],
+      "hard_negative_image_ids": ["ff_real_026_1218", "ff_sim_cam1_1018"],
+      "ambiguity_notes": "Tests spatial/framing attribute ('narrow warehouse aisle') on dev crop."
+    },
+    {
+      "query_id": "e1_q07_carrying_vs_nearby",
+      "text": "forklift carrying a pallet down an aisle",
+      "view_scope": "full_frame",
+      "split": "dev+val",
+      "positive_image_ids": ["ff_sim_crop_197"],
+      "hard_negative_image_ids": ["ff_real_026_1338"],
+      "ambiguity_notes": "Hard negative check: ff_real_026_1338 shows forklift passing near stationary real_pallet_1 without carrying it."
+    },
+    {
+      "query_id": "e1_q08_sim_pallet_crop",
+      "text": "wooden shipping pallet in a simulated warehouse",
+      "view_scope": "crop",
+      "split": "dev",
+      "positive_image_ids": ["crop_sim_pallet_197"],
+      "hard_negative_image_ids": ["crop_sim_blue_forklift_1018", "crop_real_pallet_1218"],
+      "ambiguity_notes": "Simulated pallet crop vs simulated forklift and real pallet."
+    },
+    {
+      "query_id": "e1_q09_3d_rendered_warehouse",
+      "text": "3D rendered warehouse scene with grey floor and shelving",
+      "view_scope": "full_frame",
+      "split": "dev",
+      "positive_image_ids": ["ff_sim_cam1_1018"],
+      "hard_negative_image_ids": ["ff_real_026_1218", "ff_real_026_1338"],
+      "ambiguity_notes": "Tests visual style/rendering attribute beyond object class names."
+    },
+    {
+      "query_id": "e1_q10_absent_crane_negative",
+      "text": "red shipping crane lifting a cargo container outdoors",
+      "view_scope": "all",
+      "split": "val",
+      "positive_image_ids": [],
+      "hard_negative_image_ids": ["ff_real_026_1218", "ff_sim_cam1_1018", "crop_real_forklift_1218"],
+      "ambiguity_notes": "Absent-concept negative query; all candidates are non-matches and should score below positive query margins."
+    }
+  ]
+}

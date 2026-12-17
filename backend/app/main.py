@@ -11,7 +11,7 @@ from sqlalchemy import update
 from backend.app.api import api_router
 from backend.app.core import settings
 from backend.app.database import AsyncSessionLocal, StreamSession, VideoSource, init_db
-from backend.app.streams import session_manager
+from backend.app.streams import rtsp_source_manager, session_manager
 
 
 @asynccontextmanager
@@ -20,12 +20,17 @@ async def lifespan(_app: FastAPI):
     async with AsyncSessionLocal() as db:
         await db.execute(update(StreamSession).where(StreamSession.stopped_at.is_(None)).values(
             stopped_at=datetime.now(UTC), status="interrupted", termination_reason="api_restart"))
-        await db.execute(update(VideoSource).where(VideoSource.status == "running").values(status="idle"))
+        await db.execute(
+            update(VideoSource)
+            .where(VideoSource.status.in_(["connecting", "running", "reconnecting", "offline"]))
+            .values(status="idle")
+        )
         await db.commit()
     session_manager.prewarm()
     try:
         yield
     finally:
+        await rtsp_source_manager.shutdown_all()
         await session_manager.shutdown_all()
 
 
