@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "split_manifest_version": "1.0.0",
+  "milestone": "ML.2",
+  "created_at": "2026-12-18T01:10:00+05:00",
+  "selection_method": "deterministic_group_assignment_by_facility_camera_and_provenance",
+  "seed": null,
+  "annotation_revision": "benchmarks/warehouse_reference.json@4f2c445",
+  "splits": {
+    "dev": {
+      "recording_groups": ["grp_taltech_cam1"],
+      "fixture_ids": ["taltech-camera1", "taltech-aisle-close-crop"],
+      "fixture_count": 2,
+      "annotated_frames": 5
+    },
+    "val": {
+      "recording_groups": ["grp_smartspaces_026_cam0"],
+      "fixture_ids": ["smartspaces-warehouse-026-cam0"],
+      "fixture_count": 1,
+      "annotated_frames": 4
+    },
+    "test": {
+      "recording_groups": [],
+      "fixture_ids": [],
+      "fixture_count": 0,
+      "annotated_frames": 0
+    },
+    "synthetic_mechanics": {
+      "recording_groups": ["grp_synthetic_marker"],
+      "fixture_ids": ["synthetic-timestamp-marker"],
+      "fixture_count": 1,
+      "annotated_frames": 10
+    }
+  },
+  "quarantined_ids": ["imageai-traffic-demo"],
+  "duplicate_check": {
+    "exact_sha256_duplicates": 0,
+    "group_overlaps_across_splits": 0
+  },
+  "shortfall_report": {
+    "held_out_test_shortfall": true,
+    "reason": "Only 1 real warehouse camera (Warehouse_026/Camera_0000, used in val diagnostics) and 1 simulated camera (TalTech Camera1, used in dev crop tuning) are currently provisioned. Independent held-out test recordings are required before K.1 scoring.",
+    "affected_gate": "K.1 / S10 held-out test split remains open until ML.1.2/B.1 provisions independent real cameras."
+  },
+  "version_bump_policy": "Frozen splits are immutable. Adding future approved recordings requires creating a new versioned manifest (e.g. split_manifest_version 2.0.0) without modifying existing split assignments of prior fixtures."
+}

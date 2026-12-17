@@ -1,0 +1,71 @@
+schema_version: 1
+milestone: "ML.2"
+description: "Canonical warehouse object taxonomy and source-specific label mappings."
+
+canonical_classes:
+  - id: 0
+    name: forklift
+  - id: 1
+    name: pallet
+  - id: 2
+    name: pallet_truck
+  - id: 3
+    name: box
+  - id: 4
+    name: container
+  - id: 5
+    name: stillage
+  - id: 6
+    name: person
+  - id: 7
+    name: truck
+  - id: 8
+    name: van
+  - id: 9
+    name: trolley
+
+special_policies:
+  preserve_original_labels: true
+  unknown_label_policy: "preserve_as_unknown_never_treat_as_verified_negative"
+  ignore_region_policy: "exclude_from_positive_and_negative_loss_and_eval"
+  unannotated_frame_policy: "unknown_coverage_not_negative"
+
+source_mappings:
+  freightlens-yolo11n-loco:
+    forklift: forklift
+    pallet: pallet
+    pallet_truck: pallet_truck
+    stillage: stillage
+    small_load_carrier: container
+  taltech-warehouse-sim:
+    forklift: forklift
+    pallet: pallet
+    pallet_truck: pallet_truck
+    box: box
+    person: person
+  smartspaces-mtmc:
+    forklift: forklift
+    pallet: pallet
+    pallet_truck: pallet_truck
+    person: person
+  mobilenet-ssd-voc:
+    person: person
+    car: unknown
+    bus: unknown
+    motorbike: unknown
+    bicycle: unknown
+    aeroplane: ignore
+    boat: ignore
+    bird: ignore
+    cat: ignore
+    cow: ignore
+    dog: ignore
+    horse: ignore
+    sheep: ignore
+    bottle: ignore
+    chair: ignore
+    diningtable: ignore
+    pottedplant: ignore
+    sofa: ignore
+    tvmonitor: ignore
+    train: ignore

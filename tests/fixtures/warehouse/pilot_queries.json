@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "milestone": "A.3",
+  "created_at": "2026-12-18T01:10:00+05:00",
+  "scoring_rule": {
+    "positive_match": "Returned top-K clip must belong to expected fixture_id, respect time/zone scope, and achieve temporal IoU >= 0.30 (or fall within +/-1.0s of expected_clip_bounds) with cited event/frame evidence.",
+    "negative_or_gap_match": "System must abstain (0 matches) or explicitly disclose coverage_gap/insufficient_evidence rather than fabricating a match.",
+    "metrics": ["Recall@1", "Recall@5", "MRR", "AbstentionAccuracy", "CitationValidity"]
+  },
+  "queries": [
+    {
+      "id": "q01_object_forklift",
+      "category": "object",
+      "text": "Show forklift sightings in Warehouse 026 camera 0",
+      "fixture_id": "smartspaces-warehouse-026-cam0",
+      "split": "val",
+      "time_scope_s": [0.0, 60.0],
+      "expected_clip_bounds_s": [40.6, 46.6],
+      "expected_abstention": false,
+      "evidence_pointers": ["benchmarks/warehouse_reference.json#real-camera-026-0000:1218-1398"],
+      "label_status": "verified_from_reference",
+      "ambiguity_notes": "Checked frames 1218-1398 (40.6-46.6s) confirm forklift visible; intervals outside 40.6-46.6s are unannotated."
+    },
+    {
+      "id": "q02_appearance_attribute",
+      "category": "appearance_attribute",
+      "text": "Find the blue forklift in the simulated TalTech aisle",
+      "fixture_id": "taltech-camera1",
+      "split": "dev",
+      "time_scope_s": [36.0, 48.0],
+      "expected_clip_bounds_s": [42.0, 44.0],
+      "expected_abstention": false,
+      "evidence_pointers": ["benchmarks/warehouse_reference.json#Camera1-full:1018"],
+      "label_status": "verified_from_reference",
+      "ambiguity_notes": "Blue forklift confirmed at frame 1018 (42.42s); current detector has 0/4 recall on this synthetic blue forklift."
+    },
+    {
+      "id": "q03_named_zone",
+      "category": "named_zone",
+      "text": "Which pallets entered the Pickup aisle zone?",
+      "fixture_id": "taltech-aisle-close-crop",
+      "split": "dev",
+      "time_scope_s": [0.0, 12.0],
+      "expected_clip_bounds_s": [4.8, 5.7],
+      "expected_abstention": false,
+      "evidence_pointers": ["benchmarks/warehouse_workflow.py#L60-L62"],
+      "label_status": "verified_from_replay_and_video",
+      "ambiguity_notes": "Requires named zone 'Pickup aisle' configured on the source."
+    },
+    {
+      "id": "q04_stationary_object",
+      "category": "stationary_object",
+      "text": "Show the stationary pallet stacked on the floor in Warehouse 026",
+      "fixture_id": "smartspaces-warehouse-026-cam0",
+      "split": "val",
+      "time_scope_s": [40.0, 47.0],
+      "expected_clip_bounds_s": [40.6, 46.6],
+      "expected_abstention": false,
+      "evidence_pointers": ["benchmarks/warehouse_reference.json#real-camera-026-0000:real_pallet_1"],
+      "label_status": "verified_from_reference",
+      "ambiguity_notes": "real_pallet_1 stays at [0.31, 0.54, 0.43, 0.72] across 40.6-46.6s; tests event-independent periodic indexing (Milestone E)."
+    },
+    {
+      "id": "q05_time_filter",
+      "category": "time_filter",
+      "text": "What warehouse activity occurred between 40s and 45s in Warehouse 026?",
+      "fixture_id": "smartspaces-warehouse-026-cam0",
+      "split": "val",
+      "time_scope_s": [40.0, 45.0],
+      "expected_clip_bounds_s": [40.6, 44.6],
+      "expected_abstention": false,
+      "evidence_pointers": ["benchmarks/warehouse_reference.json#real-camera-026-0000:1218-1338"],
+      "label_status": "verified_from_reference",
+      "ambiguity_notes": "Results outside [40.0, 45.0]s must be excluded by the time filter."
+    },
+    {
+      "id": "q06_movement_transition",
+      "category": "movement_transition",
+      "text": "Show the pallet moving from Pickup aisle to Exit aisle",
+      "fixture_id": "taltech-aisle-close-crop",
+      "split": "dev",
+      "time_scope_s": [0.0, 12.0],
+      "expected_clip_bounds_s": [4.416667, 11.208333],
+      "expected_abstention": false,
+      "evidence_pointers": ["benchmarks/warehouse_reference.json#aisle-close-crop", "benchmarks/warehouse_workflow.py#L72-L79"],
+      "label_status": "verified_from_replay_and_video",
+      "ambiguity_notes": "Departed Pickup ~6.42s, arrived Exit ~8.21s; padded clip [4.42, 11.21]s."
+    },
+    {
+      "id": "q07_confusable_relation",
+      "category": "confusable_relation_hard_negative",
+      "text": "Did the forklift pick up or carry real_pallet_1 at 44.6s?",
+      "fixture_id": "smartspaces-warehouse-026-cam0",
+      "split": "val",
+      "time_scope_s": [40.6, 46.6],
+      "expected_clip_bounds_s": null,
+      "expected_abstention": true,
+      "evidence_pointers": ["benchmarks/warehouse_reference.json#real-camera-026-0000:1338"],
+      "label_status": "verified_from_reference",
+      "ambiguity_notes": "Hard negative: real_forklift_1 passes near/partially occludes real_pallet_1 at 44.6s, but real_pallet_1 remains stationary at [0.31, 0.54, 0.43, 0.72] (nearby != carrying)."
+    },
+    {
+      "id": "q08_unsupported_negative",
+      "category": "unsupported_negative",
+      "text": "When did a red crane lift a shipping container in Warehouse 026?",
+      "fixture_id": "smartspaces-warehouse-026-cam0",
+      "split": "val",
+      "time_scope_s": [40.6, 46.6],
+      "expected_clip_bounds_s": null,
+      "expected_abstention": true,
+      "evidence_pointers": ["benchmarks/warehouse_reference.json#real-camera-026-0000:1218-1398"],
+      "label_status": "verified_from_reference",
+      "ambiguity_notes": "No crane or shipping container appears in the checked interval; system must abstain."
+    },
+    {
+      "id": "q09_coverage_gap",
+      "category": "coverage_gap",
+      "text": "What happened in Warehouse 026 between 120s and 180s?",
+      "fixture_id": "smartspaces-warehouse-026-cam0",
+      "split": "val",
+      "time_scope_s": [120.0, 180.0],
+      "expected_clip_bounds_s": null,
+      "expected_abstention": true,
+      "evidence_pointers": ["tests/fixtures/warehouse/manifest.json#smartspaces-warehouse-026-cam0"],
+      "label_status": "planned_gap_case",
+      "ambiguity_notes": "Recording duration is 60.0s; [120.0, 180.0]s is outside recorded coverage and must report coverage_gap rather than 'nothing happened'."
+    },
+    {
+      "id": "q10_sku_linked_movement",
+      "category": "sku_linked_movement",
+      "text": "When did SKU47 move?",
+      "fixture_id": "taltech-aisle-close-crop",
+      "split": "dev",
+      "time_scope_s": [0.0, 12.0],
+      "expected_clip_bounds_s": [4.416667, 11.208333],
+      "expected_abstention": false,
+      "evidence_pointers": ["benchmarks/warehouse_workflow.py#L66-L79"],
+      "label_status": "verified_simulated_scan",
+      "ambiguity_notes": "Uses simulated operator CSV scan linking SKU47/PALLET-47 to Pickup aisle entry; SKU48 is the paired negative control."
+    }
+  ]
+}

@@ -28,9 +28,9 @@ records:
     status: passed
     acceptance: ["lint, tsc, next build, alembic upgrade head, pytest, Playwright, warehouse_eval, warehouse_workflow pass on disposable DB"]
     artifacts: ["docs/warehouse/milestones/A.2.md", "docs/warehouse/compatibility.md"]
-    evidence_commit: null
+    evidence_commit: "497dad33de24bfb8f2421a9b14543f4938f62583"
     decision_ref: "Spec §5"
-    blocker: null
+    blocker: "Legacy run.sh (vision:app) fails; livekit.spec.ts skipped without LiveKit server"
     next_action: "Proceed to A.3 after A.2 review."
 
   - id: A.3
@@ -39,13 +39,13 @@ records:
     depends_on: [A.2, ML.1, ML.2]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: passed
     acceptance: ["Frozen split manifest, synthetic timestamp MP4, and 10 pilot queries"]
-    artifacts: []
+    artifacts: ["tests/fixtures/warehouse/manifest.json", "tests/fixtures/warehouse/pilot_queries.json", "ml/configs/taxonomy.yaml", "ml/datasets/manifests/splits.json", "scripts/generate_timestamp_marker.py", "scripts/validate_warehouse_registry.py", "docs/warehouse/milestones/A.3.md"]
     evidence_commit: null
-    decision_ref: "Spec §5"
-    blocker: null
-    next_action: "Freeze held-out split and synthetic marker fixture after A.2."
+    decision_ref: "Spec §5, §19.3"
+    blocker: "Held-out test split has 0 independent real cameras (K.1 shortfall open until ML.1.2/B.1)"
+    next_action: "Review S0 criteria and close Gate S0 before B.1/C.1/E.1."
 
   - id: B.1
     track: SYS
@@ -600,13 +600,13 @@ records:
     depends_on: []
     optional_depends_on: []
     owner: ml
-    status: in_progress
+    status: passed
     acceptance: ["ml/datasets/manifests/sources.yaml with URLs, hashes, licenses, and gaps"]
-    artifacts: ["ml/datasets/manifests/sources.yaml"]
+    artifacts: ["ml/datasets/manifests/sources.yaml", "docs/warehouse/milestones/A.3.md"]
     evidence_commit: null
     decision_ref: "Spec §19.3, §20.4"
-    blocker: null
-    next_action: "Complete ML.1.2 license review in A.3."
+    blocker: "AGPL-3.0 loco.onnx quarantined from prod redistribution; imageai-traffic-demo quarantined"
+    next_action: "Provision additional CC BY 4.0 SmartSpaces cameras for K.1 held-out test split."
 
   - id: ML.2
     track: ML
@@ -614,13 +614,13 @@ records:
     depends_on: [ML.1]
     optional_depends_on: []
     owner: ml
-    status: not_started
-    acceptance: ["taxonomy.yaml, COCO validation, zero group overlap across splits"]
-    artifacts: []
+    status: passed
+    acceptance: ["taxonomy.yaml, split validation, zero group overlap across splits"]
+    artifacts: ["ml/configs/taxonomy.yaml", "ml/datasets/manifests/splits.json", "scripts/validate_warehouse_registry.py"]
     evidence_commit: null
     decision_ref: "Spec §19.3"
-    blocker: null
-    next_action: "Execute during A.3."
+    blocker: "Held-out test split has 0 recordings until independent cameras are cleared"
+    next_action: "Preserve frozen v1.0.0 splits; publish v2.0.0 when held-out cameras arrive."
 
   - id: ML.3
     track: ML

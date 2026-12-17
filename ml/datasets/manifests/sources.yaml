@@ -1,5 +1,5 @@
 schema_version: 1
-updated_at: "2026-12-18T00:25:00+05:00"
+updated_at: "2026-12-18T01:05:00+05:00"
 milestone: "ML.1"
 
 referenced_repo_assets:
@@ -12,20 +12,32 @@ referenced_repo_assets:
     local_available: true
     license_dataset: "MIT"
     attribution: "Lahk and Ernits (TalTech)"
-    restrictions: "Simulated warehouse footage (1920x1080 @ 24 FPS); synthetic appearance does not generalize to real warehouse lighting/cameras."
+    permissions:
+      retrieve: true
+      evaluate: true
+      redistribute: true
+      train: true
+    restrictions: "Simulated warehouse footage (1920x1080 @ 24 FPS, 52.250 s); synthetic appearance does not generalize to real warehouse lighting/cameras."
     annotation_format: "sparse_reference_json (benchmarks/warehouse_reference.json)"
-    review_status: "approved_for_regression_only"
+    review_status: "approved_eval_and_dev"
 
   - id: "taltech-aisle-close-crop"
     kind: "derived_dev_fixture"
-    url: "derived from taltech-camera1 [250:1080, 875:1175] seconds 36-48"
+    parent_id: "taltech-camera1"
+    transform: "crop[y=250:1080, x=875:1175], time[36.0s:48.0s], libx264 crf=18 24fps"
+    url: "derived from taltech-camera1 via benchmarks/warehouse_assets.py --crop"
     revision: "v1-crop"
-    sha256: "generated_locally_via_benchmarks/warehouse_assets.py"
+    sha256: "373b00fcd616b646ba61999f6e466f24860d5b6011c2adb770325ff46c919430"
     local_path: ".models/warehouse/aisle-close.mp4"
     local_available: true
     license_dataset: "MIT"
     attribution: "Derived from TalTech Camera1"
-    restrictions: "Development crop already tuned to recover moving pallet track; must NOT be counted as held-out evaluation evidence."
+    permissions:
+      retrieve: true
+      evaluate: true
+      redistribute: true
+      train: false
+    restrictions: "Development crop (300x830 @ 24 FPS, 12.000 s) already tuned to recover moving pallet track; must NOT be counted as held-out evaluation evidence."
     annotation_format: "sparse_reference_json (benchmarks/warehouse_reference.json)"
     review_status: "approved_dev_fixture_only"
 
@@ -38,9 +50,14 @@ referenced_repo_assets:
     local_available: true
     license_dataset: "CC BY 4.0"
     attribution: "NVIDIA PhysicalAI-SmartSpaces"
-    restrictions: "60s real warehouse clip (1920x1080 @ 30 FPS); attribution required; single viewpoint."
+    permissions:
+      retrieve: true
+      evaluate: true
+      redistribute: true
+      train: true
+    restrictions: "60.000 s real warehouse clip (1920x1080 @ 30 FPS); CC BY 4.0 attribution required; single viewpoint; used for baseline spot-checks so kept in val/dev rather than held-out test."
     annotation_format: "sparse_reference_json (4 frames in benchmarks/warehouse_reference.json)"
-    review_status: "approved_spot_check_pending_full_labels"
+    review_status: "approved_eval_and_dev"
 
   - id: "freightlens-yolo11n-loco-onnx"
     kind: "model_weights_export"
@@ -52,9 +69,14 @@ referenced_repo_assets:
     license_weights: "AGPL-3.0"
     license_code_adapter: "Apache-2.0 / repo default (vision/detection/warehouse.py)"
     attribution: "AllanDai FreightLens YOLO11n LOCO"
-    restrictions: "AGPL-3.0 copyleft on weights; model card notes weak forklift recall; commercial distribution requires legal review."
+    permissions:
+      retrieve: true
+      evaluate: true
+      redistribute: false
+      train: false
+    restrictions: "AGPL-3.0 copyleft on weights; model card notes weak forklift recall; commercial/SaaS distribution requires legal review."
     annotation_format: "COCO-style 5-class (small_load_carrier, forklift, pallet, stillage, pallet_truck)"
-    review_status: "approved_benchmark_only_agpl_review_open"
+    review_status: "approved_benchmark_only_agpl_quarantined_for_prod"
 
   - id: "mobilenet-ssd-voc"
     kind: "model_weights_baseline"
@@ -65,6 +87,11 @@ referenced_repo_assets:
     local_available: true
     license_weights: "MIT (per chuanqi305/MobileNet-SSD)"
     attribution: "chuanqi305/MobileNet-SSD"
+    permissions:
+      retrieve: true
+      evaluate: true
+      redistribute: true
+      train: false
     restrictions: "20 Pascal VOC classes only (no forklift/pallet classes)."
     annotation_format: "VOC 20"
     review_status: "approved_generic_cpu_baseline"
@@ -78,9 +105,14 @@ referenced_repo_assets:
     local_available: true
     license_dataset: "Unknown / WildFilmsIndia watermark"
     attribution: "ImageAI / WildFilmsIndia"
-    restrictions: "Non-warehouse traffic footage; watermarked; local dev demo only, do not redistribute."
+    permissions:
+      retrieve: true
+      evaluate: false
+      redistribute: false
+      train: false
+    restrictions: "Non-warehouse traffic footage (640x360 @ 25 FPS, 84.660 s); watermarked/unclear copyright; quarantined from warehouse evaluation and training."
     annotation_format: "none"
-    review_status: "legacy_demo_only"
+    review_status: "quarantined_legacy_demo_only"
 
 potential_upstream_candidates:
   - id: "tum-fml-loco"
@@ -90,6 +122,11 @@ potential_upstream_candidates:
     sha256: null
     local_available: false
     license_dataset: "Review required (upstream LOCO terms)"
+    permissions:
+      retrieve: false
+      evaluate: false
+      redistribute: false
+      train: false
     restrictions: "Not yet downloaded or license-cleared."
     review_status: "pending_ml1_2_review"
 
@@ -100,7 +137,12 @@ potential_upstream_candidates:
     sha256: null
     local_available: false
     license_dataset: "CC BY 4.0"
-    restrictions: "Need to select held-out cameras/rooms distinct from Warehouse_026/Camera_0000."
+    permissions:
+      retrieve: true
+      evaluate: false
+      redistribute: false
+      train: false
+    restrictions: "Pending selection of held-out cameras/rooms distinct from Warehouse_026/Camera_0000 for K.1 test split."
     review_status: "pending_ml1_2_review"
 
   - id: "roboflow-universe-logistics"
@@ -110,6 +152,11 @@ potential_upstream_candidates:
     sha256: null
     local_available: false
     license_dataset: "Varies per dataset (CC BY 4.0 / CC0 / custom)"
+    permissions:
+      retrieve: false
+      evaluate: false
+      redistribute: false
+      train: false
     restrictions: "Must inspect per-dataset license, viewpoint, and label quality before acquisition."
     review_status: "pending_ml1_2_review"
 
@@ -119,7 +166,7 @@ evidence_gaps_and_a3_questions:
     - "Small-object scale failure in full-frame 1080p (~35x33 px pallet at 640x640 letterbox)."
     - "Synthetic blue forklift recall is 0/4 in aisle-close.mp4 with loco.onnx."
     - "No exhaustive multi-frame tracking/event ground truth exists yet (only 9 sparse reference frames)."
+    - "No independent held-out real warehouse recording is provisioned yet; test split has 0 independent real clips."
   a3_questions:
-    - "Which additional SmartSpaces warehouse cameras will be held out exclusively for final K.1 testing?"
-    - "Will we generate an FFmpeg synthetic timestamp-marker MP4 in A.3 for deterministic seek/clock alignment tests?"
-    - "Should AGPL-3.0 loco.onnx remain benchmark-only while a permissive Apache-2.0/MIT detector is selected for C.3?"
+    - "Which additional SmartSpaces warehouse cameras will be held out exclusively for final K.1 testing? (Deferred to ML.1.2/B.1)"
+    - "Should AGPL-3.0 loco.onnx remain benchmark-only while a permissive Apache-2.0/MIT detector is selected for C.3? (Open for C.3 ADR)"
