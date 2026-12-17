@@ -20,6 +20,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 
 from backend.app.core import settings
 from backend.app.database import AsyncSessionLocal, EventEvidence, StreamSession, TemporalEvent, VideoSource
+from backend.app.media.contracts import FramePacket
 from backend.app.memory import EMBEDDING_MODEL_ID, compute_image_embedding
 from vision.contracts import (
     LineConfig,
@@ -62,6 +63,7 @@ class ManagedSession:
     pending: PendingFrame | None = None
     in_flight: bool = False
     last_source_us: int = -1
+    epoch_id: UUID | None = None
     frame_seq: int = 0
     dropped_frames: int = 0
     skipped_frames: int = 0
@@ -252,6 +254,51 @@ class SessionManager:
                 row.stopped_at = datetime.now(UTC)
                 await db.commit()
         return True
+
+    async def submit_packet(
+        self,
+        session_id: str,
+        packet: FramePacket,
+        threshold: float | None = None,
+    ) -> dict[str, Any]:
+        """Submit a FramePacket into the 1-slot replaceable buffer, resetting tracking on new epoch."""
+        managed = self._sessions.get(session_id)
+        if managed is None or managed._closed:
+            raise KeyError(f"Session {session_id} not active")
+
+        managed.last_heartbeat = time.monotonic()
+        if threshold is not None:
+            managed.display_threshold = threshold
+
+        if managed.epoch_id != packet.epoch_id:
+            if managed.epoch_id is not None:
+                closed_events = await asyncio.to_thread(managed.engine.call, "reset_session", None)
+                if closed_events:
+                    await self._persist_events(managed, closed_events, frame_rgb=None)
+            managed.epoch_id = packet.epoch_id
+            managed.last_source_us = -1
+            managed.frame_seq = 0
+
+        if packet.source_pts_us <= managed.last_source_us:
+            managed.skipped_frames += 1
+            return {"accepted": False, "reason": "out_of_order_or_duplicate"}
+
+        managed.last_source_us = packet.source_pts_us
+        managed.frame_seq = packet.seq
+        frame_in = packet.to_frame_input(managed.session_id)
+
+        if managed.pending is not None:
+            managed.dropped_frames += 1
+
+        managed.pending = PendingFrame(frame=frame_in, received_monotonic=packet.received_monotonic)
+        managed._wake.set()
+        return {
+            "accepted": True,
+            "epoch_id": str(packet.epoch_id),
+            "frame_id": managed.frame_seq,
+            "queue_depth": 1,
+            "dropped_frames": managed.dropped_frames,
+        }
 
     async def submit_frame(
         self,
