@@ -42,6 +42,11 @@ class Settings:
     # Vision engine defaults
     default_model_id: str = os.getenv("FRAMEFLUX_DEFAULT_MODEL", "mobilenet-ssd")
     default_device: str = os.getenv("FRAMEFLUX_DEFAULT_DEVICE", "cpu")
+    detector_backend: str = os.getenv("FRAMEFLUX_DETECTOR_BACKEND", "legacy")
+    roboflow_endpoint: str = os.getenv("FRAMEFLUX_ROBOFLOW_ENDPOINT", "http://127.0.0.1:9001")
+    roboflow_model_id: str = os.getenv("FRAMEFLUX_ROBOFLOW_MODEL_ID", "rfdetr-nano")
+    roboflow_timeout_s: float = float(os.getenv("FRAMEFLUX_ROBOFLOW_TIMEOUT_S", "10.0"))
+    roboflow_api_key_env: str = os.getenv("FRAMEFLUX_ROBOFLOW_API_KEY_ENV", "ROBOFLOW_API_KEY")
 
     # LiveKit (optional local SFU)
     livekit_url: str = os.getenv("LIVEKIT_URL", "")

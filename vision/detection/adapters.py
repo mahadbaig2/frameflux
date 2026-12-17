@@ -354,7 +354,11 @@ def create_detector(spec: ModelSpecification) -> DetectorAdapter:
     """Factory for supported detector adapters."""
     key = spec.model_id.lower()
     adapter: DetectorAdapter
-    if key in ("mobilenet-ssd", "mobilenet_ssd"):
+    if spec.extra.get("backend") == "roboflow" or key == "roboflow" or key.startswith("roboflow:"):
+        from .roboflow import RoboflowInferenceAdapter
+
+        adapter = RoboflowInferenceAdapter()
+    elif key in ("mobilenet-ssd", "mobilenet_ssd"):
         adapter = MobileNetSSDAdapter()
     elif key in ("rfdetr-nano", "rfdetr_nano"):
         adapter = RFDETRNanoAdapter()
