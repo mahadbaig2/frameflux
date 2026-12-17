@@ -1,0 +1,125 @@
+schema_version: 1
+updated_at: "2026-12-18T00:25:00+05:00"
+milestone: "ML.1"
+
+referenced_repo_assets:
+  - id: "taltech-camera1"
+    kind: "dataset_video"
+    url: "https://data.taltech.ee/records/e9wxe-qpv69/files/Camera1.mp4?download=1"
+    revision: "v1"
+    sha256: "f4ca29337818aa33d19574152d162b226b2c008d27ea4885365e10b9c32c3a63"
+    local_path: ".models/warehouse/Camera1.mp4"
+    local_available: true
+    license_dataset: "MIT"
+    attribution: "Lahk and Ernits (TalTech)"
+    restrictions: "Simulated warehouse footage (1920x1080 @ 24 FPS); synthetic appearance does not generalize to real warehouse lighting/cameras."
+    annotation_format: "sparse_reference_json (benchmarks/warehouse_reference.json)"
+    review_status: "approved_for_regression_only"
+
+  - id: "taltech-aisle-close-crop"
+    kind: "derived_dev_fixture"
+    url: "derived from taltech-camera1 [250:1080, 875:1175] seconds 36-48"
+    revision: "v1-crop"
+    sha256: "generated_locally_via_benchmarks/warehouse_assets.py"
+    local_path: ".models/warehouse/aisle-close.mp4"
+    local_available: true
+    license_dataset: "MIT"
+    attribution: "Derived from TalTech Camera1"
+    restrictions: "Development crop already tuned to recover moving pallet track; must NOT be counted as held-out evaluation evidence."
+    annotation_format: "sparse_reference_json (benchmarks/warehouse_reference.json)"
+    review_status: "approved_dev_fixture_only"
+
+  - id: "smartspaces-warehouse-026-cam0"
+    kind: "dataset_video"
+    url: "https://huggingface.co/datasets/nvidia/PhysicalAI-SmartSpaces/resolve/d38193be60906679124732a4be9a6516821e2bed/MTMC_Tracking_2026/test/Warehouse_026/videos/Camera_0000.mp4"
+    revision: "d38193be60906679124732a4be9a6516821e2bed"
+    sha256: "83ed232a2f5fe3031807ed19020e1a44fe386e89b68f9bea621797f1552c9cda"
+    local_path: ".models/warehouse/real-camera-026-0000.mp4"
+    local_available: true
+    license_dataset: "CC BY 4.0"
+    attribution: "NVIDIA PhysicalAI-SmartSpaces"
+    restrictions: "60s real warehouse clip (1920x1080 @ 30 FPS); attribution required; single viewpoint."
+    annotation_format: "sparse_reference_json (4 frames in benchmarks/warehouse_reference.json)"
+    review_status: "approved_spot_check_pending_full_labels"
+
+  - id: "freightlens-yolo11n-loco-onnx"
+    kind: "model_weights_export"
+    url: "https://huggingface.co/AllanDai/freightlens-yolo11n-loco/resolve/904cac44199276d8e9443d692d9640326ab6c8e0/freightlens-yolo11n-loco.onnx"
+    revision: "904cac44199276d8e9443d692d9640326ab6c8e0"
+    sha256: "3760e6c7dac8016e6bbf3038487281282380d72f22660fc58a5b42329d4370f8"
+    local_path: ".models/warehouse/loco.onnx"
+    local_available: true
+    license_weights: "AGPL-3.0"
+    license_code_adapter: "Apache-2.0 / repo default (vision/detection/warehouse.py)"
+    attribution: "AllanDai FreightLens YOLO11n LOCO"
+    restrictions: "AGPL-3.0 copyleft on weights; model card notes weak forklift recall; commercial distribution requires legal review."
+    annotation_format: "COCO-style 5-class (small_load_carrier, forklift, pallet, stillage, pallet_truck)"
+    review_status: "approved_benchmark_only_agpl_review_open"
+
+  - id: "mobilenet-ssd-voc"
+    kind: "model_weights_baseline"
+    url: "https://raw.githubusercontent.com/chuanqi305/MobileNet-SSD/master/mobilenet_iter_73000.caffemodel"
+    revision: "master"
+    sha256: "52eed8be80522c152a17fb56740de705b79881bde1a167e0e747310523685fc7"
+    local_path: ".models/mobilenet_iter_73000.caffemodel"
+    local_available: true
+    license_weights: "MIT (per chuanqi305/MobileNet-SSD)"
+    attribution: "chuanqi305/MobileNet-SSD"
+    restrictions: "20 Pascal VOC classes only (no forklift/pallet classes)."
+    annotation_format: "VOC 20"
+    review_status: "approved_generic_cpu_baseline"
+
+  - id: "imageai-traffic-demo"
+    kind: "dataset_video"
+    url: "https://raw.githubusercontent.com/OlafenwaMoses/ImageAI/master/data-videos/traffic.mp4"
+    revision: "master"
+    sha256: "185f562ed82a874f72cb361dde93254b64027a0656b304f0cad7c9b4c7fcbae6"
+    local_path: "public/demo.mp4"
+    local_available: true
+    license_dataset: "Unknown / WildFilmsIndia watermark"
+    attribution: "ImageAI / WildFilmsIndia"
+    restrictions: "Non-warehouse traffic footage; watermarked; local dev demo only, do not redistribute."
+    annotation_format: "none"
+    review_status: "legacy_demo_only"
+
+potential_upstream_candidates:
+  - id: "tum-fml-loco"
+    kind: "dataset_candidate"
+    url: "https://github.com/tum-fml/loco"
+    revision: "unverified"
+    sha256: null
+    local_available: false
+    license_dataset: "Review required (upstream LOCO terms)"
+    restrictions: "Not yet downloaded or license-cleared."
+    review_status: "pending_ml1_2_review"
+
+  - id: "smartspaces-additional-cameras"
+    kind: "dataset_candidate"
+    url: "https://huggingface.co/datasets/nvidia/PhysicalAI-SmartSpaces"
+    revision: "d38193be60906679124732a4be9a6516821e2bed"
+    sha256: null
+    local_available: false
+    license_dataset: "CC BY 4.0"
+    restrictions: "Need to select held-out cameras/rooms distinct from Warehouse_026/Camera_0000."
+    review_status: "pending_ml1_2_review"
+
+  - id: "roboflow-universe-logistics"
+    kind: "dataset_candidate"
+    url: "https://universe.roboflow.com"
+    revision: "unselected"
+    sha256: null
+    local_available: false
+    license_dataset: "Varies per dataset (CC BY 4.0 / CC0 / custom)"
+    restrictions: "Must inspect per-dataset license, viewpoint, and label quality before acquisition."
+    review_status: "pending_ml1_2_review"
+
+evidence_gaps_and_a3_questions:
+  gaps:
+    - "Only 1 real warehouse camera angle (Warehouse_026/Camera_0000) and 1 simulated angle (TalTech Camera1) are present."
+    - "Small-object scale failure in full-frame 1080p (~35x33 px pallet at 640x640 letterbox)."
+    - "Synthetic blue forklift recall is 0/4 in aisle-close.mp4 with loco.onnx."
+    - "No exhaustive multi-frame tracking/event ground truth exists yet (only 9 sparse reference frames)."
+  a3_questions:
+    - "Which additional SmartSpaces warehouse cameras will be held out exclusively for final K.1 testing?"
+    - "Will we generate an FFmpeg synthetic timestamp-marker MP4 in A.3 for deterministic seek/clock alignment tests?"
+    - "Should AGPL-3.0 loco.onnx remain benchmark-only while a permissive Apache-2.0/MIT detector is selected for C.3?"

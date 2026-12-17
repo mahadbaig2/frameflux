@@ -1,0 +1,1186 @@
+schema_version: 1
+spec_revision: "4.0"
+updated_at: "2026-12-18T00:30:00+05:00"
+baseline_sha: "7bb2f31c650693a6f38712e29c595a80a14099dc"
+
+records:
+  # --- TRACK SYS ---
+  - id: A.1
+    track: SYS
+    title: "Repository reconnaissance and baseline inventory"
+    depends_on: []
+    optional_depends_on: []
+    owner: engineering
+    status: in_progress
+    acceptance: ["baseline.md, compatibility.md, sources.yaml, tracker.yaml, milestones/A.1.md produced and validated"]
+    artifacts: ["docs/warehouse/baseline.md", "docs/warehouse/compatibility.md", "docs/warehouse/tracker.yaml", "docs/warehouse/milestones/A.1.md"]
+    evidence_commit: null
+    decision_ref: "Spec §5, §20.1"
+    blocker: null
+    next_action: "Review A.1 deliverables and proceed to A.2."
+
+  - id: A.2
+    track: SYS
+    title: "Reproduce build, migrations, tests, and replays"
+    depends_on: [A.1, OP.1]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["lint, tsc, next build, alembic upgrade head, pytest, Playwright, warehouse_eval, warehouse_workflow pass on disposable DB"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §5"
+    blocker: null
+    next_action: "Run A.2 verification commands from docs/warehouse/compatibility.md."
+
+  - id: A.3
+    track: SYS
+    title: "Fixture and evaluation registry freeze"
+    depends_on: [A.2, ML.1, ML.2]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Frozen split manifest, synthetic timestamp MP4, and 10 pilot queries"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §5"
+    blocker: null
+    next_action: "Freeze held-out split and synthetic marker fixture after A.2."
+
+  - id: B.1
+    track: SYS
+    title: "Add MediaMTX and simulated RTSP camera"
+    depends_on: [A.3, OP.2]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Pinned MediaMTX Compose profile, ffprobe verification, disconnect/reconnect trace"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §6"
+    blocker: "ffmpeg/ffprobe not on host PATH; use Docker/WSL2"
+    next_action: "Wait for S0."
+
+  - id: B.2
+    track: SYS
+    title: "RTSP source abstraction, credentials, and lifecycle"
+    depends_on: [B.1, OP.2]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["FrameSource boundary, RTSP reconnect backoff, credential redaction tests"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §6"
+    blocker: null
+    next_action: "Wait for B.1."
+
+  - id: B.3
+    track: SYS
+    title: "Independent archive segment recorder and BigInteger migration"
+    depends_on: [B.2, OP.2]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Atomic 60s MP4 segments, recordings table, BigInteger microsecond migration"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §6"
+    blocker: null
+    next_action: "Wait for B.2."
+
+  - id: B.4
+    track: SYS
+    title: "Time mapping, coverage intervals, and playback"
+    depends_on: [B.3, ML.3, VL.2]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Fraction PTS mapping, coverage_intervals union, marker seek tests"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §6"
+    blocker: null
+    next_action: "Wait for B.3."
+
+  - id: B.5
+    track: SYS
+    title: "Durable index job foundation"
+    depends_on: [B.4, OP.2]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["FOR UPDATE SKIP LOCKED lease queue, crash/retry/concurrency tests"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §6"
+    blocker: null
+    next_action: "Wait for B.4."
+
+  - id: C.1
+    track: SYS
+    title: "Isolated Roboflow inference service spike"
+    depends_on: [A.3, ML.4, OP.3]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Pinned inference container smoke, offline weight test, license manifest"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §7"
+    blocker: null
+    next_action: "Wait for S0."
+
+  - id: C.2
+    track: SYS
+    title: "RoboflowInferenceAdapter with stable RawPredictions contract"
+    depends_on: [C.1, ML.4]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Adapter parity, class map, edge/timeout/SSRFs tests"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §7"
+    blocker: null
+    next_action: "Wait for C.1."
+
+  - id: C.3
+    track: SYS
+    title: "Warehouse detector decision and release"
+    depends_on: [C.2, ML.2, ML.4, ML.5, OP.3]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Benchmark comparison, license clearance, ADR"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §7"
+    blocker: null
+    next_action: "Wait for C.2."
+
+  - id: D.1
+    track: SYS
+    title: "Tracker regression and versioned thresholds"
+    depends_on: [C.3, B.4]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["IDF1/ID-switch regression on held-out sequences"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1 (co-requisite ML.6 co-evaluated at S3)"
+    blocker: null
+    next_action: "Wait for C.3 and B.4."
+
+  - id: D.2
+    track: SYS
+    title: "Versioned zones and geometry tests"
+    depends_on: [D.1, OP.4]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Persisted zone revisions and geometry tests"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for D.1."
+
+  - id: D.3
+    track: SYS
+    title: "Temporal event truth and provenance"
+    depends_on: [D.2, ML.6, VL.3, OP.4]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Event replay, idempotency, and provenance"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for D.2."
+
+  - id: D.4
+    track: SYS
+    title: "Observation and crop persistence"
+    depends_on: [D.3, OP.4]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Traceable visual_observations and crop manifests"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for D.3."
+
+  - id: E.1
+    track: SYS
+    title: "Local dual encoder (OpenCLIP/SigLIP) baseline"
+    depends_on: [A.3, ML.7, ML.8]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Image+text embedding contract, latency, and storage budget"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for S0."
+
+  - id: E.2
+    track: SYS
+    title: "Periodic archive scene indexing"
+    depends_on: [E.1, D.4, B.5]
+    optional_depends_on: [VL.4]
+    owner: engineering
+    status: not_started
+    acceptance: ["Event-independent visual_segments and retryable indexing"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for E.1, D.4, B.5."
+
+  - id: E.3
+    track: SYS
+    title: "Native pgvector schema and exact cosine retrieval"
+    depends_on: [E.1, OP.5]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["visual_vectors_v1 pgvector table and exact retrieval on live Postgres"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for E.1."
+
+  - id: E.4
+    track: SYS
+    title: "Backfill and atomic embedding version cutover"
+    depends_on: [E.2, E.3, OP.5]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Indexed corpus backfill and rollback test"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for E.2 and E.3."
+
+  - id: F.1
+    track: SYS
+    title: "Validated query plan and timezone/zone scope"
+    depends_on: [A.3, ML.9]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Deterministic camera/timezone/zone resolver tests"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for S0."
+
+  - id: F.2
+    track: SYS
+    title: "Independent ranked retrieval channels"
+    depends_on: [F.1, E.4]
+    optional_depends_on: [VL.5]
+    owner: engineering
+    status: not_started
+    acceptance: ["Independent SQL, vector, and optional caption channels"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for F.1 and E.4."
+
+  - id: F.3
+    track: SYS
+    title: "Genuine Reciprocal Rank Fusion and clip grouping"
+    depends_on: [F.2, OP.6]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Deterministic RRF ranking and interval deduplication"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for F.2."
+
+  - id: F.4
+    track: SYS
+    title: "Durable search jobs API and cancellation"
+    depends_on: [F.3, B.5, OP.6]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["POST /search/jobs, GET /search/jobs/{id}, cancel idempotency"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for F.3."
+
+  - id: F.5
+    track: SYS
+    title: "Real footage search baseline and ablation"
+    depends_on: [F.4, ML.9, OP.6]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Ablation across SQL, vector, caption, and RRF on held-out footage"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for F.4."
+
+  - id: G.1
+    track: SYS
+    title: "Optional VLM independent verification benchmark"
+    depends_on: [VL.2, VL.3, VL.6, OP.7]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Hard-negative VLM verification benchmark"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Optional P1 VLM tier."
+
+  - id: G.2
+    track: SYS
+    title: "Bounded verified search and fallback"
+    depends_on: [G.1, F.5, VL.6, ML.10, OP.7]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Timeout fallback to unverified candidates, >=99% schema validity"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for G.1 and F.5."
+
+  - id: G.3
+    track: SYS
+    title: "Reference image search and grounded coordinates"
+    depends_on: [G.2, VL.7]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Same-space reference image retrieval and frame grounding"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for G.2."
+
+  - id: H.1
+    track: SYS
+    title: "Normalized warehouse business-event scan contract"
+    depends_on: [D.3, ML.11]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Idempotent warehouse_business_events import"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Optional P1 WMS tier."
+
+  - id: H.2
+    track: SYS
+    title: "Scan-to-track association benchmark and abstention"
+    depends_on: [H.1, ML.11, OP.8]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Ambiguous and confirmed link tests"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for H.1."
+
+  - id: H.3
+    track: SYS
+    title: "Scanner replay and WMS connector boundary"
+    depends_on: [H.2, OP.8]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Traceable unit movement end-to-end"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for H.2."
+
+  - id: I.1
+    track: SYS
+    title: "Warehouse search workstation design & API contract audit"
+    depends_on: [A.3, OP.9]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Workstation component inventory and API contract alignment"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for S0."
+
+  - id: I.2
+    track: SYS
+    title: "Search job lifecycle UI"
+    depends_on: [I.1, F.5]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Job submit, progress, cancel, and empty/gap states"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1 (co-requisite ML.12 co-evaluated at S8)"
+    blocker: null
+    next_action: "Wait for F.5."
+
+  - id: I.3
+    track: SYS
+    title: "Evidence playback and explicit verification state"
+    depends_on: [I.2, F.5]
+    optional_depends_on: [VL.6, VL.7]
+    owner: engineering
+    status: not_started
+    acceptance: ["Marker playback, capture time display, optional VLM status"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for I.2."
+
+  - id: I.4
+    track: SYS
+    title: "Camera, zone, and investigation feedback UI"
+    depends_on: [I.3, D.2, ML.12, OP.9]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Operator feedback queue and zone/camera UI integration"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for I.3."
+
+  - id: I.5
+    track: SYS
+    title: "Operator E2E workflow and feedback permissions"
+    depends_on: [I.4, OP.9]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Playwright E2E traces across G1/G2/G3/G6"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for I.4."
+
+  - id: J.1
+    track: SYS
+    title: "Authentication, RBAC, and camera access isolation"
+    depends_on: [A.3, OP.9]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["users/camera_permissions/audit_logs + G6 isolation tests"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Start before any LAN exposure."
+
+  - id: J.2
+    track: SYS
+    title: "Complete offline Docker Compose deployment"
+    depends_on: [J.1, F.5, OP.10]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Fresh install and egress-disabled smoke test"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for J.1 and F.5."
+
+  - id: J.3
+    track: SYS
+    title: "Backup, retention, and fault recovery proof"
+    depends_on: [J.2, OP.10]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Restore drill and injected disk/DB fault tests"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for J.2."
+
+  - id: J.4
+    track: SYS
+    title: "Observability metrics and CI failure gates"
+    depends_on: [J.2, OP.10]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Bounded Prometheus metrics, alerts, and CI gates"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for J.2."
+
+  - id: K.1
+    track: SYS
+    title: "Frozen independent pilot evaluation suite"
+    depends_on: [A.3, ML.9]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Held-out query/clip evaluation frozen prior to scoring"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1 (co-requisite ML.13 co-evaluated at S10)"
+    blocker: null
+    next_action: "Wait for S0."
+
+  - id: K.2
+    track: SYS
+    title: "Physical camera and 1-hour soak evidence"
+    depends_on: [J.3, J.4, B.4]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["Soak stability and physical camera latency report"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1 (co-requisites ML.13, OP.11 co-evaluated at S10)"
+    blocker: null
+    next_action: "Wait for J.3, J.4."
+
+  - id: K.3
+    track: SYS
+    title: "Signed release decision and rollback manifest"
+    depends_on: [K.1, K.2, I.5, F.5, ML.13, OP.11]
+    optional_depends_on: []
+    owner: engineering
+    status: not_started
+    acceptance: ["docs/warehouse/PILOT_REPORT.md signed off"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.1"
+    blocker: null
+    next_action: "Wait for K.1, K.2, I.5."
+
+  # --- TRACK ML ---
+  - id: ML.1
+    track: ML
+    title: "Asset provenance and source registry"
+    depends_on: []
+    optional_depends_on: []
+    owner: ml
+    status: in_progress
+    acceptance: ["ml/datasets/manifests/sources.yaml with URLs, hashes, licenses, and gaps"]
+    artifacts: ["ml/datasets/manifests/sources.yaml"]
+    evidence_commit: null
+    decision_ref: "Spec §19.3, §20.4"
+    blocker: null
+    next_action: "Complete ML.1.2 license review in A.3."
+
+  - id: ML.2
+    track: ML
+    title: "Taxonomy mapping and group-leakage split freeze"
+    depends_on: [ML.1]
+    optional_depends_on: []
+    owner: ml
+    status: not_started
+    acceptance: ["taxonomy.yaml, COCO validation, zero group overlap across splits"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.3"
+    blocker: null
+    next_action: "Execute during A.3."
+
+  - id: ML.3
+    track: ML
+    title: "Timestamped frame/clip extraction and annotation roundtrip"
+    depends_on: [B.3, ML.2]
+    optional_depends_on: []
+    owner: ml
+    status: not_started
+    acceptance: ["PTS/UTC sample manifest and 50-sample audit"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.3"
+    blocker: null
+    next_action: "Wait for B.3."
+
+  - id: ML.4
+    track: ML
+    title: "Detector baseline evaluation on frozen split"
+    depends_on: [ML.2]
+    optional_depends_on: []
+    owner: ml
+    status: not_started
+    acceptance: ["mAP50, mAP50:95, small-object AP, p50/p95 latency logged to MLflow"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.4"
+    blocker: null
+    next_action: "Wait for ML.2."
+
+  - id: ML.5
+    track: ML
+    title: "Conditional detector transfer learning"
+    depends_on: [ML.4]
+    optional_depends_on: []
+    owner: ml
+    status: not_started
+    acceptance: ["Predeclared gate met or skipped_conditional with baseline evidence"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.4"
+    blocker: "No local GPU on current Windows host"
+    next_action: "Wait for ML.4."
+
+  - id: ML.6
+    track: ML
+    title: "Tracking and temporal event propagation evaluation"
+    depends_on: [D.1]
+    optional_depends_on: []
+    owner: ml
+    status: not_started
+    acceptance: ["IDF1/HOTA, ID switches, event precision/recall"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.4"
+    blocker: null
+    next_action: "Wait for D.1."
+
+  - id: ML.7
+    track: ML
+    title: "Dual encoder baseline comparison"
+    depends_on: [ML.2]
+    optional_depends_on: []
+    owner: ml
+    status: not_started
+    acceptance: ["OpenCLIP vs SigLIP Recall@K/MRR and latency"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.5"
+    blocker: null
+    next_action: "Wait for ML.2."
+
+  - id: ML.8
+    track: ML
+    title: "Conditional contrastive embedding tuning"
+    depends_on: [ML.7]
+    optional_depends_on: []
+    owner: ml
+    status: not_started
+    acceptance: ["Hard-negative gain or skipped_conditional"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.5"
+    blocker: null
+    next_action: "Wait for ML.7."
+
+  - id: ML.9
+    track: ML
+    title: "Expanded held-out search benchmark"
+    depends_on: [ML.2]
+    optional_depends_on: []
+    owner: ml
+    status: not_started
+    acceptance: ["Expanded query benchmark and channel ablation"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.5"
+    blocker: null
+    next_action: "Wait for ML.2."
+
+  - id: ML.10
+    track: ML
+    title: "Conditional VLM/activity fine-tuning"
+    depends_on: [VL.3, VL.6]
+    optional_depends_on: []
+    owner: ml
+    status: not_started
+    acceptance: ["PEFT smoke and held-out comparison or skipped_conditional"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.6"
+    blocker: null
+    next_action: "Wait for VL.6."
+
+  - id: ML.11
+    track: ML
+    title: "SKU scan-to-track association evaluation"
+    depends_on: [D.3]
+    optional_depends_on: []
+    owner: ml
+    status: not_started
+    acceptance: ["Association precision/recall and abstention tests"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.7"
+    blocker: null
+    next_action: "Wait for D.3."
+
+  - id: ML.12
+    track: ML
+    title: "Operator feedback dataset curation"
+    depends_on: [I.3]
+    optional_depends_on: []
+    owner: ml
+    status: not_started
+    acceptance: ["Reviewed feedback export to DVC without auto-training"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.7"
+    blocker: null
+    next_action: "Wait for I.3."
+
+  - id: ML.13
+    track: ML
+    title: "Final held-out pilot scoring and domain shift report"
+    depends_on: [K.1]
+    optional_depends_on: []
+    owner: ml
+    status: not_started
+    acceptance: ["Per-camera/domain slices and failure analysis"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.7"
+    blocker: null
+    next_action: "Wait for K.1."
+
+  # --- TRACK VL ---
+  - id: VL.1
+    track: VL
+    title: "Qwen3-VL candidate registry and isolated smoke spec"
+    depends_on: []
+    optional_depends_on: []
+    owner: vlm
+    status: in_progress
+    acceptance: ["Qwen3-VL-2B/4B Instruct revisions, licenses, and smoke spec recorded"]
+    artifacts: ["docs/warehouse/milestones/A.1.md"]
+    evidence_commit: null
+    decision_ref: "Spec §19.6, §20.4"
+    blocker: "Isolated runtime smoke (VL.1.2) deferred to post-A.1 isolated Linux/WSL2 environment"
+    next_action: "Run VL.1.2 isolated smoke test after OP.1."
+
+  - id: VL.2
+    track: VL
+    title: "Reusable ordered clip frame sampler"
+    depends_on: [VL.1, B.3]
+    optional_depends_on: []
+    owner: vlm
+    status: not_started
+    acceptance: ["4-16 frame sampler with PTS/UTC mapping and discontinuity tests"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.6"
+    blocker: null
+    next_action: "Wait for B.3."
+
+  - id: VL.3
+    track: VL
+    title: "Temporal activity reasoning benchmark"
+    depends_on: [VL.2]
+    optional_depends_on: []
+    owner: vlm
+    status: not_started
+    acceptance: ["Single-image vs multi-frame comparison on independent activity labels"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.6"
+    blocker: null
+    next_action: "Wait for VL.2."
+
+  - id: VL.4
+    track: VL
+    title: "Isolated selective captioning scheduler"
+    depends_on: [VL.2, B.5, D.4]
+    optional_depends_on: []
+    owner: vlm
+    status: not_started
+    acceptance: ["Bounded async caption worker without blocking recording"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.6"
+    blocker: null
+    next_action: "Wait for B.5 and D.4."
+
+  - id: VL.5
+    track: VL
+    title: "Scoped FTS caption retrieval channel"
+    depends_on: [VL.4]
+    optional_depends_on: []
+    owner: vlm
+    status: not_started
+    acceptance: ["Caption ablation in RRF; core search unaffected if disabled"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.6"
+    blocker: null
+    next_action: "Wait for VL.4."
+
+  - id: VL.6
+    track: VL
+    title: "Query-time VLM verification and strict JSON schema"
+    depends_on: [VL.3, F.5]
+    optional_depends_on: []
+    owner: vlm
+    status: not_started
+    acceptance: [">=99% schema validity, <=10% false acceptance, >=90% abstention"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.6, §20.5"
+    blocker: null
+    next_action: "Wait for VL.3 and F.5."
+
+  - id: VL.7
+    track: VL
+    title: "Visual grounding coordinate conversion and verification"
+    depends_on: [VL.6]
+    optional_depends_on: []
+    owner: vlm
+    status: not_started
+    acceptance: ["Exact frame box grounding and transform reversal tests"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.6"
+    blocker: null
+    next_action: "Wait for VL.6."
+
+  # --- TRACK OPS ---
+  - id: OP.1
+    track: OPS
+    title: "Environment inventory, ML isolation, and MLflow/DVC/FiftyOne/CVAT plan"
+    depends_on: []
+    optional_depends_on: []
+    owner: ops
+    status: in_progress
+    acceptance: ["docs/warehouse/compatibility.md complete; isolated ML/MLOps smoke deferred to A.2/S0"]
+    artifacts: ["docs/warehouse/compatibility.md"]
+    evidence_commit: null
+    decision_ref: "Spec §19.8, §20.3"
+    blocker: "ffmpeg/psql missing on host PATH; MLflow/DVC/FiftyOne/CVAT smoke pending A.2"
+    next_action: "Run A.2 baseline commands and isolated MLflow/DVC smoke."
+
+  - id: OP.2
+    track: OPS
+    title: "Dataset versioning and DVC remote verification"
+    depends_on: [OP.1]
+    optional_depends_on: []
+    owner: ops
+    status: not_started
+    acceptance: ["DVC pipeline and checksum verification"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.8, §20.3"
+    blocker: null
+    next_action: "Wait for OP.1."
+
+  - id: OP.3
+    track: OPS
+    title: "Detector model registry package and SHA-256 verification"
+    depends_on: [OP.1]
+    optional_depends_on: []
+    owner: ops
+    status: not_started
+    acceptance: ["Immutable detector registry package and rollback test"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.8"
+    blocker: null
+    next_action: "Wait for OP.1."
+
+  - id: OP.4
+    track: OPS
+    title: "Perception observation provenance"
+    depends_on: [OP.3]
+    optional_depends_on: []
+    owner: ops
+    status: not_started
+    acceptance: ["Detector/tracker/event versions persisted on observations"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.8"
+    blocker: null
+    next_action: "Wait for OP.3."
+
+  - id: OP.5
+    track: OPS
+    title: "Embedding namespace versioning and atomic cutover"
+    depends_on: [OP.1]
+    optional_depends_on: []
+    owner: ops
+    status: not_started
+    acceptance: ["Shadow backfill and rollback test"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.8"
+    blocker: null
+    next_action: "Wait for OP.1."
+
+  - id: OP.6
+    track: OPS
+    title: "Retrieval config versioning and CI regression"
+    depends_on: [OP.5]
+    optional_depends_on: []
+    owner: ops
+    status: not_started
+    acceptance: ["Versioned query planner/fusion config and CI regression"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.8"
+    blocker: null
+    next_action: "Wait for OP.5."
+
+  - id: OP.7
+    track: OPS
+    title: "VLM service isolation, timeout, and version provenance"
+    depends_on: [OP.1]
+    optional_depends_on: []
+    owner: ops
+    status: not_started
+    acceptance: ["Isolated VLM service offline/timeout/schema tests"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.8"
+    blocker: null
+    next_action: "Wait for OP.1."
+
+  - id: OP.8
+    track: OPS
+    title: "Business evidence lineage and audit retention"
+    depends_on: [OP.4]
+    optional_depends_on: []
+    owner: ops
+    status: not_started
+    acceptance: ["Scan-to-confirmation audit trail"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.8"
+    blocker: null
+    next_action: "Wait for OP.4."
+
+  - id: OP.9
+    track: OPS
+    title: "Access-controlled feedback annotation queue"
+    depends_on: [OP.1]
+    optional_depends_on: []
+    owner: ops
+    status: not_started
+    acceptance: ["Feedback review state and export consent tests"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.8"
+    blocker: null
+    next_action: "Wait for OP.1."
+
+  - id: OP.10
+    track: OPS
+    title: "Compose profiles, monitoring, and rollback drills"
+    depends_on: [OP.6, OP.9]
+    optional_depends_on: []
+    owner: ops
+    status: not_started
+    acceptance: ["Offline Compose, Prometheus/Grafana alerts, backup/restore"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.8, §20.3"
+    blocker: null
+    next_action: "Wait for OP.6 and OP.9."
+
+  - id: OP.11
+    track: OPS
+    title: "Immutable release manifest and canary governance"
+    depends_on: [OP.10]
+    optional_depends_on: []
+    owner: ops
+    status: not_started
+    acceptance: ["Signed release manifest and rollback verified"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §19.8"
+    blocker: null
+    next_action: "Wait for OP.10."
+
+  # --- SHARED GATES S0-S10 ---
+  - id: S0
+    track: GATE
+    title: "Reproducibility gate"
+    depends_on: [A.1, A.2, A.3, ML.1, ML.2, OP.1]
+    optional_depends_on: [VL.1]
+    owner: shared
+    status: not_started
+    acceptance: ["Clean baseline, frozen fixture, MLflow/DVC smoke"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.5"
+    blocker: "Pending A.2 and A.3"
+    next_action: "Leave pending until A.2 and A.3 pass."
+
+  - id: S1
+    track: GATE
+    title: "Video truth gate"
+    depends_on: [B.1, B.2, B.3, B.4, B.5, ML.3, VL.2, OP.2]
+    optional_depends_on: []
+    owner: shared
+    status: not_started
+    acceptance: ["Playable timestamped archive, queue recovery, dataset roundtrip"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.5"
+    blocker: null
+    next_action: "Wait for S0 and B.1-B.5."
+
+  - id: S2
+    track: GATE
+    title: "Detector gate"
+    depends_on: [C.1, C.2, C.3, ML.4, ML.5, OP.3]
+    optional_depends_on: []
+    owner: shared
+    status: not_started
+    acceptance: ["Approved detector package, parity, measured latency"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.5"
+    blocker: null
+    next_action: "Wait for C.1-C.3."
+
+  - id: S3
+    track: GATE
+    title: "Perception gate"
+    depends_on: [D.1, D.2, D.3, D.4, ML.6, OP.4]
+    optional_depends_on: []
+    owner: shared
+    status: not_started
+    acceptance: ["Tracking/event regression and provenance"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.5"
+    blocker: null
+    next_action: "Wait for D.1-D.4."
+
+  - id: S4
+    track: GATE
+    title: "Memory gate"
+    depends_on: [E.1, E.2, E.3, E.4, ML.7, ML.8, OP.5]
+    optional_depends_on: []
+    owner: shared
+    status: not_started
+    acceptance: ["Compatible vectors, coverage, rollback"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.5"
+    blocker: null
+    next_action: "Wait for E.1-E.4."
+
+  - id: S5
+    track: GATE
+    title: "Basic search gate (P0 core)"
+    depends_on: [F.1, F.2, F.3, F.4, F.5, ML.9, OP.6]
+    optional_depends_on: []
+    owner: shared
+    status: not_started
+    acceptance: ["Real indexed footage, scoped retrieval, evidence playback"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.5"
+    blocker: null
+    next_action: "Wait for F.1-F.5."
+
+  - id: S6
+    track: GATE
+    title: "VLM tier gate (optional)"
+    depends_on: [G.1, G.2, G.3, VL.1, VL.2, VL.3, VL.4, VL.5, VL.6, VL.7, ML.10, OP.7]
+    optional_depends_on: []
+    owner: shared
+    status: not_started
+    acceptance: ["Hard negatives, grounding, latency, fallback"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.5"
+    blocker: null
+    next_action: "Wait for G.1-G.3."
+
+  - id: S7
+    track: GATE
+    title: "WMS tier gate (optional)"
+    depends_on: [H.1, H.2, H.3, ML.11, OP.8]
+    optional_depends_on: []
+    owner: shared
+    status: not_started
+    acceptance: ["Scan replay and human confirmation"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.5"
+    blocker: null
+    next_action: "Wait for H.1-H.3."
+
+  - id: S8
+    track: GATE
+    title: "Operator workstation gate"
+    depends_on: [I.1, I.2, I.3, I.4, I.5, ML.12, OP.9]
+    optional_depends_on: [S6, S7]
+    owner: shared
+    status: not_started
+    acceptance: ["E2E, permissions, feedback review"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.5"
+    blocker: null
+    next_action: "Wait for I.1-I.5."
+
+  - id: S9
+    track: GATE
+    title: "Secure operations gate"
+    depends_on: [J.1, J.2, J.3, J.4, OP.10]
+    optional_depends_on: []
+    owner: shared
+    status: not_started
+    acceptance: ["Offline deployment, restore, monitoring, rollback"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.5"
+    blocker: null
+    next_action: "Wait for J.1-J.4."
+
+  - id: S10
+    track: GATE
+    title: "Pilot release gate"
+    depends_on: [K.1, K.2, K.3, ML.13, OP.11, S5, S8, S9]
+    optional_depends_on: [S6, S7]
+    owner: shared
+    status: not_started
+    acceptance: ["Frozen held-out suite, physical camera soak, signed approval"]
+    artifacts: []
+    evidence_commit: null
+    decision_ref: "Spec §20.5"
+    blocker: null
+    next_action: "Wait for K.1-K.3."
