@@ -1,0 +1,1465 @@
+{
+  "schema_version": 1,
+  "milestone": "E.1",
+  "created_at_utc": "2026-12-17T20:37:45.345718+00:00",
+  "git_sha": "2b453ca64b1c1bf004f244ad31cc096401257320",
+  "offline_mode": false,
+  "manifest_path": "tests/fixtures/warehouse/e1_relevance_pairs.json",
+  "manifest_sha256": "dc2090bc4d722e5bcbf7ac7c7d8f9e0a8b0551455627fc2c9462342a818e03ea",
+  "candidate_image_count": 10,
+  "query_count": 10,
+  "legacy_baseline": {
+    "model_id": "ff-spatial-hsv-v1 + TemporalEvent ILIKE",
+    "modalities_supported": [
+      "image-to-image (64-dim HSV cosine)",
+      "metadata-keyword (ILIKE on TemporalEvent)"
+    ],
+    "text_to_image_supported": false,
+    "positive_queries": 9,
+    "text_image_recall_at_1": "0/9",
+    "limitation": "Legacy HSV has no text encoder; keyword search only filters TemporalEvent metadata and cannot retrieve stationary objects without events, object crops, or visual attributes (e.g. 'blue', 'overhead CCTV', '3D rendered').",
+    "per_query": [
+      {
+        "query_id": "e1_q01_blue_forklift_scene",
+        "matched_detector_class": "forklift",
+        "supported_by_legacy_text": false,
+        "legacy_can_rank_attributes": false
+      },
+      {
+        "query_id": "e1_q02_blue_forklift_crop",
+        "matched_detector_class": "forklift",
+        "supported_by_legacy_text": false,
+        "legacy_can_rank_attributes": false
+      },
+      {
+        "query_id": "e1_q03_overhead_cctv_pallets",
+        "matched_detector_class": "pallet",
+        "supported_by_legacy_text": false,
+        "legacy_can_rank_attributes": false
+      },
+      {
+        "query_id": "e1_q04_stationary_floor_pallet",
+        "matched_detector_class": "pallet",
+        "supported_by_legacy_text": false,
+        "legacy_can_rank_attributes": false
+      },
+      {
+        "query_id": "e1_q05_overhead_real_forklift",
+        "matched_detector_class": "forklift",
+        "supported_by_legacy_text": false,
+        "legacy_can_rank_attributes": false
+      },
+      {
+        "query_id": "e1_q06_narrow_aisle_crop",
+        "matched_detector_class": "pallet",
+        "supported_by_legacy_text": false,
+        "legacy_can_rank_attributes": false
+      },
+      {
+        "query_id": "e1_q07_carrying_vs_nearby",
+        "matched_detector_class": "forklift",
+        "supported_by_legacy_text": false,
+        "legacy_can_rank_attributes": false
+      },
+      {
+        "query_id": "e1_q08_sim_pallet_crop",
+        "matched_detector_class": "pallet",
+        "supported_by_legacy_text": false,
+        "legacy_can_rank_attributes": false
+      },
+      {
+        "query_id": "e1_q09_3d_rendered_warehouse",
+        "matched_detector_class": null,
+        "supported_by_legacy_text": false,
+        "legacy_can_rank_attributes": false
+      },
+      {
+        "query_id": "e1_q10_absent_crane_negative",
+        "supported_by_legacy_text": false,
+        "note": "No text encoder; keyword abstains if no detector class match."
+      }
+    ]
+  },
+  "encoders": {
+    "openclip": {
+      "metadata": {
+        "model_key": "openclip-vit-b-32-laion2b_s34b_b79k",
+        "architecture": "ViT-B-32",
+        "pretrained_id": "laion2b_s34b_b79k",
+        "checkpoint_digest": "ac4f8c4b88af6d963118cbf40ad93176d092abbedfcb752601ae1866352656e6",
+        "dimension": 512,
+        "preprocess_revision": "open_clip==2.32.0:ViT-B-32:laion2b_s34b_b79k:val",
+        "tokenizer_revision": "open_clip==2.32.0:ViT-B-32:bpe",
+        "normalization": "l2",
+        "license_ref": "MIT (laion/CLIP-ViT-B-32-laion2B-s34B-b79K)",
+        "backend": "open_clip",
+        "precision": "float32",
+        "input_resolution": [
+          224,
+          224
+        ]
+      },
+      "offline_mode": false,
+      "load_time_s": 97.535,
+      "rss_before_load_mb": 157.97,
+      "rss_after_load_mb": 1124.09,
+      "raw_bytes_per_vector": 2048,
+      "throughput": {
+        "device": "cpu",
+        "precision": "float32",
+        "warmup": 2,
+        "repetitions": 5,
+        "image_batches": {
+          "batch_1": {
+            "batch_size": 1,
+            "mean_latency_ms": 171.19,
+            "p50_latency_ms": 166.75,
+            "min_latency_ms": 163.73,
+            "max_latency_ms": 182.85,
+            "throughput_imgs_per_s": 5.84
+          },
+          "batch_4": {
+            "batch_size": 4,
+            "mean_latency_ms": 569.45,
+            "p50_latency_ms": 554.51,
+            "min_latency_ms": 533.18,
+            "max_latency_ms": 645.09,
+            "throughput_imgs_per_s": 7.02
+          },
+          "batch_8": {
+            "batch_size": 8,
+            "mean_latency_ms": 909.61,
+            "p50_latency_ms": 997.76,
+            "min_latency_ms": 655.72,
+            "max_latency_ms": 1183.82,
+            "throughput_imgs_per_s": 8.79
+          }
+        },
+        "text_single_mean_ms": 223.8,
+        "text_single_p50_ms": 181.52,
+        "text_batch10_mean_ms": 891.25,
+        "process_rss_mb_after": 1171.27
+      },
+      "retrieval": {
+        "summary": {
+          "total_queries": 10,
+          "positive_queries": 9,
+          "negative_queries": 1,
+          "recall_at_1": 0.3333,
+          "recall_at_5": 0.6667,
+          "recall_at_10": 1.0,
+          "mrr": 0.5149,
+          "full_frame_r1": "3/5",
+          "crop_r1": "0/4",
+          "hard_negative_top1_errors": "2/9",
+          "hard_negative_above_positive": "4/9",
+          "positive_top1_sim_min": 0.28469,
+          "positive_top1_sim_mean": 0.33772,
+          "negative_query_top1_sim": 0.15114
+        },
+        "per_query": [
+          {
+            "query_id": "e1_q01_blue_forklift_scene",
+            "text": "blue forklift in a warehouse aisle",
+            "view_scope": "full_frame",
+            "positive_count": 2,
+            "first_positive_rank": 1,
+            "hard_negative_in_top1": false,
+            "hard_negative_above_positive": false,
+            "top_5": [
+              {
+                "rank": 1,
+                "image_id": "ff_sim_crop_197",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.3576,
+                "is_positive": true,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 2,
+                "image_id": "crop_sim_blue_forklift_1018",
+                "view_kind": "crop",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": 0.3428,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 3,
+                "image_id": "ff_real_026_1218",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.31385,
+                "is_positive": false,
+                "is_hard_negative": true
+              },
+              {
+                "rank": 4,
+                "image_id": "ff_real_026_1398",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.31103,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 5,
+                "image_id": "ff_sim_cam1_1018",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": 0.30963,
+                "is_positive": true,
+                "is_hard_negative": false
+              }
+            ]
+          },
+          {
+            "query_id": "e1_q02_blue_forklift_crop",
+            "text": "close-up of a blue forklift",
+            "view_scope": "crop",
+            "positive_count": 1,
+            "first_positive_rank": 2,
+            "hard_negative_in_top1": false,
+            "hard_negative_above_positive": false,
+            "top_5": [
+              {
+                "rank": 1,
+                "image_id": "ff_sim_crop_197",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.35176,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 2,
+                "image_id": "crop_sim_blue_forklift_1018",
+                "view_kind": "crop",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": 0.34775,
+                "is_positive": true,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 3,
+                "image_id": "ff_sim_crop_154",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.25915,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 4,
+                "image_id": "ff_sim_cam1_1018",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": 0.2294,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 5,
+                "image_id": "ff_real_026_1218",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.22421,
+                "is_positive": false,
+                "is_hard_negative": false
+              }
+            ]
+          },
+          {
+            "query_id": "e1_q03_overhead_cctv_pallets",
+            "text": "overhead CCTV view of warehouse racking and pallets on the floor",
+            "view_scope": "full_frame",
+            "positive_count": 3,
+            "first_positive_rank": 2,
+            "hard_negative_in_top1": true,
+            "hard_negative_above_positive": true,
+            "top_5": [
+              {
+                "rank": 1,
+                "image_id": "ff_sim_cam1_1018",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": 0.33967,
+                "is_positive": false,
+                "is_hard_negative": true
+              },
+              {
+                "rank": 2,
+                "image_id": "ff_real_026_1218",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.31515,
+                "is_positive": true,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 3,
+                "image_id": "ff_real_026_1398",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.31115,
+                "is_positive": true,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 4,
+                "image_id": "ff_real_026_1338",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.29082,
+                "is_positive": true,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 5,
+                "image_id": "ff_sim_crop_154",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.25598,
+                "is_positive": false,
+                "is_hard_negative": true
+              }
+            ]
+          },
+          {
+            "query_id": "e1_q04_stationary_floor_pallet",
+            "text": "wooden pallet resting stationary on the warehouse floor",
+            "view_scope": "crop",
+            "positive_count": 1,
+            "first_positive_rank": 7,
+            "hard_negative_in_top1": false,
+            "hard_negative_above_positive": true,
+            "top_5": [
+              {
+                "rank": 1,
+                "image_id": "ff_sim_crop_197",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.28469,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 2,
+                "image_id": "ff_sim_cam1_1018",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": 0.28393,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 3,
+                "image_id": "ff_real_026_1338",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.27017,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 4,
+                "image_id": "ff_real_026_1398",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.26696,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 5,
+                "image_id": "ff_real_026_1218",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.26519,
+                "is_positive": false,
+                "is_hard_negative": false
+              }
+            ]
+          },
+          {
+            "query_id": "e1_q05_overhead_real_forklift",
+            "text": "forklift truck viewed from above in a warehouse",
+            "view_scope": "crop",
+            "positive_count": 1,
+            "first_positive_rank": 8,
+            "hard_negative_in_top1": false,
+            "hard_negative_above_positive": true,
+            "top_5": [
+              {
+                "rank": 1,
+                "image_id": "ff_sim_cam1_1018",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": 0.37392,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 2,
+                "image_id": "ff_sim_crop_197",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.33671,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 3,
+                "image_id": "ff_real_026_1218",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.32554,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 4,
+                "image_id": "ff_real_026_1338",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.3252,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 5,
+                "image_id": "crop_sim_blue_forklift_1018",
+                "view_kind": "crop",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": 0.31845,
+                "is_positive": false,
+                "is_hard_negative": true
+              }
+            ]
+          },
+          {
+            "query_id": "e1_q06_narrow_aisle_crop",
+            "text": "narrow warehouse aisle with a pallet on the floor",
+            "view_scope": "full_frame",
+            "positive_count": 2,
+            "first_positive_rank": 5,
+            "hard_negative_in_top1": true,
+            "hard_negative_above_positive": true,
+            "top_5": [
+              {
+                "rank": 1,
+                "image_id": "ff_sim_cam1_1018",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": 0.33201,
+                "is_positive": false,
+                "is_hard_negative": true
+              },
+              {
+                "rank": 2,
+                "image_id": "ff_real_026_1398",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.31277,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 3,
+                "image_id": "ff_real_026_1218",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.30715,
+                "is_positive": false,
+                "is_hard_negative": true
+              },
+              {
+                "rank": 4,
+                "image_id": "ff_real_026_1338",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.2946,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 5,
+                "image_id": "ff_sim_crop_197",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.23888,
+                "is_positive": true,
+                "is_hard_negative": false
+              }
+            ]
+          },
+          {
+            "query_id": "e1_q07_carrying_vs_nearby",
+            "text": "forklift carrying a pallet down an aisle",
+            "view_scope": "full_frame",
+            "positive_count": 1,
+            "first_positive_rank": 1,
+            "hard_negative_in_top1": false,
+            "hard_negative_above_positive": false,
+            "top_5": [
+              {
+                "rank": 1,
+                "image_id": "ff_sim_crop_197",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.35979,
+                "is_positive": true,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 2,
+                "image_id": "ff_sim_cam1_1018",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": 0.35371,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 3,
+                "image_id": "crop_sim_blue_forklift_1018",
+                "view_kind": "crop",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": 0.34556,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 4,
+                "image_id": "ff_real_026_1338",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.33707,
+                "is_positive": false,
+                "is_hard_negative": true
+              },
+              {
+                "rank": 5,
+                "image_id": "ff_real_026_1218",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.33317,
+                "is_positive": false,
+                "is_hard_negative": false
+              }
+            ]
+          },
+          {
+            "query_id": "e1_q08_sim_pallet_crop",
+            "text": "wooden shipping pallet in a simulated warehouse",
+            "view_scope": "crop",
+            "positive_count": 1,
+            "first_positive_rank": 6,
+            "hard_negative_in_top1": false,
+            "hard_negative_above_positive": false,
+            "top_5": [
+              {
+                "rank": 1,
+                "image_id": "ff_sim_cam1_1018",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": 0.32133,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 2,
+                "image_id": "ff_sim_crop_197",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.30835,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 3,
+                "image_id": "ff_real_026_1218",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.28963,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 4,
+                "image_id": "ff_real_026_1338",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.27739,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 5,
+                "image_id": "ff_real_026_1398",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.27474,
+                "is_positive": false,
+                "is_hard_negative": false
+              }
+            ]
+          },
+          {
+            "query_id": "e1_q09_3d_rendered_warehouse",
+            "text": "3D rendered warehouse scene with grey floor and shelving",
+            "view_scope": "full_frame",
+            "positive_count": 1,
+            "first_positive_rank": 1,
+            "hard_negative_in_top1": false,
+            "hard_negative_above_positive": false,
+            "top_5": [
+              {
+                "rank": 1,
+                "image_id": "ff_sim_cam1_1018",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": 0.31869,
+                "is_positive": true,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 2,
+                "image_id": "ff_real_026_1398",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.20624,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 3,
+                "image_id": "ff_real_026_1218",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.20289,
+                "is_positive": false,
+                "is_hard_negative": true
+              },
+              {
+                "rank": 4,
+                "image_id": "ff_sim_crop_154",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.18529,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 5,
+                "image_id": "ff_real_026_1338",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.18216,
+                "is_positive": false,
+                "is_hard_negative": true
+              }
+            ]
+          },
+          {
+            "query_id": "e1_q10_absent_crane_negative",
+            "text": "red shipping crane lifting a cargo container outdoors",
+            "view_scope": "all",
+            "positive_count": 0,
+            "first_positive_rank": null,
+            "hard_negative_in_top1": false,
+            "top_5": [
+              {
+                "rank": 1,
+                "image_id": "ff_real_026_1338",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.15114,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 2,
+                "image_id": "ff_sim_cam1_1018",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": 0.14462,
+                "is_positive": false,
+                "is_hard_negative": true
+              },
+              {
+                "rank": 3,
+                "image_id": "ff_sim_crop_154",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.13401,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 4,
+                "image_id": "ff_sim_crop_197",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.12615,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 5,
+                "image_id": "ff_real_026_1218",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.12577,
+                "is_positive": false,
+                "is_hard_negative": true
+              }
+            ]
+          }
+        ]
+      },
+      "mlflow_run_id": "995c8593d55b4797912ec13f5168b125"
+    },
+    "siglip": {
+      "metadata": {
+        "model_key": "siglip-base-patch16-224",
+        "architecture": "SigLIP-B/16",
+        "pretrained_id": "google/siglip-base-patch16-224",
+        "checkpoint_digest": "2c63cb7d1f2e95ba501893cbb8faeb4ea9a3af295498d35097126228659c2af8",
+        "dimension": 768,
+        "preprocess_revision": "transformers==4.51.3:google/siglip-base-patch16-224:processor",
+        "tokenizer_revision": "transformers==4.51.3:google/siglip-base-patch16-224:spiece",
+        "normalization": "l2",
+        "license_ref": "Apache-2.0 (google/siglip-base-patch16-224)",
+        "backend": "transformers_siglip",
+        "precision": "float32",
+        "input_resolution": [
+          224,
+          224
+        ]
+      },
+      "offline_mode": false,
+      "load_time_s": 116.588,
+      "rss_before_load_mb": 1272.26,
+      "rss_after_load_mb": 1190.6,
+      "raw_bytes_per_vector": 3072,
+      "throughput": {
+        "device": "cpu",
+        "precision": "float32",
+        "warmup": 2,
+        "repetitions": 5,
+        "image_batches": {
+          "batch_1": {
+            "batch_size": 1,
+            "mean_latency_ms": 464.62,
+            "p50_latency_ms": 446.05,
+            "min_latency_ms": 436.33,
+            "max_latency_ms": 515.73,
+            "throughput_imgs_per_s": 2.15
+          },
+          "batch_4": {
+            "batch_size": 4,
+            "mean_latency_ms": 1560.64,
+            "p50_latency_ms": 1590.11,
+            "min_latency_ms": 1495.46,
+            "max_latency_ms": 1610.97,
+            "throughput_imgs_per_s": 2.56
+          },
+          "batch_8": {
+            "batch_size": 8,
+            "mean_latency_ms": 3107.68,
+            "p50_latency_ms": 3149.23,
+            "min_latency_ms": 2764.34,
+            "max_latency_ms": 3329.57,
+            "throughput_imgs_per_s": 2.57
+          }
+        },
+        "text_single_mean_ms": 190.23,
+        "text_single_p50_ms": 180.38,
+        "text_batch10_mean_ms": 1419.09,
+        "process_rss_mb_after": 1914.07
+      },
+      "retrieval": {
+        "summary": {
+          "total_queries": 10,
+          "positive_queries": 9,
+          "negative_queries": 1,
+          "recall_at_1": 0.3333,
+          "recall_at_5": 0.6667,
+          "recall_at_10": 1.0,
+          "mrr": 0.5176,
+          "full_frame_r1": "2/5",
+          "crop_r1": "1/4",
+          "hard_negative_top1_errors": "4/9",
+          "hard_negative_above_positive": "6/9",
+          "positive_top1_sim_min": 0.07539,
+          "positive_top1_sim_mean": 0.12572,
+          "negative_query_top1_sim": -0.05693
+        },
+        "per_query": [
+          {
+            "query_id": "e1_q01_blue_forklift_scene",
+            "text": "blue forklift in a warehouse aisle",
+            "view_scope": "full_frame",
+            "positive_count": 2,
+            "first_positive_rank": 5,
+            "hard_negative_in_top1": true,
+            "hard_negative_above_positive": true,
+            "top_5": [
+              {
+                "rank": 1,
+                "image_id": "ff_real_026_1218",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.12585,
+                "is_positive": false,
+                "is_hard_negative": true
+              },
+              {
+                "rank": 2,
+                "image_id": "ff_real_026_1398",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.12299,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 3,
+                "image_id": "ff_real_026_1338",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.10278,
+                "is_positive": false,
+                "is_hard_negative": true
+              },
+              {
+                "rank": 4,
+                "image_id": "ff_sim_crop_154",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.0983,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 5,
+                "image_id": "ff_sim_cam1_1018",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": 0.09685,
+                "is_positive": true,
+                "is_hard_negative": false
+              }
+            ]
+          },
+          {
+            "query_id": "e1_q02_blue_forklift_crop",
+            "text": "close-up of a blue forklift",
+            "view_scope": "crop",
+            "positive_count": 1,
+            "first_positive_rank": 1,
+            "hard_negative_in_top1": false,
+            "hard_negative_above_positive": false,
+            "top_5": [
+              {
+                "rank": 1,
+                "image_id": "crop_sim_blue_forklift_1018",
+                "view_kind": "crop",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": 0.12939,
+                "is_positive": true,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 2,
+                "image_id": "ff_sim_crop_154",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.10255,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 3,
+                "image_id": "ff_sim_crop_197",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.09012,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 4,
+                "image_id": "ff_real_026_1398",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.05565,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 5,
+                "image_id": "crop_real_forklift_1218",
+                "view_kind": "crop",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.05126,
+                "is_positive": false,
+                "is_hard_negative": true
+              }
+            ]
+          },
+          {
+            "query_id": "e1_q03_overhead_cctv_pallets",
+            "text": "overhead CCTV view of warehouse racking and pallets on the floor",
+            "view_scope": "full_frame",
+            "positive_count": 3,
+            "first_positive_rank": 1,
+            "hard_negative_in_top1": false,
+            "hard_negative_above_positive": false,
+            "top_5": [
+              {
+                "rank": 1,
+                "image_id": "ff_real_026_1218",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.16709,
+                "is_positive": true,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 2,
+                "image_id": "ff_real_026_1398",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.14327,
+                "is_positive": true,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 3,
+                "image_id": "ff_real_026_1338",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.14162,
+                "is_positive": true,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 4,
+                "image_id": "ff_sim_cam1_1018",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": 0.12,
+                "is_positive": false,
+                "is_hard_negative": true
+              },
+              {
+                "rank": 5,
+                "image_id": "crop_real_pallet_1218",
+                "view_kind": "crop",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.09012,
+                "is_positive": false,
+                "is_hard_negative": false
+              }
+            ]
+          },
+          {
+            "query_id": "e1_q04_stationary_floor_pallet",
+            "text": "wooden pallet resting stationary on the warehouse floor",
+            "view_scope": "crop",
+            "positive_count": 1,
+            "first_positive_rank": 2,
+            "hard_negative_in_top1": true,
+            "hard_negative_above_positive": true,
+            "top_5": [
+              {
+                "rank": 1,
+                "image_id": "crop_sim_pallet_197",
+                "view_kind": "crop",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.10866,
+                "is_positive": false,
+                "is_hard_negative": true
+              },
+              {
+                "rank": 2,
+                "image_id": "crop_real_pallet_1218",
+                "view_kind": "crop",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.10839,
+                "is_positive": true,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 3,
+                "image_id": "ff_sim_crop_154",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.08068,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 4,
+                "image_id": "ff_real_026_1218",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.08046,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 5,
+                "image_id": "ff_sim_crop_197",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.08022,
+                "is_positive": false,
+                "is_hard_negative": false
+              }
+            ]
+          },
+          {
+            "query_id": "e1_q05_overhead_real_forklift",
+            "text": "forklift truck viewed from above in a warehouse",
+            "view_scope": "crop",
+            "positive_count": 1,
+            "first_positive_rank": 8,
+            "hard_negative_in_top1": false,
+            "hard_negative_above_positive": true,
+            "top_5": [
+              {
+                "rank": 1,
+                "image_id": "ff_sim_crop_154",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.12936,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 2,
+                "image_id": "crop_sim_blue_forklift_1018",
+                "view_kind": "crop",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": 0.11534,
+                "is_positive": false,
+                "is_hard_negative": true
+              },
+              {
+                "rank": 3,
+                "image_id": "ff_real_026_1218",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.11062,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 4,
+                "image_id": "ff_sim_crop_197",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.10944,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 5,
+                "image_id": "ff_real_026_1338",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.10707,
+                "is_positive": false,
+                "is_hard_negative": false
+              }
+            ]
+          },
+          {
+            "query_id": "e1_q06_narrow_aisle_crop",
+            "text": "narrow warehouse aisle with a pallet on the floor",
+            "view_scope": "full_frame",
+            "positive_count": 2,
+            "first_positive_rank": 6,
+            "hard_negative_in_top1": true,
+            "hard_negative_above_positive": true,
+            "top_5": [
+              {
+                "rank": 1,
+                "image_id": "ff_real_026_1218",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.13605,
+                "is_positive": false,
+                "is_hard_negative": true
+              },
+              {
+                "rank": 2,
+                "image_id": "ff_real_026_1398",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.1258,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 3,
+                "image_id": "ff_real_026_1338",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.11706,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 4,
+                "image_id": "ff_sim_cam1_1018",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": 0.10935,
+                "is_positive": false,
+                "is_hard_negative": true
+              },
+              {
+                "rank": 5,
+                "image_id": "crop_real_pallet_1218",
+                "view_kind": "crop",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.06522,
+                "is_positive": false,
+                "is_hard_negative": false
+              }
+            ]
+          },
+          {
+            "query_id": "e1_q07_carrying_vs_nearby",
+            "text": "forklift carrying a pallet down an aisle",
+            "view_scope": "full_frame",
+            "positive_count": 1,
+            "first_positive_rank": 6,
+            "hard_negative_in_top1": false,
+            "hard_negative_above_positive": true,
+            "top_5": [
+              {
+                "rank": 1,
+                "image_id": "ff_real_026_1398",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.146,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 2,
+                "image_id": "ff_real_026_1338",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.14097,
+                "is_positive": false,
+                "is_hard_negative": true
+              },
+              {
+                "rank": 3,
+                "image_id": "ff_real_026_1218",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.13902,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 4,
+                "image_id": "ff_sim_cam1_1018",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": 0.11903,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 5,
+                "image_id": "ff_sim_crop_154",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.11828,
+                "is_positive": false,
+                "is_hard_negative": false
+              }
+            ]
+          },
+          {
+            "query_id": "e1_q08_sim_pallet_crop",
+            "text": "wooden shipping pallet in a simulated warehouse",
+            "view_scope": "crop",
+            "positive_count": 1,
+            "first_positive_rank": 2,
+            "hard_negative_in_top1": true,
+            "hard_negative_above_positive": true,
+            "top_5": [
+              {
+                "rank": 1,
+                "image_id": "crop_real_pallet_1218",
+                "view_kind": "crop",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.11371,
+                "is_positive": false,
+                "is_hard_negative": true
+              },
+              {
+                "rank": 2,
+                "image_id": "crop_sim_pallet_197",
+                "view_kind": "crop",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.10079,
+                "is_positive": true,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 3,
+                "image_id": "ff_sim_cam1_1018",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": 0.09903,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 4,
+                "image_id": "ff_sim_crop_197",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.09166,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 5,
+                "image_id": "ff_real_026_1218",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.0883,
+                "is_positive": false,
+                "is_hard_negative": false
+              }
+            ]
+          },
+          {
+            "query_id": "e1_q09_3d_rendered_warehouse",
+            "text": "3D rendered warehouse scene with grey floor and shelving",
+            "view_scope": "full_frame",
+            "positive_count": 1,
+            "first_positive_rank": 1,
+            "hard_negative_in_top1": false,
+            "hard_negative_above_positive": false,
+            "top_5": [
+              {
+                "rank": 1,
+                "image_id": "ff_sim_cam1_1018",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": 0.07539,
+                "is_positive": true,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 2,
+                "image_id": "ff_sim_crop_154",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": 0.04565,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 3,
+                "image_id": "ff_real_026_1218",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.03729,
+                "is_positive": false,
+                "is_hard_negative": true
+              },
+              {
+                "rank": 4,
+                "image_id": "ff_real_026_1338",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.03188,
+                "is_positive": false,
+                "is_hard_negative": true
+              },
+              {
+                "rank": 5,
+                "image_id": "ff_real_026_1398",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": 0.02633,
+                "is_positive": false,
+                "is_hard_negative": false
+              }
+            ]
+          },
+          {
+            "query_id": "e1_q10_absent_crane_negative",
+            "text": "red shipping crane lifting a cargo container outdoors",
+            "view_scope": "all",
+            "positive_count": 0,
+            "first_positive_rank": null,
+            "hard_negative_in_top1": false,
+            "top_5": [
+              {
+                "rank": 1,
+                "image_id": "ff_sim_crop_154",
+                "view_kind": "full_frame",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": -0.05693,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 2,
+                "image_id": "ff_real_026_1338",
+                "view_kind": "full_frame",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": -0.06008,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 3,
+                "image_id": "crop_real_forklift_1218",
+                "view_kind": "crop",
+                "split": "val",
+                "relevant_interval_label": "real-camera-026-0000:40.6-46.6s",
+                "similarity": -0.0648,
+                "is_positive": false,
+                "is_hard_negative": true
+              },
+              {
+                "rank": 4,
+                "image_id": "crop_sim_pallet_197",
+                "view_kind": "crop",
+                "split": "dev",
+                "relevant_interval_label": "aisle-close-crop:4.42-11.21s",
+                "similarity": -0.06742,
+                "is_positive": false,
+                "is_hard_negative": false
+              },
+              {
+                "rank": 5,
+                "image_id": "crop_sim_blue_forklift_1018",
+                "view_kind": "crop",
+                "split": "dev",
+                "relevant_interval_label": "Camera1-full:42.0-44.0s",
+                "similarity": -0.06858,
+                "is_positive": false,
+                "is_hard_negative": false
+              }
+            ]
+          }
+        ]
+      },
+      "mlflow_run_id": "2f876ae199964237b67890ee4269b972"
+    }
+  }
+}
