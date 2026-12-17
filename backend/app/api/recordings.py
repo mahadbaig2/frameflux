@@ -1,10 +1,14 @@
 """Archive segment recording control and listing endpoints."""
 from __future__ import annotations
 
+import asyncio
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+import cv2
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,7 +16,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.core import settings
 from backend.app.database import CoverageInterval, Recording, VideoSource, get_db
 from backend.app.media.contracts import SourceAdmissionError
+from backend.app.media.coverage import query_source_coverage
+from backend.app.media.playback import build_playback_response, validate_playable_recording
 from backend.app.media.recorder import archive_recorder_manager
+from backend.app.media.timestamps import (
+    TimestampMappingError,
+    capture_at_to_recording_offset,
+    decode_frame_at_offset,
+    recording_offset_to_capture_at,
+    resolve_capture_timestamp,
+)
 from backend.app.streams.rtsp import (
     RtspAdmissionPolicy,
     RtspSourceConfig,
@@ -148,3 +161,122 @@ async def list_source_recordings(
         "recordings": [_serialize_recording(r) for r in recs],
         "coverage_intervals": [_serialize_coverage(c) for c in covs],
     }
+
+
+@router.get("/sources/{source_id}/coverage")
+async def get_source_coverage(
+    source_id: str,
+    start: datetime = Query(...),
+    end: datetime = Query(...),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Return distinct recorded vs indexed coverage and gaps for [start, end)."""
+    row = await db.get(VideoSource, source_id)
+    if row is None:
+        raise HTTPException(404, "Source not found")
+    try:
+        return await query_source_coverage(db, source_id, start, end)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.get("/sources/{source_id}/playback/resolve")
+async def resolve_source_playback(
+    source_id: str,
+    capture_at: datetime = Query(...),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Resolve a UTC capture_at timestamp to a playable recording and offset_us."""
+    row = await db.get(VideoSource, source_id)
+    if row is None:
+        raise HTTPException(404, "Source not found")
+    try:
+        res = await resolve_capture_timestamp(db, source_id, capture_at)
+    except TimestampMappingError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return {
+        "source_id": source_id,
+        "recording_id": res.recording_id,
+        "epoch_id": res.epoch_id,
+        "interval_id": res.interval_id,
+        "offset_us": res.offset_us,
+        "offset_s": round(res.offset_us / 1_000_000.0, 6),
+        "capture_at": res.capture_at.isoformat(),
+        "capture_start": res.capture_start.isoformat(),
+        "capture_end": res.capture_end.isoformat(),
+        "duration_us": res.duration_us,
+        "clock_quality": res.clock_quality,
+        "clock_basis": res.clock_basis,
+        "estimated": res.estimated,
+        "playback_url": f"{settings.api_prefix}/recordings/{res.recording_id}/playback",
+        "frame_url": f"{settings.api_prefix}/recordings/{res.recording_id}/frame?offset_us={res.offset_us}",
+    }
+
+
+@router.get("/recordings/{recording_id}/playback")
+async def playback_recording(
+    recording_id: str,
+    range_header: str | None = Header(default=None, alias="Range"),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """Serve range-capable MP4 playback for a ready, unexpired archive recording."""
+    row = await db.get(Recording, recording_id)
+    path = validate_playable_recording(row)
+    assert row is not None
+    return build_playback_response(row, path, range_header)
+
+
+@router.get("/recordings/{recording_id}/frame")
+async def extract_recording_frame(
+    recording_id: str,
+    offset_us: int | None = Query(default=None, ge=0),
+    capture_at: datetime | None = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """Decode and return the frame closest to offset_us or capture_at as JPEG."""
+    row = await db.get(Recording, recording_id)
+    path = validate_playable_recording(row)
+    assert row is not None
+
+    if capture_at is not None:
+        try:
+            mapped = capture_at_to_recording_offset(row, capture_at)
+            target_us = mapped.offset_us
+        except TimestampMappingError as exc:
+            raise HTTPException(422, str(exc)) from exc
+    elif offset_us is not None:
+        try:
+            recording_offset_to_capture_at(row, offset_us)
+            target_us = offset_us
+        except TimestampMappingError as exc:
+            raise HTTPException(422, str(exc)) from exc
+    else:
+        target_us = 0
+
+    try:
+        match = await asyncio.to_thread(decode_frame_at_offset, path, target_us, row.origin_pts_us)
+    except TimestampMappingError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+    from vision.processing import rgb_to_bgr
+
+    ok, buf = cv2.imencode(".jpg", rgb_to_bgr(match.rgb), [cv2.IMWRITE_JPEG_QUALITY, 90])
+    if not ok:
+        raise HTTPException(500, "Failed to encode frame")
+
+    cap_res = recording_offset_to_capture_at(row, min(max(0, match.actual_offset_us), row.duration_us))
+    return Response(
+        content=buf.tobytes(),
+        media_type="image/jpeg",
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-FrameFlux-Recording-Id": row.id,
+            "X-FrameFlux-Epoch-Id": row.epoch_id,
+            "X-FrameFlux-Target-Offset-Us": str(match.target_offset_us),
+            "X-FrameFlux-Actual-Offset-Us": str(match.actual_offset_us),
+            "X-FrameFlux-Offset-Error-Us": str(match.offset_error_us),
+            "X-FrameFlux-Capture-At": cap_res.capture_at.isoformat(),
+            "X-FrameFlux-Clock-Quality": cap_res.clock_quality,
+            "X-FrameFlux-Clock-Basis": cap_res.clock_basis,
+        },
+    )
