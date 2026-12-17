@@ -23,11 +23,13 @@
 - **Frontend:** `package.json` + `package-lock.json` (`next@16.5.1`, `react@19.3.1`, `lucide-react@^1.91.0`, `tailwindcss@4.3.3`, `@playwright/test@1.66.0`, `typescript@^5`, `eslint@^10`).
 - **Python Core (`requirements.txt`):** Pinned exact versions (`fastapi==0.168.1`, `uvicorn==0.57.0`, `opencv-python==4.12.0.88`, `supervision==0.33.3`, `trackers==2.7.1`, `av==19.1.0`, `pydantic==2.14.4`, `sqlalchemy[asyncio]==2.1.10`, `alembic==1.20.1`, `aiosqlite==0.22.1`, `psycopg[binary]==3.3.10`, `livekit==1.3.0`, `livekit-api==2.0.1`, `scipy==1.18.1`, `numpy==2.2.6`).
 - **Python Dev (`requirements-dev.txt`):** `httpx==0.29.0`, `psutil==7.2.2`, `pytest==9.2.0`, `ruff==0.17.7`, `websockets==17.4`.
-- **Python Warehouse (`requirements-warehouse.txt`):** `onnxruntime==1.32.0` (verified working in `.venv` during prior session).
+- **Python Warehouse (`requirements-warehouse.txt`):** `onnxruntime==1.32.0` (verified working in `.venv` and isolated `$env:TEMP\frameflux-a2-venv`).
+- **OP.1 Isolated Linux MLOps Smoke (`python:3.12-slim` Docker):** Verified `mlflow==3.18.2` (SQLite backend + `--serve-artifacts` + model registry + restart persistence) and `dvc==3.67.1` (local filesystem remote push/pull + explicit missing-remote failure).
 - **Missing / Unpinned / Isolation Notes:**
   - No `uv.lock` or `ml/pyproject.toml` exists yet.
   - `torch==2.15.0+cpu` previously failed on this Windows host (`WinError 126` on `shm.dll`); therefore ML/training/VLM/OpenCLIP/MLflow/DVC/FiftyOne/CVAT dependencies must live in a separate isolated environment (or WSL2/Docker Linux container) so the core API `.venv` remains stable.
   - `inference==1.10.1` conflicts with `trackers==2.7.1` (`supervision<0.31.0` vs `>=0.31.0`); any Roboflow Inference Server must run in an isolated Docker container or separate venv.
+  - **Windows Gotchas Observed in `A.2`:** (1) `psycopg` async requires `asyncio.SelectorEventLoop` on Windows (`ProactorEventLoop` raises `InterfaceError`); (2) `npm ci` fails with `EPERM` on `lightningcss.win32-x64-msvc.node` if existing `node.exe` processes lock `node_modules`; (3) isolated-port Playwright runs require building with `NEXT_PUBLIC_FRAMEFLUX_WS_HOST` and starting the backend with matching `FRAMEFLUX_ALLOWED_ORIGINS`.
 
 ---
 

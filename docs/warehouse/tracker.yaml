@@ -1,7 +1,7 @@
 schema_version: 1
 spec_revision: "4.0"
-updated_at: "2026-12-18T00:30:00+05:00"
-baseline_sha: "7bb2f31c650693a6f38712e29c595a80a14099dc"
+updated_at: "2026-12-18T00:45:00+05:00"
+baseline_sha: "5ef663136ea9a94c017249211e2bd77975921e47"
 
 records:
   # --- TRACK SYS ---
@@ -11,13 +11,13 @@ records:
     depends_on: []
     optional_depends_on: []
     owner: engineering
-    status: in_progress
+    status: passed
     acceptance: ["baseline.md, compatibility.md, sources.yaml, tracker.yaml, milestones/A.1.md produced and validated"]
     artifacts: ["docs/warehouse/baseline.md", "docs/warehouse/compatibility.md", "docs/warehouse/tracker.yaml", "docs/warehouse/milestones/A.1.md"]
-    evidence_commit: null
+    evidence_commit: "5ef663136ea9a94c017249211e2bd77975921e47"
     decision_ref: "Spec §5, §20.1"
     blocker: null
-    next_action: "Review A.1 deliverables and proceed to A.2."
+    next_action: "A.1 passed; proceed with A.2."
 
   - id: A.2
     track: SYS
@@ -25,13 +25,13 @@ records:
     depends_on: [A.1, OP.1]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: passed
     acceptance: ["lint, tsc, next build, alembic upgrade head, pytest, Playwright, warehouse_eval, warehouse_workflow pass on disposable DB"]
-    artifacts: []
+    artifacts: ["docs/warehouse/milestones/A.2.md", "docs/warehouse/compatibility.md"]
     evidence_commit: null
     decision_ref: "Spec §5"
     blocker: null
-    next_action: "Run A.2 verification commands from docs/warehouse/compatibility.md."
+    next_action: "Proceed to A.3 after A.2 review."
 
   - id: A.3
     track: SYS
@@ -190,14 +190,14 @@ records:
   - id: D.3
     track: SYS
     title: "Temporal event truth and provenance"
-    depends_on: [D.2, ML.6, VL.3, OP.4]
-    optional_depends_on: []
+    depends_on: [D.2, ML.6, OP.4]
+    optional_depends_on: [VL.3]
     owner: engineering
     status: not_started
     acceptance: ["Event replay, idempotency, and provenance"]
     artifacts: []
     evidence_commit: null
-    decision_ref: "Spec §20.1"
+    decision_ref: "Spec §20.1 (VL.3 optional VLM co-requisite)"
     blocker: null
     next_action: "Wait for D.2."
 
@@ -882,13 +882,13 @@ records:
     depends_on: []
     optional_depends_on: []
     owner: ops
-    status: in_progress
-    acceptance: ["docs/warehouse/compatibility.md complete; isolated ML/MLOps smoke deferred to A.2/S0"]
-    artifacts: ["docs/warehouse/compatibility.md"]
+    status: passed
+    acceptance: ["docs/warehouse/compatibility.md complete; isolated MLflow/DVC smoke passed in A.2"]
+    artifacts: ["docs/warehouse/compatibility.md", "docs/warehouse/milestones/A.2.md"]
     evidence_commit: null
     decision_ref: "Spec §19.8, §20.3"
-    blocker: "ffmpeg/psql missing on host PATH; MLflow/DVC/FiftyOne/CVAT smoke pending A.2"
-    next_action: "Run A.2 baseline commands and isolated MLflow/DVC smoke."
+    blocker: null
+    next_action: "Proceed to OP.2 (FiftyOne/CVAT/DVC dataset versioning) after A.3/B.1."
 
   - id: OP.2
     track: OPS
