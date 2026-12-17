@@ -28,6 +28,12 @@ class Settings:
     # Storage & Evidence
     evidence_dir: Path = Path(os.getenv("FRAMEFLUX_EVIDENCE_DIR", ".data/evidence"))
     uploads_dir: Path = Path(os.getenv("FRAMEFLUX_UPLOADS_DIR", ".data/uploads"))
+    recordings_dir: Path = Path(os.getenv("FRAMEFLUX_RECORDINGS_DIR", ".data/recordings"))
+    recordings_staging_dir: Path = Path(os.getenv("FRAMEFLUX_RECORDINGS_STAGING_DIR", ".data/recordings/.staging"))
+    recordings_quarantine_dir: Path = Path(os.getenv("FRAMEFLUX_RECORDINGS_QUARANTINE_DIR", ".data/recordings/.quarantine"))
+    recording_segment_seconds: int = int(os.getenv("FRAMEFLUX_RECORDING_SEGMENT_SECONDS", "60"))
+    recording_min_free_bytes: int = int(os.getenv("FRAMEFLUX_RECORDING_MIN_FREE_BYTES", str(512 * 1024 * 1024)))
+    recording_grace_seconds: int = int(os.getenv("FRAMEFLUX_RECORDING_GRACE_SECONDS", "30"))
     max_upload_bytes: int = int(os.getenv("FRAMEFLUX_MAX_UPLOAD_BYTES", str(100 * 1024 * 1024)))
     max_evidence_bytes: int = int(os.getenv("FRAMEFLUX_MAX_EVIDENCE_BYTES", str(2 * 1024 * 1024 * 1024)))
     event_retention_days: int = int(os.getenv("FRAMEFLUX_EVENT_RETENTION_DAYS", "30"))
@@ -36,6 +42,11 @@ class Settings:
     # Vision engine defaults
     default_model_id: str = os.getenv("FRAMEFLUX_DEFAULT_MODEL", "mobilenet-ssd")
     default_device: str = os.getenv("FRAMEFLUX_DEFAULT_DEVICE", "cpu")
+    detector_backend: str = os.getenv("FRAMEFLUX_DETECTOR_BACKEND", "legacy")
+    roboflow_endpoint: str = os.getenv("FRAMEFLUX_ROBOFLOW_ENDPOINT", "http://127.0.0.1:9001")
+    roboflow_model_id: str = os.getenv("FRAMEFLUX_ROBOFLOW_MODEL_ID", "rfdetr-nano")
+    roboflow_timeout_s: float = float(os.getenv("FRAMEFLUX_ROBOFLOW_TIMEOUT_S", "10.0"))
+    roboflow_api_key_env: str = os.getenv("FRAMEFLUX_ROBOFLOW_API_KEY_ENV", "ROBOFLOW_API_KEY")
 
     # LiveKit (optional local SFU)
     livekit_url: str = os.getenv("LIVEKIT_URL", "")

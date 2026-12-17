@@ -12,6 +12,7 @@ from .adapters import (
     RFDETRNanoAdapter,
     create_detector,
 )
+from .roboflow import RoboflowInferenceAdapter
 
 __all__ = [
     "VOC_LABELS",
@@ -24,5 +25,6 @@ __all__ = [
     "ModelSpecification",
     "RFDETRNanoAdapter",
     "RawPredictions",
+    "RoboflowInferenceAdapter",
     "create_detector",
 ]

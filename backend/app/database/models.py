@@ -2,11 +2,15 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 from uuid import uuid4
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -102,9 +106,9 @@ class TemporalEvent(Base):
     track_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     event_type: Mapped[str] = mapped_column(String(64), nullable=False)
     object_class: Mapped[str] = mapped_column(String(120), nullable=False)
-    first_observed_us: Mapped[int] = mapped_column(Integer, default=0)
-    last_observed_us: Mapped[int] = mapped_column(Integer, default=0)
-    confirmation_us: Mapped[int] = mapped_column(Integer, default=0)
+    first_observed_us: Mapped[int] = mapped_column(BigInteger, default=0)
+    last_observed_us: Mapped[int] = mapped_column(BigInteger, default=0)
+    confirmation_us: Mapped[int] = mapped_column(BigInteger, default=0)
     committed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
     hit_count: Mapped[int] = mapped_column(Integer, default=1)
     confidence_mean: Mapped[float] = mapped_column(Float, default=0.0)
@@ -191,3 +195,119 @@ class AutomationRule(Base):
     delivery_count: Mapped[int] = mapped_column(Integer, default=0)
     last_status: Mapped[str] = mapped_column(String(64), default="idle")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class Recording(Base):
+    """Finalized or staging archive video segment independent of AI inference."""
+
+    __tablename__ = "recordings"
+    __table_args__ = (
+        CheckConstraint(
+            "(status != 'ready') OR (capture_end > capture_start AND duration_us > 0)",
+            name="ck_recordings_ready_bounds",
+        ),
+        Index("ix_recordings_source_start", "source_id", "capture_start"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    source_id: Mapped[str] = mapped_column(ForeignKey("video_sources.id", ondelete="CASCADE"), index=True)
+    epoch_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    storage_key: Mapped[str] = mapped_column(String(500), unique=True, nullable=False)
+    capture_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    capture_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    origin_pts_us: Mapped[int] = mapped_column(BigInteger, default=0)
+    duration_us: Mapped[int] = mapped_column(BigInteger, default=0)
+    clock_quality: Mapped[str] = mapped_column(String(32), default="receiver_estimate")
+    codec: Mapped[str] = mapped_column(String(32), default="h264")
+    width: Mapped[int] = mapped_column(Integer, default=0)
+    height: Mapped[int] = mapped_column(Integer, default=0)
+    fps: Mapped[float] = mapped_column(Float, default=0.0)
+    byte_size: Mapped[int] = mapped_column(BigInteger, default=0)
+    sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="writing", index=True)
+    error_reason: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class CoverageInterval(Base):
+    """Canonical half-open recorded/indexed interval or explicit gap."""
+
+    __tablename__ = "coverage_intervals"
+    __table_args__ = (
+        Index("ix_coverage_source_kind_start", "source_id", "kind", "start_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    source_id: Mapped[str] = mapped_column(ForeignKey("video_sources.id", ondelete="CASCADE"), index=True)
+    epoch_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(32), default="recorded")
+    start_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    end_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="available")
+    reason: Mapped[str] = mapped_column(String(256), default="")
+    recording_id: Mapped[str | None] = mapped_column(
+        ForeignKey("recordings.id", ondelete="SET NULL"), nullable=True
+    )
+    canonical_key: Mapped[str] = mapped_column(String(256), unique=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class EmbeddingModelRecord(Base):
+    """Registered dual-encoder model metadata for vector namespace isolation."""
+
+    __tablename__ = "embedding_models"
+    __table_args__ = (CheckConstraint("dimension > 0", name="ck_embedding_models_dim_positive"),)
+
+    model_key: Mapped[str] = mapped_column(String(128), primary_key=True)
+    architecture: Mapped[str] = mapped_column(String(64), nullable=False)
+    pretrained_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    checkpoint_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    dimension: Mapped[int] = mapped_column(Integer, nullable=False)
+    normalization: Mapped[str] = mapped_column(String(32), nullable=False, default="l2")
+    preprocess_revision: Mapped[str] = mapped_column(String(200), nullable=False)
+    tokenizer_revision: Mapped[str] = mapped_column(String(200), nullable=False)
+    license_ref: Mapped[str] = mapped_column(String(200), nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class VisualVectorV1(Base):
+    """Fixed 512-dim pgvector store for E.1/E.3 semantic observations.
+
+    `observation_id`, `segment_id`, and `recording_id` are logical references to
+    tables owned by D.4/E.2/B.3 (`visual_observations`, `visual_segments`, `recordings`);
+    foreign keys to those parent tables are deferred until their migrations land.
+    `source_id` enforces FK integrity against existing `video_sources.id`.
+    """
+
+    __tablename__ = "visual_vectors_v1"
+    __table_args__ = (
+        Index("ix_visual_vectors_v1_source_capture", "source_id", "capture_at"),
+        Index("ix_visual_vectors_v1_model_avail_capture", "model_key", "is_available", "capture_at"),
+    )
+
+    observation_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    model_key: Mapped[str] = mapped_column(
+        String(128),
+        ForeignKey("embedding_models.model_key", ondelete="RESTRICT"),
+        primary_key=True,
+    )
+    source_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("video_sources.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    segment_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    recording_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    capture_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    is_available: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, index=True)
+    checkpoint_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    preprocess_revision: Mapped[str] = mapped_column(String(200), nullable=False)
+    tokenizer_revision: Mapped[str] = mapped_column(String(200), nullable=False)
+    embedding: Mapped[Any] = mapped_column(
+        Vector(512).with_variant(JSON(), "sqlite"),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)

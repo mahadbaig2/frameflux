@@ -181,7 +181,20 @@ class SessionManager:
         session_id: UUID | None = None,
     ) -> ManagedSession:
         sid = session_id or uuid4()
-        chosen_model = model_id or settings.default_model_id
+        use_roboflow_default = model_id is None and settings.detector_backend.strip().lower() == "roboflow"
+        chosen_model = (
+            f"roboflow:{settings.roboflow_model_id}"
+            if use_roboflow_default
+            else (model_id or settings.default_model_id)
+        )
+        extra: dict[str, Any] = {}
+        if use_roboflow_default or chosen_model.lower() == "roboflow" or chosen_model.lower().startswith("roboflow:"):
+            extra = {
+                "backend": "roboflow",
+                "endpoint": settings.roboflow_endpoint,
+                "timeout_s": settings.roboflow_timeout_s,
+                "api_key_env": settings.roboflow_api_key_env,
+            }
 
         async with self._lock:
             if self._sessions:
@@ -189,7 +202,7 @@ class SessionManager:
             self.prewarm()
             engine, self._idle = self._idle, None
             options = dict(model_id=chosen_model, device=settings.default_device,
-                           display_threshold=display_threshold, stream_id=stream_id, session_id=sid)
+                           display_threshold=display_threshold, stream_id=stream_id, session_id=sid, extra=extra)
             try:
                 version = await asyncio.to_thread(engine.call, "load", options, zones, lines)
             except BaseException:

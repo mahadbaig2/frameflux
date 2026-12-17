@@ -81,13 +81,13 @@ records:
     depends_on: [B.2, OP.2]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: passed
     acceptance: ["Atomic 60s MP4 segments, recordings table, BigInteger microsecond migration"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §6"
+    artifacts: ["backend/app/api/recordings.py", "backend/app/media/archive.py", "backend/app/media/recorder.py", "backend/migrations/versions/f3a9c1b2d4e5_archive_recordings_and_bigint.py", "backend/migrations/versions/a5f131caadad_merge_b_3_archive_and_e_3_pgvector_heads.py", "docs/warehouse/milestones/B.3.md"]
+    evidence_commit: "25645e66ccea06c53f97a25716e25b720970ac17"
+    decision_ref: "Spec §6 (local dev boundary while J.1 is pending; archive/observation FKs deferred to B.4/D.4)"
     blocker: null
-    next_action: "Wait for B.2."
+    next_action: "Proceed to B.4 (Time mapping, coverage intervals, and playback)."
 
   - id: B.4
     track: SYS
@@ -137,13 +137,13 @@ records:
     depends_on: [C.1, ML.4]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: passed
     acceptance: ["Adapter parity, class map, edge/timeout/SSRFs tests"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §7"
-    blocker: null
-    next_action: "Wait for C.1."
+    artifacts: ["vision/detection/roboflow.py", "vision/detection/adapters.py", "vision/engine/pipeline.py", "backend/app/streams/worker.py", "backend/app/api/sessions.py", "docs/warehouse/milestones/C.2.md"]
+    evidence_commit: "ef438f2ba7fbddab50babcb30635322e363a4388"
+    decision_ref: "Spec §7 (opt-in via FRAMEFLUX_DETECTOR_BACKEND=roboflow or roboflow:<model_id>; default legacy mobilenet-ssd preserved)"
+    blocker: "Warehouse class gap and ~183-335ms CPU latency remain for C.3 decision"
+    next_action: "Proceed to C.3 (Warehouse detector decision and release)."
 
   - id: C.3
     track: SYS
@@ -249,13 +249,13 @@ records:
     depends_on: [E.1, OP.5]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: passed
     acceptance: ["visual_vectors_v1 pgvector table and exact retrieval on live Postgres"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §20.1"
-    blocker: null
-    next_action: "Wait for E.1."
+    artifacts: ["backend/app/memory/vector_store.py", "backend/migrations/versions/e3f1a9c2b401_pgvector_visual_vectors_v1.py", "backend/migrations/versions/a5f131caadad_merge_b_3_archive_and_e_3_pgvector_heads.py", "scripts/verify_e3_pgvector.py", "docs/warehouse/milestones/E.3.md"]
+    evidence_commit: "e36c3b6ffc766965007dd74404c3be28639109a7"
+    decision_ref: "Spec §20.1 (512-dim exact cosine on PG17; deferred FKs to D.4/E.2/B.3 and J.1 auth)"
+    blocker: "Blocked on E.2/D.4/B.5 for periodic archive backfill (E.4)"
+    next_action: "Wait for E.2/D.4/B.5 before E.4 backfill and cutover."
 
   - id: E.4
     track: SYS
@@ -938,11 +938,11 @@ records:
     depends_on: [OP.1]
     optional_depends_on: []
     owner: ops
-    status: not_started
+    status: in_progress
     acceptance: ["Shadow backfill and rollback test"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §19.8"
+    artifacts: ["backend/app/memory/vector_store.py", "docs/warehouse/milestones/E.3.md"]
+    evidence_commit: "e36c3b6ffc766965007dd74404c3be28639109a7"
+    decision_ref: "Spec §19.8 (E.3 schema/namespace isolation verified; backfill/cutover pending E.4)"
     blocker: null
     next_action: "Wait for OP.1."
 
