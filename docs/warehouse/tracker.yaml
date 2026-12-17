@@ -95,13 +95,13 @@ records:
     depends_on: [B.3, ML.3, VL.2]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: passed
     acceptance: ["Fraction PTS mapping, coverage_intervals union, marker seek tests"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §6"
+    artifacts: ["backend/app/media/timestamps.py", "backend/app/media/coverage.py", "backend/app/media/playback.py", "backend/app/api/recordings.py", "backend/tests/test_b4_playback.py", "docs/warehouse/milestones/B.4.md"]
+    evidence_commit: "30106b5c3cf1e99e95e88bc26e8105f23e680238"
+    decision_ref: "Spec §6 (passed for synthetic/API scope and direct archive route browser seek; J.1 auth pending)"
     blocker: null
-    next_action: "Wait for B.3."
+    next_action: "Proceed to B.5 (Durable index job foundation)."
 
   - id: B.5
     track: SYS
@@ -151,13 +151,13 @@ records:
     depends_on: [C.2, ML.2, ML.4, ML.5, OP.3]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: passed
     acceptance: ["Benchmark comparison, license clearance, ADR"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §7"
+    artifacts: ["benchmarks/warehouse_detector_compare.py", "reports/C.3/c3_detector_compare.json", "docs/warehouse/milestones/C.3.md"]
+    evidence_commit: "405cc4c4a7ed11b4d40c5ab98387b628b950e5c9"
+    decision_ref: "Spec §7 (passed as benchmark on scoped dev/val reference set; incumbent mobilenet-ssd retained, roboflow:rfdetr-nano opt-in)"
     blocker: null
-    next_action: "Wait for C.2."
+    next_action: "Proceed to D.1; revisit warehouse-class detector after ML.5."
 
   - id: D.1
     track: SYS
@@ -642,13 +642,13 @@ records:
     depends_on: [ML.2]
     optional_depends_on: []
     owner: ml
-    status: in_progress
+    status: passed
     acceptance: ["mAP50, mAP50:95, small-object AP, p50/p95 latency logged to MLflow"]
-    artifacts: ["docs/warehouse/milestones/C.1.md"]
-    evidence_commit: "fffbf97c259df7a2df6b9aaff178d474b1de729e"
-    decision_ref: "Spec §19.4 (C.1 contributed rfdetr-nano service baseline; detector release not approved)"
-    blocker: "Full mAP50/mAP50:95 comparison against loco/RF-DETR pending C.3"
-    next_action: "Complete full detector comparison in C.3."
+    artifacts: ["benchmarks/warehouse_detector_compare.py", "reports/C.3/c3_detector_compare.json", "docs/warehouse/milestones/C.3.md"]
+    evidence_commit: "405cc4c4a7ed11b4d40c5ab98387b628b950e5c9"
+    decision_ref: "Spec §19.4 (scoped reference-set comparison on dev/val; incumbent mobilenet-ssd retained)"
+    blocker: null
+    next_action: "Proceed to ML.5 once approved training corpus is provisioned."
 
   - id: ML.5
     track: ML
@@ -656,13 +656,13 @@ records:
     depends_on: [ML.4]
     optional_depends_on: []
     owner: ml
-    status: not_started
+    status: blocked
     acceptance: ["Predeclared gate met or skipped_conditional with baseline evidence"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §19.4"
-    blocker: "No local GPU on current Windows host"
-    next_action: "Wait for ML.4."
+    artifacts: ["docs/warehouse/milestones/C.3.md"]
+    evidence_commit: "405cc4c4a7ed11b4d40c5ab98387b628b950e5c9"
+    decision_ref: "Spec §19.4 (deferred pending >=1k-3k approved warehouse images and frozen held-out split)"
+    blocker: "Deferred pending approved warehouse dataset, GPU, and frozen held-out test split"
+    next_action: "Acquire and clear warehouse training/test footage in ML.1.2/ML.3."
 
   - id: ML.6
     track: ML
@@ -898,9 +898,9 @@ records:
     owner: ops
     status: in_progress
     acceptance: ["DVC pipeline and checksum verification; B.1 fixture provenance"]
-    artifacts: ["docs/warehouse/milestones/B.1.md"]
-    evidence_commit: null
-    decision_ref: "Spec §19.8, §20.3 (B.1 fixture provenance passed; FiftyOne/CVAT/DVC stages remain due in B.3-B.4)"
+    artifacts: ["docs/warehouse/milestones/B.1.md", "docs/warehouse/milestones/B.4.md"]
+    evidence_commit: "30106b5c3cf1e99e95e88bc26e8105f23e680238"
+    decision_ref: "Spec §19.8, §20.3 (B.1 provenance and B.4 archive segment lineage complete; DVC/FiftyOne/CVAT roundtrip remains due)"
     blocker: "Full B.4 archive/FiftyOne/CVAT roundtrip remains due in B.3-B.4"
     next_action: "Complete DVC/FiftyOne/CVAT dataset roundtrip during B.3-B.4."
 
@@ -912,9 +912,9 @@ records:
     owner: ops
     status: in_progress
     acceptance: ["Immutable detector registry package and rollback test"]
-    artifacts: ["docs/warehouse/milestones/C.1.md", "ml/datasets/manifests/sources.yaml"]
-    evidence_commit: "fffbf97c259df7a2df6b9aaff178d474b1de729e"
-    decision_ref: "Spec §19.8 (C.1 recorded rfdetr-nano digest and OFFLINE_MODE_WARM_UP protocol; release not approved)"
+    artifacts: ["docs/warehouse/milestones/C.1.md", "docs/warehouse/milestones/C.3.md", "ml/datasets/manifests/sources.yaml"]
+    evidence_commit: "405cc4c4a7ed11b4d40c5ab98387b628b950e5c9"
+    decision_ref: "Spec §19.8 (fail-closed SHA-256 verification and mobilenet-ssd rollback verified in C.3; fine-tuned package approval pending ML.5)"
     blocker: "Full detector package approval and parity rollback pending C.3"
     next_action: "Finalize detector registry package in C.3."
 

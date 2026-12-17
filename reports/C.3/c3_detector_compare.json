@@ -1,0 +1,854 @@
+{
+  "milestone": "C.3",
+  "evidence_scope": "development_and_validation_only_no_held_out_test",
+  "split_manifest_version": "1.0.0",
+  "splits_sha256": "870ec9895b82886644bec6cedfb61bf76fd8ba92d89d30b2a552efe6dcb67aa5",
+  "reference_sha256": "daa82ed3856ae63a824bd3f57fde86973b0e4eb5176bd71903d2033b19a26a6c",
+  "candidate_matrix": {
+    "mobilenet-ssd": {
+      "adapter": "MobileNetSSDAdapter",
+      "runtime": "opencv-dnn-caffe (opencv-python==4.12.0.88)",
+      "weights_path": ".models/mobilenet_iter_73000.caffemodel",
+      "weights_sha256": "52eed8be80522c152a17fb56740de705b79881bde1a167e0e747310523685fc7",
+      "license": "MIT (chuanqi305/MobileNet-SSD)",
+      "distributable": true,
+      "input_resolution": "300x300 (BGR blob resize)",
+      "supported_warehouse_classes": [],
+      "unsupported_warehouse_classes": [
+        "forklift",
+        "pallet"
+      ]
+    },
+    "warehouse-loco": {
+      "adapter": "WarehouseDetector",
+      "runtime": "onnxruntime==1.32.0 (CPUExecutionProvider)",
+      "weights_path": ".models/warehouse/loco.onnx",
+      "weights_sha256": "3760e6c7dac8016e6bbf3038487281282380d72f22660fc58a5b42329d4370f8",
+      "license": "AGPL-3.0 (benchmark-only; quarantined for commercial distribution)",
+      "distributable": false,
+      "input_resolution": "640x640 (letterbox)",
+      "supported_warehouse_classes": [
+        "forklift",
+        "pallet"
+      ],
+      "unsupported_warehouse_classes": []
+    },
+    "roboflow:rfdetr-nano": {
+      "adapter": "RoboflowInferenceAdapter",
+      "runtime": "roboflow/roboflow-inference-server-cpu:1.10.2@sha256:e39d2f1bc5d155a63cf1f4cdd7d2a201b11276bbe7ddc88510c9d861bc708684",
+      "weights_path": "coco/38 (5362b72bfb9f01d2e0b8cba2048d932c)",
+      "weights_sha256": "479d018567c73d71db16690379d68567b0a70428769020a05481ef96fb595f8d",
+      "license": "Apache-2.0 (roboflow/inference core + roboflow/rf-detr Nano)",
+      "distributable": true,
+      "input_resolution": "1920x1080 client -> 384x384 server-side resize",
+      "supported_warehouse_classes": [],
+      "unsupported_warehouse_classes": [
+        "forklift",
+        "pallet"
+      ]
+    }
+  },
+  "candidates": {
+    "mobilenet-ssd": {
+      "matrix": {
+        "adapter": "MobileNetSSDAdapter",
+        "runtime": "opencv-dnn-caffe (opencv-python==4.12.0.88)",
+        "weights_path": ".models/mobilenet_iter_73000.caffemodel",
+        "weights_sha256": "52eed8be80522c152a17fb56740de705b79881bde1a167e0e747310523685fc7",
+        "license": "MIT (chuanqi305/MobileNet-SSD)",
+        "distributable": true,
+        "input_resolution": "300x300 (BGR blob resize)",
+        "supported_warehouse_classes": [],
+        "unsupported_warehouse_classes": [
+          "forklift",
+          "pallet"
+        ]
+      },
+      "reference_evaluation": [
+        {
+          "recording_id": "real-camera-026-0000",
+          "split": "val",
+          "is_development_crop": false,
+          "video_sha256": "83ed232a2f5fe3031807ed19020e1a44fe386e89b68f9bea621797f1552c9cda",
+          "threshold": 0.25,
+          "model_version": "caffe-52eed8be8052",
+          "annotated_frames": 4,
+          "total_gt_instances": 12,
+          "spatial_matches_any_class": 1,
+          "unmatched_predictions": 5,
+          "class_metrics": {
+            "forklift": {
+              "supported": false,
+              "gt_count": 4,
+              "precision": null,
+              "recall": null
+            },
+            "pallet": {
+              "supported": false,
+              "gt_count": 8,
+              "precision": null,
+              "recall": null
+            }
+          },
+          "missed_gt_instances": [
+            {
+              "frame_index": 1218,
+              "object_id": "real_forklift_1",
+              "label": "forklift",
+              "rel_w": 0.09,
+              "rel_h": 0.35,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 1218,
+              "object_id": "real_pallet_2",
+              "label": "pallet",
+              "rel_w": 0.085,
+              "rel_h": 0.07,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 1278,
+              "object_id": "real_forklift_1",
+              "label": "forklift",
+              "rel_w": 0.11,
+              "rel_h": 0.44,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 1278,
+              "object_id": "real_pallet_1",
+              "label": "pallet",
+              "rel_w": 0.12,
+              "rel_h": 0.18,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 1278,
+              "object_id": "real_pallet_2",
+              "label": "pallet",
+              "rel_w": 0.085,
+              "rel_h": 0.07,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 1338,
+              "object_id": "real_forklift_1",
+              "label": "forklift",
+              "rel_w": 0.14,
+              "rel_h": 0.58,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 1338,
+              "object_id": "real_pallet_1",
+              "label": "pallet",
+              "rel_w": 0.12,
+              "rel_h": 0.18,
+              "visibility": "partially_occluded"
+            },
+            {
+              "frame_index": 1338,
+              "object_id": "real_pallet_2",
+              "label": "pallet",
+              "rel_w": 0.085,
+              "rel_h": 0.07,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 1398,
+              "object_id": "real_forklift_1",
+              "label": "forklift",
+              "rel_w": 0.26,
+              "rel_h": 0.57,
+              "visibility": "edge_cropped"
+            },
+            {
+              "frame_index": 1398,
+              "object_id": "real_pallet_1",
+              "label": "pallet",
+              "rel_w": 0.12,
+              "rel_h": 0.18,
+              "visibility": "partially_occluded"
+            },
+            {
+              "frame_index": 1398,
+              "object_id": "real_pallet_2",
+              "label": "pallet",
+              "rel_w": 0.085,
+              "rel_h": 0.07,
+              "visibility": "visible"
+            }
+          ],
+          "mean_frame_ms": 96.023
+        },
+        {
+          "recording_id": "Camera1-full",
+          "split": "dev",
+          "is_development_crop": false,
+          "video_sha256": "f4ca29337818aa33d19574152d162b226b2c008d27ea4885365e10b9c32c3a63",
+          "threshold": 0.18,
+          "model_version": "caffe-52eed8be8052",
+          "annotated_frames": 1,
+          "total_gt_instances": 2,
+          "spatial_matches_any_class": 0,
+          "unmatched_predictions": 1,
+          "class_metrics": {
+            "forklift": {
+              "supported": false,
+              "gt_count": 1,
+              "precision": null,
+              "recall": null
+            },
+            "pallet": {
+              "supported": false,
+              "gt_count": 1,
+              "precision": null,
+              "recall": null
+            }
+          },
+          "missed_gt_instances": [
+            {
+              "frame_index": 1018,
+              "object_id": "sim_forklift_1",
+              "label": "forklift",
+              "rel_w": 0.085,
+              "rel_h": 0.26,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 1018,
+              "object_id": "sim_pallet_1",
+              "label": "pallet",
+              "rel_w": 0.055,
+              "rel_h": 0.095,
+              "visibility": "visible"
+            }
+          ],
+          "mean_frame_ms": 159.604
+        },
+        {
+          "recording_id": "aisle-close-crop",
+          "split": "dev_crop",
+          "is_development_crop": true,
+          "video_sha256": "373b00fcd616b646ba61999f6e466f24860d5b6011c2adb770325ff46c919430",
+          "threshold": 0.18,
+          "model_version": "caffe-52eed8be8052",
+          "annotated_frames": 4,
+          "total_gt_instances": 8,
+          "spatial_matches_any_class": 4,
+          "unmatched_predictions": 1,
+          "class_metrics": {
+            "forklift": {
+              "supported": false,
+              "gt_count": 4,
+              "precision": null,
+              "recall": null
+            },
+            "pallet": {
+              "supported": false,
+              "gt_count": 4,
+              "precision": null,
+              "recall": null
+            }
+          },
+          "missed_gt_instances": [
+            {
+              "frame_index": 120,
+              "object_id": "sim_pallet_1",
+              "label": "pallet",
+              "rel_w": 0.33,
+              "rel_h": 0.11,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 120,
+              "object_id": "sim_forklift_1",
+              "label": "forklift",
+              "rel_w": 0.49,
+              "rel_h": 0.18,
+              "visibility": "edge_cropped"
+            },
+            {
+              "frame_index": 154,
+              "object_id": "sim_pallet_1",
+              "label": "pallet",
+              "rel_w": 0.35,
+              "rel_h": 0.13,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 197,
+              "object_id": "sim_pallet_1",
+              "label": "pallet",
+              "rel_w": 0.41,
+              "rel_h": 0.175,
+              "visibility": "visible"
+            }
+          ],
+          "mean_frame_ms": 103.307
+        }
+      ],
+      "performance": {
+        "model_id": "mobilenet-ssd",
+        "model_version": "caffe-52eed8be8052",
+        "input_dimensions": "1920x1080",
+        "batch_size": 1,
+        "warmup": 20,
+        "sample_count": 100,
+        "cold_load_ms": 81.388,
+        "detector_ms": {
+          "p50": 86.71,
+          "p95": 125.219,
+          "mean": 91.673,
+          "fps": 10.908
+        },
+        "server_ms": {
+          "p50": null,
+          "p95": null,
+          "mean": null
+        },
+        "engine_pipeline_ms": {
+          "p50": 88.73,
+          "p95": 127.957,
+          "mean": 93.794,
+          "fps": 10.662
+        },
+        "vision_process_worker_10frames": {
+          "p50_ms": 112.367,
+          "p95_ms": 156.768,
+          "sustained_fps": 8.471,
+          "total_with_spawn_load_s": 5.777
+        },
+        "host_process_rss_mb": {
+          "before": 875.87,
+          "after": 876.67
+        }
+      }
+    },
+    "warehouse-loco": {
+      "matrix": {
+        "adapter": "WarehouseDetector",
+        "runtime": "onnxruntime==1.32.0 (CPUExecutionProvider)",
+        "weights_path": ".models/warehouse/loco.onnx",
+        "weights_sha256": "3760e6c7dac8016e6bbf3038487281282380d72f22660fc58a5b42329d4370f8",
+        "license": "AGPL-3.0 (benchmark-only; quarantined for commercial distribution)",
+        "distributable": false,
+        "input_resolution": "640x640 (letterbox)",
+        "supported_warehouse_classes": [
+          "forklift",
+          "pallet"
+        ],
+        "unsupported_warehouse_classes": []
+      },
+      "reference_evaluation": [
+        {
+          "recording_id": "real-camera-026-0000",
+          "split": "val",
+          "is_development_crop": false,
+          "video_sha256": "83ed232a2f5fe3031807ed19020e1a44fe386e89b68f9bea621797f1552c9cda",
+          "threshold": 0.25,
+          "model_version": "loco-3760e6c7dac8",
+          "annotated_frames": 4,
+          "total_gt_instances": 12,
+          "spatial_matches_any_class": 7,
+          "unmatched_predictions": 6,
+          "class_metrics": {
+            "forklift": {
+              "supported": true,
+              "gt_count": 4,
+              "tp": 4,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0
+            },
+            "pallet": {
+              "supported": true,
+              "gt_count": 8,
+              "tp": 3,
+              "fp": 5,
+              "fn": 5,
+              "precision": 0.375,
+              "recall": 0.375
+            }
+          },
+          "missed_gt_instances": [
+            {
+              "frame_index": 1218,
+              "object_id": "real_pallet_2",
+              "label": "pallet",
+              "rel_w": 0.085,
+              "rel_h": 0.07,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 1278,
+              "object_id": "real_pallet_2",
+              "label": "pallet",
+              "rel_w": 0.085,
+              "rel_h": 0.07,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 1338,
+              "object_id": "real_pallet_2",
+              "label": "pallet",
+              "rel_w": 0.085,
+              "rel_h": 0.07,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 1398,
+              "object_id": "real_pallet_1",
+              "label": "pallet",
+              "rel_w": 0.12,
+              "rel_h": 0.18,
+              "visibility": "partially_occluded"
+            },
+            {
+              "frame_index": 1398,
+              "object_id": "real_pallet_2",
+              "label": "pallet",
+              "rel_w": 0.085,
+              "rel_h": 0.07,
+              "visibility": "visible"
+            }
+          ],
+          "mean_frame_ms": 121.178
+        },
+        {
+          "recording_id": "Camera1-full",
+          "split": "dev",
+          "is_development_crop": false,
+          "video_sha256": "f4ca29337818aa33d19574152d162b226b2c008d27ea4885365e10b9c32c3a63",
+          "threshold": 0.18,
+          "model_version": "loco-3760e6c7dac8",
+          "annotated_frames": 1,
+          "total_gt_instances": 2,
+          "spatial_matches_any_class": 0,
+          "unmatched_predictions": 3,
+          "class_metrics": {
+            "forklift": {
+              "supported": true,
+              "gt_count": 1,
+              "tp": 0,
+              "fp": 0,
+              "fn": 1,
+              "precision": 0.0,
+              "recall": 0.0
+            },
+            "pallet": {
+              "supported": true,
+              "gt_count": 1,
+              "tp": 0,
+              "fp": 3,
+              "fn": 1,
+              "precision": 0.0,
+              "recall": 0.0
+            }
+          },
+          "missed_gt_instances": [
+            {
+              "frame_index": 1018,
+              "object_id": "sim_forklift_1",
+              "label": "forklift",
+              "rel_w": 0.085,
+              "rel_h": 0.26,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 1018,
+              "object_id": "sim_pallet_1",
+              "label": "pallet",
+              "rel_w": 0.055,
+              "rel_h": 0.095,
+              "visibility": "visible"
+            }
+          ],
+          "mean_frame_ms": 121.643
+        },
+        {
+          "recording_id": "aisle-close-crop",
+          "split": "dev_crop",
+          "is_development_crop": true,
+          "video_sha256": "373b00fcd616b646ba61999f6e466f24860d5b6011c2adb770325ff46c919430",
+          "threshold": 0.18,
+          "model_version": "loco-3760e6c7dac8",
+          "annotated_frames": 4,
+          "total_gt_instances": 8,
+          "spatial_matches_any_class": 3,
+          "unmatched_predictions": 3,
+          "class_metrics": {
+            "forklift": {
+              "supported": true,
+              "gt_count": 4,
+              "tp": 0,
+              "fp": 0,
+              "fn": 4,
+              "precision": 0.0,
+              "recall": 0.0
+            },
+            "pallet": {
+              "supported": true,
+              "gt_count": 4,
+              "tp": 3,
+              "fp": 3,
+              "fn": 1,
+              "precision": 0.5,
+              "recall": 0.75
+            }
+          },
+          "missed_gt_instances": [
+            {
+              "frame_index": 120,
+              "object_id": "sim_forklift_1",
+              "label": "forklift",
+              "rel_w": 0.49,
+              "rel_h": 0.18,
+              "visibility": "edge_cropped"
+            },
+            {
+              "frame_index": 154,
+              "object_id": "sim_forklift_1",
+              "label": "forklift",
+              "rel_w": 0.52,
+              "rel_h": 0.33,
+              "visibility": "edge_cropped"
+            },
+            {
+              "frame_index": 197,
+              "object_id": "sim_pallet_1",
+              "label": "pallet",
+              "rel_w": 0.41,
+              "rel_h": 0.175,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 197,
+              "object_id": "sim_forklift_1",
+              "label": "forklift",
+              "rel_w": 0.62,
+              "rel_h": 0.42,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 221,
+              "object_id": "sim_forklift_1",
+              "label": "forklift",
+              "rel_w": 0.68,
+              "rel_h": 0.48,
+              "visibility": "visible"
+            }
+          ],
+          "mean_frame_ms": 130.948
+        }
+      ],
+      "performance": {
+        "model_id": "warehouse-loco",
+        "model_version": "loco-3760e6c7dac8",
+        "input_dimensions": "1920x1080",
+        "batch_size": 1,
+        "warmup": 20,
+        "sample_count": 100,
+        "cold_load_ms": 94.181,
+        "detector_ms": {
+          "p50": 112.365,
+          "p95": 138.546,
+          "mean": 116.43,
+          "fps": 8.589
+        },
+        "server_ms": {
+          "p50": null,
+          "p95": null,
+          "mean": null
+        },
+        "engine_pipeline_ms": {
+          "p50": 113.958,
+          "p95": 140.272,
+          "mean": 118.031,
+          "fps": 8.472
+        },
+        "vision_process_worker_10frames": {
+          "p50_ms": 132.512,
+          "p95_ms": 165.48,
+          "sustained_fps": 7.307,
+          "total_with_spawn_load_s": 6.3
+        },
+        "host_process_rss_mb": {
+          "before": 904.4,
+          "after": 903.5
+        }
+      }
+    },
+    "roboflow:rfdetr-nano": {
+      "matrix": {
+        "adapter": "RoboflowInferenceAdapter",
+        "runtime": "roboflow/roboflow-inference-server-cpu:1.10.2@sha256:e39d2f1bc5d155a63cf1f4cdd7d2a201b11276bbe7ddc88510c9d861bc708684",
+        "weights_path": "coco/38 (5362b72bfb9f01d2e0b8cba2048d932c)",
+        "weights_sha256": "479d018567c73d71db16690379d68567b0a70428769020a05481ef96fb595f8d",
+        "license": "Apache-2.0 (roboflow/inference core + roboflow/rf-detr Nano)",
+        "distributable": true,
+        "input_resolution": "1920x1080 client -> 384x384 server-side resize",
+        "supported_warehouse_classes": [],
+        "unsupported_warehouse_classes": [
+          "forklift",
+          "pallet"
+        ]
+      },
+      "reference_evaluation": [
+        {
+          "recording_id": "real-camera-026-0000",
+          "split": "val",
+          "is_development_crop": false,
+          "video_sha256": "83ed232a2f5fe3031807ed19020e1a44fe386e89b68f9bea621797f1552c9cda",
+          "threshold": 0.25,
+          "model_version": "roboflow-1.10.2:coco/38:5362b72bfb9f",
+          "annotated_frames": 4,
+          "total_gt_instances": 12,
+          "spatial_matches_any_class": 0,
+          "unmatched_predictions": 3,
+          "class_metrics": {
+            "forklift": {
+              "supported": false,
+              "gt_count": 4,
+              "precision": null,
+              "recall": null
+            },
+            "pallet": {
+              "supported": false,
+              "gt_count": 8,
+              "precision": null,
+              "recall": null
+            }
+          },
+          "missed_gt_instances": [
+            {
+              "frame_index": 1218,
+              "object_id": "real_forklift_1",
+              "label": "forklift",
+              "rel_w": 0.09,
+              "rel_h": 0.35,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 1218,
+              "object_id": "real_pallet_1",
+              "label": "pallet",
+              "rel_w": 0.12,
+              "rel_h": 0.18,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 1218,
+              "object_id": "real_pallet_2",
+              "label": "pallet",
+              "rel_w": 0.085,
+              "rel_h": 0.07,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 1278,
+              "object_id": "real_forklift_1",
+              "label": "forklift",
+              "rel_w": 0.11,
+              "rel_h": 0.44,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 1278,
+              "object_id": "real_pallet_1",
+              "label": "pallet",
+              "rel_w": 0.12,
+              "rel_h": 0.18,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 1278,
+              "object_id": "real_pallet_2",
+              "label": "pallet",
+              "rel_w": 0.085,
+              "rel_h": 0.07,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 1338,
+              "object_id": "real_forklift_1",
+              "label": "forklift",
+              "rel_w": 0.14,
+              "rel_h": 0.58,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 1338,
+              "object_id": "real_pallet_1",
+              "label": "pallet",
+              "rel_w": 0.12,
+              "rel_h": 0.18,
+              "visibility": "partially_occluded"
+            },
+            {
+              "frame_index": 1338,
+              "object_id": "real_pallet_2",
+              "label": "pallet",
+              "rel_w": 0.085,
+              "rel_h": 0.07,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 1398,
+              "object_id": "real_forklift_1",
+              "label": "forklift",
+              "rel_w": 0.26,
+              "rel_h": 0.57,
+              "visibility": "edge_cropped"
+            },
+            {
+              "frame_index": 1398,
+              "object_id": "real_pallet_1",
+              "label": "pallet",
+              "rel_w": 0.12,
+              "rel_h": 0.18,
+              "visibility": "partially_occluded"
+            },
+            {
+              "frame_index": 1398,
+              "object_id": "real_pallet_2",
+              "label": "pallet",
+              "rel_w": 0.085,
+              "rel_h": 0.07,
+              "visibility": "visible"
+            }
+          ],
+          "mean_frame_ms": 982.504
+        },
+        {
+          "recording_id": "Camera1-full",
+          "split": "dev",
+          "is_development_crop": false,
+          "video_sha256": "f4ca29337818aa33d19574152d162b226b2c008d27ea4885365e10b9c32c3a63",
+          "threshold": 0.18,
+          "model_version": "roboflow-1.10.2:coco/38:5362b72bfb9f",
+          "annotated_frames": 1,
+          "total_gt_instances": 2,
+          "spatial_matches_any_class": 1,
+          "unmatched_predictions": 3,
+          "class_metrics": {
+            "forklift": {
+              "supported": false,
+              "gt_count": 1,
+              "precision": null,
+              "recall": null
+            },
+            "pallet": {
+              "supported": false,
+              "gt_count": 1,
+              "precision": null,
+              "recall": null
+            }
+          },
+          "missed_gt_instances": [
+            {
+              "frame_index": 1018,
+              "object_id": "sim_pallet_1",
+              "label": "pallet",
+              "rel_w": 0.055,
+              "rel_h": 0.095,
+              "visibility": "visible"
+            }
+          ],
+          "mean_frame_ms": 234.902
+        },
+        {
+          "recording_id": "aisle-close-crop",
+          "split": "dev_crop",
+          "is_development_crop": true,
+          "video_sha256": "373b00fcd616b646ba61999f6e466f24860d5b6011c2adb770325ff46c919430",
+          "threshold": 0.18,
+          "model_version": "roboflow-1.10.2:coco/38:5362b72bfb9f",
+          "annotated_frames": 4,
+          "total_gt_instances": 8,
+          "spatial_matches_any_class": 5,
+          "unmatched_predictions": 18,
+          "class_metrics": {
+            "forklift": {
+              "supported": false,
+              "gt_count": 4,
+              "precision": null,
+              "recall": null
+            },
+            "pallet": {
+              "supported": false,
+              "gt_count": 4,
+              "precision": null,
+              "recall": null
+            }
+          },
+          "missed_gt_instances": [
+            {
+              "frame_index": 120,
+              "object_id": "sim_pallet_1",
+              "label": "pallet",
+              "rel_w": 0.33,
+              "rel_h": 0.11,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 154,
+              "object_id": "sim_pallet_1",
+              "label": "pallet",
+              "rel_w": 0.35,
+              "rel_h": 0.13,
+              "visibility": "visible"
+            },
+            {
+              "frame_index": 221,
+              "object_id": "sim_pallet_1",
+              "label": "pallet",
+              "rel_w": 0.48,
+              "rel_h": 0.2,
+              "visibility": "edge_cropped"
+            }
+          ],
+          "mean_frame_ms": 203.876
+        }
+      ],
+      "performance": {
+        "model_id": "roboflow:rfdetr-nano",
+        "model_version": "roboflow-1.10.2:coco/38:5362b72bfb9f",
+        "input_dimensions": "1920x1080",
+        "batch_size": 1,
+        "warmup": 20,
+        "sample_count": 100,
+        "cold_load_ms": 15.934,
+        "detector_ms": {
+          "p50": 268.3,
+          "p95": 356.563,
+          "mean": 279.543,
+          "fps": 3.577
+        },
+        "server_ms": {
+          "p50": 233.441,
+          "p95": 320.813,
+          "mean": 243.69
+        },
+        "engine_pipeline_ms": {
+          "p50": 271.166,
+          "p95": 359.231,
+          "mean": 282.459,
+          "fps": 3.54
+        },
+        "vision_process_worker_10frames": {
+          "p50_ms": 292.17,
+          "p95_ms": 375.456,
+          "sustained_fps": 3.269,
+          "total_with_spawn_load_s": 7.83
+        },
+        "host_process_rss_mb": {
+          "before": 912.04,
+          "after": 912.71
+        }
+      }
+    }
+  }
+}
