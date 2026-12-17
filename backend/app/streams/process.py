@@ -35,6 +35,9 @@ async def _serve(pipe):
                     engine.event_engine.lines = lines or []
                     seq = 0
                     result = engine.detector.model_version
+                elif op == "reset_session":
+                    sid = args[0] if args else None
+                    result = engine.reset_session(sid)
                 elif op == "close":
                     if camera:
                         await camera.close()
