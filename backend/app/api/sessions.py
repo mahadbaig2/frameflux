@@ -49,11 +49,19 @@ async def start_session(
     zones = payload.zones or [ZoneConfig.model_validate(z) for z in cfg.get("zones", [])]
     lines = payload.lines or [LineConfig.model_validate(ln) for ln in cfg.get("lines", [])]
 
+    requested_model = payload.model_id
+    if requested_model is None:
+        cfg_model = cfg.get("model_id")
+        if settings.detector_backend.strip().lower() == "roboflow" and cfg_model in (None, settings.default_model_id):
+            requested_model = None
+        else:
+            requested_model = cfg_model or settings.default_model_id
+
     try:
         managed = await session_manager.start_session(
             stream_id=UUID(source.id),
             source_name=source.name,
-            model_id=payload.model_id or cfg.get("model_id") or settings.default_model_id,
+            model_id=requested_model,
             display_threshold=payload.threshold,
             target_fps=payload.fps,
             save_evidence=payload.save_evidence or bool(cfg.get("save_evidence", False)),

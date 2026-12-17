@@ -65,11 +65,13 @@ class VisionEngine:
         stream_id: UUID | None = None,
         session_id: UUID | None = None,
         tracker_config: TrackerConfig | None = None,
+        extra: dict | None = None,
     ) -> VisionEngine:
         spec = ModelSpecification(
             model_id=model_id,
             device=device,
             confidence_floor=min(confidence_floor, display_threshold),
+            extra=dict(extra or {}),
         )
         detector = create_detector(spec)
         if tracker_config is None:
