@@ -43,6 +43,7 @@ test-results/
 next-env.d.ts
 
 .venv/
+.venv-roboflow/
 .models/
 __pycache__/
 *.sqlite*
