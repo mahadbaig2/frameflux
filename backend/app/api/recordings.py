@@ -14,7 +14,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core import settings
-from backend.app.database import CoverageInterval, Recording, VideoSource, get_db
+from backend.app.database import CoverageInterval, IndexJob, Recording, VideoSource, get_db
+from backend.app.jobs import (
+    InvalidJobStateError,
+    JobNotFoundError,
+    cancel_job,
+    enqueue_index_job,
+    get_job,
+)
 from backend.app.media.contracts import SourceAdmissionError
 from backend.app.media.coverage import query_source_coverage
 from backend.app.media.playback import build_playback_response, validate_playable_recording
@@ -38,6 +45,33 @@ router = APIRouter(tags=["recordings"])
 
 class RecordingStartRequest(BaseModel):
     segment_seconds: int = Field(default=60, ge=2, le=3600)
+
+
+class IndexJobRequest(BaseModel):
+    pipeline_version: str = Field(default="warehouse-v1", min_length=1, max_length=128)
+    max_attempts: int = Field(default=3, ge=1, le=20)
+
+
+def _serialize_index_job(row: IndexJob) -> dict[str, Any]:
+    return {
+        "job_id": row.id,
+        "source_id": row.source_id,
+        "recording_id": row.recording_id,
+        "idempotency_key": row.idempotency_key,
+        "pipeline_version": row.pipeline_version,
+        "status": row.status,
+        "attempt_count": row.attempt_count,
+        "max_attempts": row.max_attempts,
+        "cursor_us": row.cursor_us,
+        "available_at": row.available_at.isoformat() if row.available_at else None,
+        "lease_owner": row.lease_owner,
+        "lease_expires_at": row.lease_expires_at.isoformat() if row.lease_expires_at else None,
+        "error_code": row.error_code,
+        "error_message": row.error_message,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+        "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+        "completed_at": row.completed_at.isoformat() if row.completed_at else None,
+    }
 
 
 def _serialize_recording(row: Recording) -> dict[str, Any]:
@@ -280,3 +314,44 @@ async def extract_recording_frame(
             "X-FrameFlux-Clock-Basis": cap_res.clock_basis,
         },
     )
+
+
+@router.post("/recordings/{recording_id}/index", status_code=202)
+async def enqueue_recording_index_job(
+    recording_id: str,
+    payload: IndexJobRequest = Body(default_factory=IndexJobRequest),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Idempotently schedule a durable indexing job for a ready recording."""
+    try:
+        job = await enqueue_index_job(
+            db,
+            recording_id,
+            pipeline_version=payload.pipeline_version,
+            max_attempts=payload.max_attempts,
+        )
+    except JobNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except InvalidJobStateError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return _serialize_index_job(job)
+
+
+@router.get("/index-jobs/{job_id}")
+async def get_index_job_status(job_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    """Return durable index job state, lease owner, and committed cursor_us."""
+    try:
+        job = await get_job(db, job_id)
+    except JobNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return _serialize_index_job(job)
+
+
+@router.post("/index-jobs/{job_id}/cancel")
+async def cancel_index_job_endpoint(job_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    """Idempotently cancel an index job and fence active workers."""
+    try:
+        job = await cancel_job(db, job_id)
+    except JobNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return _serialize_index_job(job)

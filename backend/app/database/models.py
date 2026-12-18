@@ -311,3 +311,40 @@ class VisualVectorV1(Base):
         nullable=False,
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class IndexJob(Base):
+    """Durable, lease-fenced archive indexing job keyed by (recording_id, pipeline_version)."""
+
+    __tablename__ = "index_jobs"
+    __table_args__ = (
+        CheckConstraint("cursor_us >= 0", name="ck_index_jobs_cursor_nonneg"),
+        CheckConstraint("attempt_count >= 0", name="ck_index_jobs_attempts_nonneg"),
+        CheckConstraint("max_attempts >= 1", name="ck_index_jobs_max_attempts_pos"),
+        Index("ix_index_jobs_claim_due", "status", "available_at", "lease_expires_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    source_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("video_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    recording_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("recordings.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    idempotency_key: Mapped[str] = mapped_column(String(256), unique=True, nullable=False)
+    pipeline_version: Mapped[str] = mapped_column(String(128), nullable=False, default="warehouse-v1")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending", index=True)
+    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    cursor_us: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow, index=True)
+    lease_owner: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    lease_token: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    error_code: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
