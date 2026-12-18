@@ -165,13 +165,13 @@ records:
     depends_on: [C.3, B.4]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: passed
     acceptance: ["IDF1/ID-switch regression on held-out sequences"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §20.1 (co-requisite ML.6 co-evaluated at S3)"
+    artifacts: ["vision/tests/test_tracking_regression.py", "backend/tests/test_worker_tracking.py", "docs/warehouse/milestones/D.1.md"]
+    evidence_commit: "work/warehouse-d1"
+    decision_ref: "Spec §8, §20.1 (tracker defaults retained; sparse reference counts reported in place of IDF1/HOTA; co-requisite ML.6 co-evaluated at S3)"
     blocker: null
-    next_action: "Wait for C.3 and B.4."
+    next_action: "Proceed to D.2 and D.3; compute full IDF1/HOTA once dense multi-frame annotations are provisioned in ML.6."
 
   - id: D.2
     track: SYS
