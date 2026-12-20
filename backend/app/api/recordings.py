@@ -2,19 +2,19 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
 import cv2
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core import settings
-from backend.app.database import CoverageInterval, IndexJob, Recording, VideoSource, get_db
+from backend.app.database import CoverageInterval, IndexJob, Recording, VideoSource, VisualObservation, get_db
 from backend.app.jobs import (
     InvalidJobStateError,
     JobNotFoundError,
@@ -22,6 +22,7 @@ from backend.app.jobs import (
     enqueue_index_job,
     get_job,
 )
+from backend.app.media.archive import ArchiveError, resolve_storage_path
 from backend.app.media.contracts import SourceAdmissionError
 from backend.app.media.coverage import query_source_coverage
 from backend.app.media.playback import build_playback_response, validate_playable_recording
@@ -355,3 +356,89 @@ async def cancel_index_job_endpoint(job_id: str, db: AsyncSession = Depends(get_
     except JobNotFoundError as exc:
         raise HTTPException(404, str(exc)) from exc
     return _serialize_index_job(job)
+
+
+def _serialize_observation(row: VisualObservation) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "observation_key": row.observation_key,
+        "recording_id": row.recording_id,
+        "source_id": row.source_id,
+        "epoch_id": row.epoch_id,
+        "session_id": row.session_id,
+        "event_id": row.event_id,
+        "segment_id": row.segment_id,
+        "kind": row.kind,
+        "selection_reason": row.selection_reason,
+        "offset_us": row.offset_us,
+        "capture_at": row.capture_at.isoformat() if row.capture_at else None,
+        "clock_quality": row.clock_quality,
+        "track_id": row.track_id,
+        "object_class": row.object_class,
+        "confidence": row.confidence,
+        "bbox_xyxy": (
+            [row.bbox_x1, row.bbox_y1, row.bbox_x2, row.bbox_y2]
+            if row.bbox_x1 is not None
+            else None
+        ),
+        "frame_width": row.frame_width,
+        "frame_height": row.frame_height,
+        "crop_sha256": row.crop_sha256,
+        "crop_bounds_px": (
+            [row.crop_x1_px, row.crop_y1_px, row.crop_x2_px, row.crop_y2_px]
+            if row.crop_x1_px is not None
+            else None
+        ),
+        "crop_padding_ratio": row.crop_padding_ratio,
+        "crop_url": f"{settings.api_prefix}/observations/{row.id}/crop" if row.crop_key else None,
+        "model_id": row.model_id,
+        "model_version": row.model_version,
+        "pipeline_version": row.pipeline_version,
+    }
+
+
+@router.get("/recordings/{recording_id}/observations")
+async def list_recording_observations(
+    recording_id: str,
+    db: AsyncSession = Depends(get_db),
+) -> list[dict[str, Any]]:
+    """List persisted traceable visual observations for a recording."""
+    rec = await db.get(Recording, recording_id)
+    if rec is None:
+        raise HTTPException(404, "Recording not found")
+    rows = (
+        await db.execute(
+            select(VisualObservation)
+            .where(VisualObservation.recording_id == recording_id)
+            .order_by(VisualObservation.offset_us.asc(), VisualObservation.id.asc())
+        )
+    ).scalars().all()
+    return [_serialize_observation(r) for r in rows]
+
+
+@router.get("/observations/{observation_id}/crop")
+async def get_observation_crop(
+    observation_id: str,
+    db: AsyncSession = Depends(get_db),
+) -> FileResponse:
+    """Serve a private padded crop JPEG for a persisted visual observation."""
+    row = await db.get(VisualObservation, observation_id)
+    if row is None or not row.crop_key:
+        raise HTTPException(404, "Observation crop not found")
+    if row.expires_at is not None and row.expires_at.replace(tzinfo=UTC) <= datetime.now(UTC):
+        raise HTTPException(410, "Observation crop has expired")
+    try:
+        path = resolve_storage_path(settings.evidence_dir, row.crop_key)
+    except ArchiveError as exc:
+        raise HTTPException(404, "Invalid crop storage path") from exc
+    if not path.is_file():
+        raise HTTPException(404, "Observation crop file missing")
+    return FileResponse(
+        path,
+        media_type="image/jpeg",
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-FrameFlux-Observation-Id": row.id,
+            "X-FrameFlux-Recording-Id": row.recording_id,
+        },
+    )

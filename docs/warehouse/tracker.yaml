@@ -207,13 +207,13 @@ records:
     depends_on: [D.3, OP.4]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: in_progress
     acceptance: ["Traceable visual_observations and crop manifests"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §20.1"
+    artifacts: ["backend/migrations/versions/d4e5f6a7b8c9_visual_observations.py", "backend/app/media/observations.py", "backend/tests/test_d4_observations.py", "docs/warehouse/milestones/D.4.md"]
+    evidence_commit: "work/warehouse-d4"
+    decision_ref: "Spec §8, §20.1 (D.4 visual_observations & padded crop persistence complete; awaiting D.3/OP.4/S3 closure and E.2 visual_segments wiring)"
     blocker: null
-    next_action: "Wait for D.3."
+    next_action: "Proceed to E.2 (periodic indexing) and close S3."
 
   - id: E.1
     track: SYS

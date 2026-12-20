@@ -355,6 +355,61 @@ class IndexJob(Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class VisualObservation(Base):
+    """Traceable visual observation and optional padded crop anchored to a finalized recording."""
+
+    __tablename__ = "visual_observations"
+    __table_args__ = (
+        CheckConstraint("offset_us >= 0", name="ck_visual_observations_offset_nonneg"),
+        CheckConstraint("frame_width > 0 AND frame_height > 0", name="ck_visual_observations_dims_pos"),
+        Index("ix_visual_observations_recording_offset", "recording_id", "offset_us"),
+        Index("ix_visual_observations_source_capture", "source_id", "capture_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    observation_key: Mapped[str] = mapped_column(String(256), unique=True, nullable=False)
+    recording_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("recordings.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("video_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    epoch_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    session_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("stream_sessions.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    event_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("temporal_events.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    segment_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)  # crop | event | scene
+    selection_reason: Mapped[str] = mapped_column(String(64), nullable=False)
+    offset_us: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    capture_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    clock_quality: Mapped[str] = mapped_column(String(32), nullable=False)
+    track_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    object_class: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    bbox_x1: Mapped[float | None] = mapped_column(Float, nullable=True)
+    bbox_y1: Mapped[float | None] = mapped_column(Float, nullable=True)
+    bbox_x2: Mapped[float | None] = mapped_column(Float, nullable=True)
+    bbox_y2: Mapped[float | None] = mapped_column(Float, nullable=True)
+    frame_width: Mapped[int] = mapped_column(Integer, nullable=False)
+    frame_height: Mapped[int] = mapped_column(Integer, nullable=False)
+    crop_key: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    crop_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    crop_x1_px: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    crop_y1_px: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    crop_x2_px: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    crop_y2_px: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    crop_padding_ratio: Mapped[float | None] = mapped_column(Float, nullable=True)
+    model_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    model_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    pipeline_version: Mapped[str] = mapped_column(String(64), nullable=False, default="d4-v1")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+
+
 class SourceZone(Base):
     """Stable source-scoped zone identity whose geometry is tracked via immutable revisions."""
 
