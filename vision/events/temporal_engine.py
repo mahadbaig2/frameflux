@@ -13,6 +13,7 @@ from vision.contracts import (
     TemporalEventContract,
     ZoneConfig,
 )
+from vision.contracts.schemas import _on_segment
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,16 +45,25 @@ class _TrackState:
     state: TrackLifecycle = "tentative"
     occurrence_seq: int = 1
     last_center: tuple[float, float] = (0.0, 0.0)
+    last_bottom_center: tuple[float, float] = (0.0, 0.0)
     active_zones: set[str] = field(default_factory=set)
     zone_entered_us: dict[str, int] = field(default_factory=dict)
     zone_cooldown_until: dict[str, int] = field(default_factory=dict)
+    zone_enter_streak: dict[str, int] = field(default_factory=dict)
+    zone_enter_first_us: dict[str, int] = field(default_factory=dict)
+    zone_exit_streak: dict[str, int] = field(default_factory=dict)
     line_cooldown_until: dict[str, int] = field(default_factory=dict)
 
 
 def _point_in_polygon(x: float, y: float, poly: list[tuple[float, float]]) -> bool:
-    """Ray-casting point-in-polygon check in normalized [0, 1] coordinates."""
-    inside = False
+    """Deterministic inclusive-boundary ray-casting point-in-polygon in [0, 1] coordinates."""
     n = len(poly)
+    for i in range(n):
+        ax, ay = poly[i]
+        bx, by = poly[(i + 1) % n]
+        if _on_segment(ax, ay, bx, by, x, y):
+            return True
+    inside = False
     j = n - 1
     for i in range(n):
         xi, yi = poly[i]
@@ -114,11 +124,18 @@ class TemporalEventEngine:
         self._last_analyzed_us: int | None = None
         self._occurrence_counter: dict[tuple[str, str], int] = {}
 
-    def _next_idempotency_key(self, track_id: str, event_type: EventType, geometry_id: str | None) -> str:
-        k = (f"{track_id}:{geometry_id or 'none'}", event_type.value)
+    def _next_idempotency_key(
+        self,
+        track_id: str,
+        event_type: EventType,
+        geometry_id: str | None,
+        geometry_revision: int | None = None,
+    ) -> str:
+        geom_part = f"{geometry_id or 'none'}@g{geometry_revision}" if geometry_revision is not None else (geometry_id or "none")
+        k = (f"{track_id}:{geom_part}", event_type.value)
         seq = self._occurrence_counter.get(k, 0) + 1
         self._occurrence_counter[k] = seq
-        return f"{self.session_id}:r{self.config.rule_revision}:{track_id}:{geometry_id or 'none'}:{event_type.value}:{seq}"
+        return f"{self.session_id}:r{self.config.rule_revision}:{track_id}:{geom_part}:{event_type.value}:{seq}"
 
     def _emit(
         self,
@@ -130,6 +147,7 @@ class TemporalEventEngine:
         reason: str = "",
         geometry_id: str | None = None,
         geometry_name: str | None = None,
+        geometry_revision: int | None = None,
     ) -> TemporalEventContract:
         mean_score = st.score_sum / max(1, st.hit_count)
         return TemporalEventContract(
@@ -150,10 +168,11 @@ class TemporalEventEngine:
             model_version=self.model_version,
             geometry_id=geometry_id,
             geometry_name=geometry_name,
+            geometry_revision=geometry_revision,
             coverage_status=coverage_status,
             gap_flag=gap_flag,
             reason=reason,
-            idempotency_key=self._next_idempotency_key(st.track_id, event_type, geometry_id),
+            idempotency_key=self._next_idempotency_key(st.track_id, event_type, geometry_id, geometry_revision),
         )
 
     def update(self, detections: list[Detection], source_us: int) -> list[TemporalEventContract]:
@@ -187,6 +206,7 @@ class TemporalEventEngine:
             seen_ids.add(tid)
             cx = (det.xyxy[0] + det.xyxy[2]) * 0.5
             cy = (det.xyxy[1] + det.xyxy[3]) * 0.5
+            bx, by = cx, det.xyxy[3]
 
             if tid not in self._tracks:
                 st = _TrackState(
@@ -200,6 +220,7 @@ class TemporalEventEngine:
                     score_max=det.confidence,
                     state="tentative",
                     last_center=(cx, cy),
+                    last_bottom_center=(bx, by),
                 )
                 self._tracks[tid] = st
                 if self.config.min_confirm_hits <= 1:
@@ -216,6 +237,7 @@ class TemporalEventEngine:
                 st.score_sum += det.confidence
                 st.score_max = max(st.score_max, det.confidence)
                 st.last_center = (cx, cy)
+                st.last_bottom_center = (bx, by)
 
                 if class_changed and st.state in ("visible", "missing"):
                     self._reconcile_class_change(st, prev_center, source_us)
@@ -294,19 +316,28 @@ class TemporalEventEngine:
         source_us: int,
     ) -> list[TemporalEventContract]:
         events: list[TemporalEventContract] = []
-        cx, cy = curr_center
 
         for zone in self.zones:
+            if not zone.enabled:
+                continue
             if zone.classes and st.object_class not in zone.classes:
                 continue
             poly = [(p.x, p.y) for p in zone.points]
-            inside = _point_in_polygon(cx, cy, poly)
+            ax, ay = st.last_bottom_center if zone.anchor_policy == "bottom_center" else curr_center
+            inside = _point_in_polygon(ax, ay, poly)
             was_inside = zone.id in st.active_zones
 
             if inside and not was_inside:
-                if source_us >= st.zone_cooldown_until.get(zone.id, 0):
+                st.zone_exit_streak[zone.id] = 0
+                streak = st.zone_enter_streak.get(zone.id, 0) + 1
+                st.zone_enter_streak[zone.id] = streak
+                first_us = st.zone_enter_first_us.setdefault(zone.id, source_us)
+                dwell_ok = (source_us - first_us) >= (zone.min_dwell_ms * 1000)
+                if streak >= zone.confirm_samples and dwell_ok and source_us >= st.zone_cooldown_until.get(zone.id, 0):
                     st.active_zones.add(zone.id)
                     st.zone_entered_us[zone.id] = source_us
+                    st.zone_enter_streak[zone.id] = 0
+                    st.zone_enter_first_us.pop(zone.id, None)
                     events.append(
                         self._emit(
                             st,
@@ -314,22 +345,35 @@ class TemporalEventEngine:
                             confirmation_us=source_us,
                             geometry_id=zone.id,
                             geometry_name=zone.name,
+                            geometry_revision=zone.revision,
                             reason="zone_entry",
                         )
                     )
             elif not inside and was_inside:
-                st.active_zones.discard(zone.id)
-                st.zone_cooldown_until[zone.id] = source_us + self.config.zone_cooldown_us
-                events.append(
-                    self._emit(
-                        st,
-                        EventType.OBJECT_EXITED_ZONE,
-                        confirmation_us=source_us,
-                        geometry_id=zone.id,
-                        geometry_name=zone.name,
-                        reason="zone_exit",
+                st.zone_enter_streak[zone.id] = 0
+                st.zone_enter_first_us.pop(zone.id, None)
+                streak = st.zone_exit_streak.get(zone.id, 0) + 1
+                st.zone_exit_streak[zone.id] = streak
+                if streak >= zone.confirm_samples:
+                    st.active_zones.discard(zone.id)
+                    st.zone_exit_streak[zone.id] = 0
+                    st.zone_cooldown_until[zone.id] = source_us + self.config.zone_cooldown_us
+                    events.append(
+                        self._emit(
+                            st,
+                            EventType.OBJECT_EXITED_ZONE,
+                            confirmation_us=source_us,
+                            geometry_id=zone.id,
+                            geometry_name=zone.name,
+                            geometry_revision=zone.revision,
+                            reason="zone_exit",
+                        )
                     )
-                )
+            elif inside and was_inside:
+                st.zone_exit_streak[zone.id] = 0
+            else:
+                st.zone_enter_streak[zone.id] = 0
+                st.zone_enter_first_us.pop(zone.id, None)
 
         for line in self.lines:
             if line.classes and st.object_class not in line.classes:

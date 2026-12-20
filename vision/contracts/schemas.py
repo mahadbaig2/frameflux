@@ -1,6 +1,7 @@
 """Versioned data contracts for FrameFlux real-time vision and control planes."""
 from __future__ import annotations
 
+import math
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Literal
@@ -131,6 +132,7 @@ class TemporalEventContract(BaseModel):
     model_version: str = Field(min_length=1)
     geometry_id: str | None = None
     geometry_name: str | None = None
+    geometry_revision: int | None = Field(default=None, ge=1)
     coverage_status: CoverageStatus = CoverageStatus.COVERED
     gap_flag: bool = False
     reason: str = ""
@@ -167,14 +169,112 @@ class NormalizedPoint(BaseModel):
     y: float = Field(ge=0.0, le=1.0)
 
 
+ZoneKind = Literal["receiving", "staging", "aisle", "loading_bay", "dispatch", "emergency_exit", "general"]
+AnchorPolicy = Literal["bottom_center", "center"]
+BoundaryPolicy = Literal["inclusive_edge"]
+
+_EPS = 1e-9
+
+
+def _orient(ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> float:
+    return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+
+
+def _on_segment(ax: float, ay: float, bx: float, by: float, px: float, py: float, eps: float = _EPS) -> bool:
+    if abs(_orient(ax, ay, bx, by, px, py)) > eps:
+        return False
+    return (
+        min(ax, bx) - eps <= px <= max(ax, bx) + eps
+        and min(ay, by) - eps <= py <= max(ay, by) + eps
+    )
+
+
+def _segments_cross_or_touch(
+    a1: tuple[float, float],
+    a2: tuple[float, float],
+    b1: tuple[float, float],
+    b2: tuple[float, float],
+) -> bool:
+    o1 = _orient(a1[0], a1[1], a2[0], a2[1], b1[0], b1[1])
+    o2 = _orient(a1[0], a1[1], a2[0], a2[1], b2[0], b2[1])
+    o3 = _orient(b1[0], b1[1], b2[0], b2[1], a1[0], a1[1])
+    o4 = _orient(b1[0], b1[1], b2[0], b2[1], a2[0], a2[1])
+    if ((o1 > _EPS and o2 < -_EPS) or (o1 < -_EPS and o2 > _EPS)) and (
+        (o3 > _EPS and o4 < -_EPS) or (o3 < -_EPS and o4 > _EPS)
+    ):
+        return True
+    return (
+        _on_segment(a1[0], a1[1], a2[0], a2[1], b1[0], b1[1])
+        or _on_segment(a1[0], a1[1], a2[0], a2[1], b2[0], b2[1])
+        or _on_segment(b1[0], b1[1], b2[0], b2[1], a1[0], a1[1])
+        or _on_segment(b1[0], b1[1], b2[0], b2[1], a2[0], a2[1])
+    )
+
+
+def validate_polygon_points(points: list[NormalizedPoint]) -> list[NormalizedPoint]:
+    """Validate >=3 distinct vertices, finite [0, 1] coords, positive area, and no self-intersection."""
+    if len(points) < 3:
+        raise ValueError("Polygon requires at least 3 vertices")
+    coords: list[tuple[float, float]] = []
+    for pt in points:
+        if not (math.isfinite(pt.x) and math.isfinite(pt.y)):
+            raise ValueError("Polygon coordinates must be finite")
+        coords.append((pt.x, pt.y))
+
+    distinct: list[tuple[float, float]] = []
+    for x, y in coords:
+        if not any(abs(x - dx) <= _EPS and abs(y - dy) <= _EPS for dx, dy in distinct):
+            distinct.append((x, y))
+    if len(distinct) < 3:
+        raise ValueError("Polygon requires at least 3 distinct vertices")
+
+    n = len(coords)
+    for i in range(n):
+        p1 = coords[i]
+        p2 = coords[(i + 1) % n]
+        if abs(p1[0] - p2[0]) <= _EPS and abs(p1[1] - p2[1]) <= _EPS:
+            raise ValueError("Polygon must not contain consecutive duplicate vertices")
+
+    area2 = sum(
+        coords[i][0] * coords[(i + 1) % n][1] - coords[(i + 1) % n][0] * coords[i][1]
+        for i in range(n)
+    )
+    if abs(area2) * 0.5 <= 1e-8:
+        raise ValueError("Polygon area must be positive")
+
+    for i in range(n):
+        a1 = coords[i]
+        a2 = coords[(i + 1) % n]
+        for j in range(i + 1, n):
+            if j == i or (j + 1) % n == i or (i + 1) % n == j:
+                continue
+            b1 = coords[j]
+            b2 = coords[(j + 1) % n]
+            if _segments_cross_or_touch(a1, a2, b1, b2):
+                raise ValueError("Polygon edges must not self-intersect")
+
+    return points
+
+
 class ZoneConfig(BaseModel):
     """Polygon zone in normalized [0, 1] coordinates."""
 
     id: str = Field(min_length=1)
     name: str = Field(min_length=1, max_length=100)
+    kind: ZoneKind = "general"
+    revision: int = Field(default=1, ge=1)
+    enabled: bool = True
     points: list[NormalizedPoint] = Field(min_length=3)
     classes: list[str] = Field(default_factory=list)
     min_dwell_ms: int = Field(default=0, ge=0)
+    confirm_samples: int = Field(default=1, ge=1, le=20)
+    anchor_policy: AnchorPolicy = "bottom_center"
+    boundary_policy: BoundaryPolicy = "inclusive_edge"
+
+    @field_validator("points")
+    @classmethod
+    def check_polygon(cls, v: list[NormalizedPoint]) -> list[NormalizedPoint]:
+        return validate_polygon_points(v)
 
 
 class LineConfig(BaseModel):

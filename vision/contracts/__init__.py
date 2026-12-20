@@ -1,5 +1,7 @@
 """Versioned contracts for FrameFlux."""
 from .schemas import (
+    AnchorPolicy,
+    BoundaryPolicy,
     CoverageStatus,
     Detection,
     EventType,
@@ -11,9 +13,13 @@ from .schemas import (
     TemporalEventContract,
     TimeBase,
     ZoneConfig,
+    ZoneKind,
+    validate_polygon_points,
 )
 
 __all__ = [
+    "AnchorPolicy",
+    "BoundaryPolicy",
     "CoverageStatus",
     "Detection",
     "EventType",
@@ -25,4 +31,6 @@ __all__ = [
     "TemporalEventContract",
     "TimeBase",
     "ZoneConfig",
+    "ZoneKind",
+    "validate_polygon_points",
 ]

@@ -179,13 +179,13 @@ records:
     depends_on: [D.1, OP.4]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: in_progress
     acceptance: ["Persisted zone revisions and geometry tests"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §20.1"
+    artifacts: ["backend/migrations/versions/c2d3e4f5a6b7_source_zone_revisions.py", "backend/app/streams/zones.py", "vision/tests/test_zone_geometry.py", "backend/tests/test_d2_zones.py", "docs/warehouse/milestones/D.2.md"]
+    evidence_commit: "work/warehouse-d2"
+    decision_ref: "Spec §8, §20.1 (D.2 persistence, geometry validation, boundary/anchor rules complete; awaiting OP.4 for S3 closure)"
     blocker: null
-    next_action: "Wait for D.1."
+    next_action: "Proceed to D.3 and close OP.4 at S3."
 
   - id: D.3
     track: SYS

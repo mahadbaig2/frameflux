@@ -553,6 +553,7 @@ class SessionManager:
                     model_version=ev.model_version,
                     geometry_id=ev.geometry_id,
                     geometry_name=ev.geometry_name,
+                    geometry_revision=ev.geometry_revision,
                     coverage_status=ev.coverage_status.value,
                     gap_flag=ev.gap_flag,
                     reason=ev.reason,
