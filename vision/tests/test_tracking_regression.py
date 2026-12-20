@@ -213,7 +213,7 @@ def test_stationary_object_stable_track_and_no_false_exit() -> None:
         session_id=uuid4(),
         detector=ScriptedDetector(seq),
         display_threshold=0.25,
-        rule_config=TemporalRuleConfig(min_confirm_hits=2),
+        rule_config=TemporalRuleConfig(min_confirm_hits=2, require_prior_outside_for_entry=False),
     )
     engine.event_engine.zones = [zone]
 
@@ -285,7 +285,7 @@ def test_epoch_reset_on_reconnect_isolates_tracks_and_interrupts_without_false_e
         session_id=uuid4(),
         detector=ScriptedDetector(seq),
         display_threshold=0.25,
-        rule_config=TemporalRuleConfig(min_confirm_hits=1),
+        rule_config=TemporalRuleConfig(min_confirm_hits=1, require_prior_outside_for_entry=False),
     )
     engine.event_engine.zones = [zone]
 
@@ -339,7 +339,7 @@ def test_analyzed_empty_frame_vs_missing_coverage_gap_and_no_false_exit() -> Non
         session_id=uuid4(),
         detector=ScriptedDetector(seq),
         display_threshold=0.25,
-        rule_config=TemporalRuleConfig(min_confirm_hits=1, gap_threshold_us=1_500_000),
+        rule_config=TemporalRuleConfig(min_confirm_hits=1, gap_threshold_us=1_500_000, require_prior_outside_for_entry=False),
     )
     engine.event_engine.zones = [zone]
 

@@ -17,10 +17,25 @@ import numpy as np
 from fastapi import WebSocket
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core import settings
-from backend.app.database import AsyncSessionLocal, EventEvidence, StreamSession, TemporalEvent, VideoSource
+from backend.app.database import (
+    AsyncSessionLocal,
+    CoverageInterval,
+    EventEvidence,
+    Recording,
+    StreamSession,
+    TemporalEvent,
+    VideoSource,
+)
 from backend.app.media.contracts import FramePacket
+from backend.app.media.timestamps import (
+    TimestampMappingError,
+    ensure_utc,
+    recording_offset_to_capture_at,
+    timedelta_to_us,
+)
 from backend.app.memory import EMBEDDING_MODEL_ID, compute_image_embedding
 from vision.contracts import (
     LineConfig,
@@ -64,6 +79,8 @@ class ManagedSession:
     in_flight: bool = False
     last_source_us: int = -1
     epoch_id: UUID | None = None
+    epoch_origin_utc: datetime | None = None
+    clock_quality: str = "unknown"
     frame_seq: int = 0
     dropped_frames: int = 0
     skipped_frames: int = 0
@@ -289,6 +306,7 @@ class SessionManager:
                 if closed_events:
                     await self._persist_events(managed, closed_events, frame_rgb=None)
             managed.epoch_id = packet.epoch_id
+            managed.epoch_origin_utc = None
             managed.last_source_us = -1
             managed.frame_seq = 0
 
@@ -298,6 +316,7 @@ class SessionManager:
 
         managed.last_source_us = packet.source_pts_us
         managed.frame_seq = packet.seq
+        managed.clock_quality = packet.clock_quality.value
         frame_in = packet.to_frame_input(managed.session_id)
 
         if managed.pending is not None:
@@ -529,14 +548,100 @@ class SessionManager:
                 managed.persistence_retries += 1
                 await asyncio.sleep(0.1 * 2**attempt)
 
+    async def _resolve_epoch_origin(
+        self,
+        db: AsyncSession,
+        managed: ManagedSession,
+        stream_id: str,
+        epoch_str: str,
+        all_recs: list[Recording],
+    ) -> datetime | None:
+        """Return an explicit UTC epoch origin tied to the event's offset clock, or None if unverified."""
+        if managed.epoch_origin_utc is not None and str(managed.epoch_id or "") == epoch_str:
+            return ensure_utc(managed.epoch_origin_utc)
+
+        # Persisted archive segment 0 (000000.mp4) or segment-0 gap row explicitly anchors archive epoch time zero.
+        for rec in all_recs:
+            if rec.storage_key.endswith("/000000.mp4"):
+                return ensure_utc(rec.capture_start)
+
+        seg0_gap = await db.scalar(
+            select(CoverageInterval.start_at).where(
+                CoverageInterval.source_id == stream_id,
+                CoverageInterval.epoch_id == epoch_str,
+                CoverageInterval.canonical_key == f"gap:{stream_id}:{epoch_str}:0",
+            )
+        )
+        if seg0_gap is not None:
+            return ensure_utc(seg0_gap)
+        return None
+
+    async def _resolve_capture_provenance(
+        self,
+        db: AsyncSession,
+        managed: ManagedSession,
+        ev: TemporalEventContract,
+        epoch_str: str | None,
+    ) -> tuple[datetime | None, str | None, str]:
+        fallback_cq = ev.clock_quality if ev.clock_quality != "unknown" else managed.clock_quality
+        if not epoch_str or ev.confirmation_us < 0:
+            return None, None, fallback_cq
+
+        all_recs = list(
+            (
+                await db.execute(
+                    select(Recording)
+                    .where(
+                        Recording.source_id == str(ev.stream_id),
+                        Recording.epoch_id == epoch_str,
+                    )
+                    .order_by(Recording.capture_start.asc())
+                )
+            ).scalars().all()
+        )
+        if not all_recs:
+            return None, None, fallback_cq
+
+        epoch_origin = await self._resolve_epoch_origin(db, managed, str(ev.stream_id), epoch_str, all_recs)
+        if epoch_origin is None:
+            return None, None, fallback_cq
+
+        matches: list[tuple[Recording, int]] = []
+        for rec in all_recs:
+            if rec.status != "ready" or rec.capture_end is None or rec.duration_us <= 0:
+                continue
+            if (rec.clock_quality or "unknown") == "unknown":
+                continue
+            seg_start_us = timedelta_to_us(ensure_utc(rec.capture_start) - epoch_origin)
+            seg_end_us = seg_start_us + rec.duration_us
+            if seg_start_us <= ev.confirmation_us < seg_end_us:
+                matches.append((rec, ev.confirmation_us - seg_start_us))
+
+        if len(matches) != 1:
+            return None, None, fallback_cq
+
+        rec, seg_local_offset_us = matches[0]
+        try:
+            mapped = recording_offset_to_capture_at(rec, seg_local_offset_us)
+        except TimestampMappingError:
+            return None, None, fallback_cq
+        return mapped.capture_at, mapped.recording_id, mapped.clock_quality
+
     async def _write_events(self, managed, events, frame_rgb):
         expires_at = datetime.now(UTC) + timedelta(days=settings.event_retention_days)
         async with AsyncSessionLocal() as db:
             for ev in events:
+                epoch_str = (
+                    str(ev.epoch_id)
+                    if ev.epoch_id is not None
+                    else (str(managed.epoch_id) if managed.epoch_id is not None else None)
+                )
+                cap_at, rec_id, cq = await self._resolve_capture_provenance(db, managed, ev, epoch_str)
                 row = TemporalEvent(
                     id=str(ev.event_id),
                     stream_id=str(ev.stream_id),
                     session_id=str(ev.session_id),
+                    epoch_id=epoch_str,
                     source_name=managed.source_name,
                     track_id=ev.track_id,
                     event_type=ev.event_type.value,
@@ -544,6 +649,9 @@ class SessionManager:
                     first_observed_us=ev.first_observed_us,
                     last_observed_us=ev.last_observed_us,
                     confirmation_us=ev.confirmation_us,
+                    capture_at=cap_at,
+                    recording_id=rec_id,
+                    clock_quality=cq,
                     committed_at=ev.committed_at,
                     hit_count=ev.hit_count,
                     confidence_mean=ev.confidence_mean,

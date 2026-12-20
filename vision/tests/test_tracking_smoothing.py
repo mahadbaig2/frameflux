@@ -147,7 +147,12 @@ def test_temporal_engine_visible_correction_invalidates_incompatible_zone_withou
         session_id=uuid4(),
         model_id="warehouse-loco",
         model_version="test",
-        config=TemporalRuleConfig(min_confirm_hits=1, zone_cooldown_us=0, line_cooldown_us=0),
+        config=TemporalRuleConfig(
+            min_confirm_hits=1,
+            zone_cooldown_us=0,
+            line_cooldown_us=0,
+            require_prior_outside_for_entry=False,
+        ),
         zones=[pallet_zone, agnostic_zone],
         lines=[gate_line],
     )

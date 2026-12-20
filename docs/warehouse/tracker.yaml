@@ -179,13 +179,13 @@ records:
     depends_on: [D.1, OP.4]
     optional_depends_on: []
     owner: engineering
-    status: in_progress
+    status: passed
     acceptance: ["Persisted zone revisions and geometry tests"]
     artifacts: ["backend/migrations/versions/c2d3e4f5a6b7_source_zone_revisions.py", "backend/app/streams/zones.py", "vision/tests/test_zone_geometry.py", "backend/tests/test_d2_zones.py", "docs/warehouse/milestones/D.2.md"]
-    evidence_commit: "work/warehouse-d2"
-    decision_ref: "Spec §8, §20.1 (D.2 persistence, geometry validation, boundary/anchor rules complete; awaiting OP.4 for S3 closure)"
+    evidence_commit: "9b7ae8b69a764229981ccb59a39c51c0634a6582"
+    decision_ref: "Spec §8, §20.1 (PR #5 merge 090f0077ec5b8293698f8d2ecc2fce420aac023a; S3 gate remains pending)"
     blocker: null
-    next_action: "Proceed to D.3 and close OP.4 at S3."
+    next_action: "Proceed to D.3 and D.4; close OP.4 at S3."
 
   - id: D.3
     track: SYS
@@ -193,13 +193,13 @@ records:
     depends_on: [D.2, ML.6, OP.4]
     optional_depends_on: [VL.3]
     owner: engineering
-    status: not_started
+    status: in_progress
     acceptance: ["Event replay, idempotency, and provenance"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §20.1 (VL.3 optional VLM co-requisite)"
+    artifacts: ["backend/migrations/versions/d3e4f5a6b7c8_temporal_event_provenance.py", "vision/tests/test_d3_temporal_semantics.py", "backend/tests/test_d3_events.py", "docs/warehouse/milestones/D.3.md"]
+    evidence_commit: "work/warehouse-d3"
+    decision_ref: "Spec §8, §20.1 (D.3 transitions, retry safety, and provenance complete; S3 remains pending ML.6 dense event labels and OP.4 D.4 observations)"
     blocker: null
-    next_action: "Wait for D.2."
+    next_action: "Proceed to D.4 (visual_observations) and close S3 once ML.6/OP.4 complete."
 
   - id: D.4
     track: SYS
@@ -670,13 +670,13 @@ records:
     depends_on: [D.1]
     optional_depends_on: []
     owner: ml
-    status: not_started
+    status: in_progress
     acceptance: ["IDF1/HOTA, ID switches, event precision/recall"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §19.4"
-    blocker: null
-    next_action: "Wait for D.1."
+    artifacts: ["docs/warehouse/milestones/D.1.md", "docs/warehouse/milestones/D.3.md", "vision/tests/test_d3_temporal_semantics.py"]
+    evidence_commit: "work/warehouse-d3"
+    decision_ref: "Spec §19.4 (D.1 tracking ablation + D.3 synthetic event timing/semantics verified; full IDF1/HOTA & event P/R await dense multi-frame labels)"
+    blocker: "Dense multi-frame trajectory and zone-crossing labels not yet provisioned"
+    next_action: "Compute dense IDF1/HOTA and +/-1s event precision/recall once CVAT/ML.3 labels land."
 
   - id: ML.7
     track: ML
@@ -924,13 +924,13 @@ records:
     depends_on: [OP.3]
     optional_depends_on: []
     owner: ops
-    status: not_started
+    status: in_progress
     acceptance: ["Detector/tracker/event versions persisted on observations"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §19.8"
+    artifacts: ["backend/migrations/versions/c2d3e4f5a6b7_source_zone_revisions.py", "backend/migrations/versions/d3e4f5a6b7c8_temporal_event_provenance.py", "docs/warehouse/milestones/D.3.md"]
+    evidence_commit: "work/warehouse-d3"
+    decision_ref: "Spec §19.8 (D.2 geometry_revision and D.3 epoch_id/clock_quality/capture_at/recording_id persisted on temporal_events; D.4 visual_observations next)"
     blocker: null
-    next_action: "Wait for OP.3."
+    next_action: "Add visual_observations table and crop provenance in D.4."
 
   - id: OP.5
     track: OPS
