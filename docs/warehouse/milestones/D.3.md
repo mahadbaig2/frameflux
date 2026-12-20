@@ -32,11 +32,25 @@ Environment: Windows (`win32`), Python `3.12.16`, PostgreSQL 17 (`pgvector/pgvec
 
 ---
 
-## 3. Provenance, Retries & Handoff to `D.4`
+## 3. `confirmation_us` Trace, Segment Provenance & Handoff to `D.4`
 
+### 3.1 `confirmation_us` Origin by Source & Archive Epoch Correlation
+| Source / Ingestion Path | `confirmation_us` Origin | `epoch_id` | Live vs. Archive Correlation |
+|---|---|---|---|
+| `file` / `demo` (`SessionManager.consume`) | `FILE_PTS` (`round(position * 1_000_000)`) | `None` | No `ArchiveRecorder` epoch; unresolved (`recording_id=None`, `capture_at=None`) |
+| HTTP/WS (`submit_frame` / `process_frame_sync`) | Caller-supplied `source_us` | `None` | No `ArchiveRecorder` epoch; unresolved (`recording_id=None`, `capture_at=None`) |
+| `live` LiveKit (`SessionManager.consume`) | `LIVE_RELATIVE` monotonic delta | `None` | No `ArchiveRecorder` epoch; unresolved (`recording_id=None`, `capture_at=None`) |
+| RTSP Live (`RtspFrameSource` -> `submit_packet`) | `source_pts_us` relative to `RtspFrameSource` epoch origin | `RtspFrameSource.epoch_id` | `ArchiveRecorder` runs an independent FFmpeg `-f segment -reset_timestamps 1` process with its own `epoch_id = uuid4()` (`recorder.py:299`); **cannot be correlated** without a verified cross-epoch mapping -> stays unresolved |
+| Archive Epoch Replay / Reprocessing | Epoch-relative `source_us` from `epoch_origin = min(Recording.capture_start, CoverageInterval.start_at)` | `Recording.epoch_id` | Resolved via half-open segment bounds `[seg_start_us, seg_end_us)` and segment-local offset `confirmation_us - seg_start_us` |
+
+### 3.2 Segment-Local Mapping & Expected vs. Observed Fixture Evidence (`timestamp_marker.mp4`)
 - **Additive Migration (`d3e4f5a6b7c8`):** Adds `epoch_id` (`VARCHAR(36)`, indexed), `clock_quality` (`VARCHAR(32)`, server default `"unknown"`), `capture_at` (`TIMESTAMPTZ`, nullable), and `recording_id` (`VARCHAR(36)`, nullable) to `temporal_events`.
-- **B.4 Capture Mapping (`SessionManager._resolve_capture_provenance`):** Resolves `capture_at` and `recording_id` via `recording_offset_to_capture_at` only when a `ready` `Recording` matches `(stream_id, epoch_id)` with known `clock_quality != "unknown"` and `0 <= confirmation_us <= duration_us`. Otherwise `capture_at = None`, `recording_id = None`, and `confirmation_us` + `clock_quality` are preserved (never substituting `committed_at`).
-- **Handoff to `D.4`:** `D.4` (`visual_observations`) will link observations to `TemporalEvent.id`, `session_id`, `epoch_id`, `track_id`, `confirmation_us`, `capture_at`, `recording_id`, and `(geometry_id, geometry_revision)` without fabricating foreign keys before `visual_observations` exists.
+- **Segment-Local Resolver (`SessionManager._resolve_capture_provenance`):** Queries all `Recording` and `CoverageInterval` rows for `(stream_id, epoch_id)`, computes `epoch_origin`, checks half-open `[seg_start_us, seg_end_us)` across `ready` segments with known `clock_quality != "unknown"`, requires a unique match (`len(matches) == 1`), and calls `recording_offset_to_capture_at(rec, confirmation_us - seg_start_us)`.
+- **Timestamp Fixture Verification (`test_event_to_recording_segment_bounds_gaps_and_live_epoch_mismatch`, `timestamp_marker.mp4` split into `seg0` `[0..6.0 s)` and `seg1` `[6.0..10.0 s)`):**
+  - Event in 2nd `ready` segment (`confirmation_us = 7_000_000`): expected & observed `recording_id = seg1_id`, `seg_local_offset_us = 1_000_000`, `capture_at = t0 + 7.0 s`; `/api/v1/recordings/{seg1_id}/frame?capture_at=...` decoded the **yellow** (`6.0–8.0 s`) marker (`r > 180, g > 180, b < 80`).
+  - Event on exact boundary (`confirmation_us = info0.duration_us`): half-open bounds assigned `recording_id = seg1_id`, `seg_local_offset_us = 0`, `capture_at = seg0_end`.
+  - Event in gap (`5_000_000` between `[0..4 s)` and `[8..12 s)`), unavailable segment (`status="failed"`), and live epoch mismatch (`live_epoch != archive_epoch`): all remained unresolved (`recording_id = None`, `capture_at = None`) with `confirmation_us` and `clock_quality = "synthetic_replay"` preserved.
+- **Handoff to `D.4`:** `D.4` (`visual_observations`) can safely consume finalized `ready` `Recording`s (and events with resolved `recording_id` + `capture_at`) to extract archive-backed crops, while leaving unresolved live events without fabricated recording links.
 
 ---
 
@@ -46,7 +60,7 @@ Environment: Windows (`win32`), Python `3.12.16`, PostgreSQL 17 (`pgvector/pgvec
 |---|---|---|
 | Alembic Single Head | `.\.venv\Scripts\alembic.exe heads` | `d3e4f5a6b7c8 (head)` |
 | PostgreSQL 17 Live Upgrade | `alembic upgrade head` on disposable `d3_mig_test` (`127.0.0.1:55433`) | Passed (`epoch_id`, `clock_quality`, `capture_at`, `recording_id`, `geometry_revision` verified) |
-| D.3 Temporal, Provenance, Retry & SKU47 Suite | `.\.venv\Scripts\python.exe -m pytest vision/tests/test_d3_temporal_semantics.py backend/tests/test_d3_events.py backend/tests/test_warehouse.py backend/tests/test_d2_zones.py -v` | **`13 passed`** (startup-inside, legacy compat, occlusion near exit, stationary/resumed, `OperationalError` retry, duplicate replay, B.4 `capture_at`, `SKU47` match + `206` Range playback + `SKU48` no-match) |
+| D.3 Temporal, Provenance, Retry & SKU47 Suite | `.\.venv\Scripts\python.exe -m pytest vision/tests/test_d3_temporal_semantics.py backend/tests/test_d3_events.py backend/tests/test_warehouse.py backend/tests/test_d2_zones.py -v` | **`14 passed`** (startup-inside, legacy compat, occlusion near exit, stationary/resumed, `OperationalError` retry, duplicate replay, multi-segment half-open bounds + `timestamp_marker.mp4` verification, gap/unavailable/live-epoch unresolved, `SKU47` match + `206` Range playback + `SKU48` no-match) |
 | Vision Regression Suite | `.\.venv\Scripts\python.exe -m pytest vision/tests/ -q` | **`50 passed, 1 skipped`** (live Roboflow endpoint test skipped without `FRAMEFLUX_ROBOFLOW_TEST_ENDPOINT`) |
 | Registry, Lint & Diff | `.\.venv\Scripts\python.exe scripts/validate_warehouse_registry.py` + `ruff check` + `git diff --check` | Passed (`0` cycles, clean lint & diff) |
 

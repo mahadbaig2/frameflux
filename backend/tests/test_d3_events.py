@@ -309,3 +309,302 @@ def test_sku47_replay_no_match_sku48_and_range_playback(tmp_path, monkeypatch) -
             json={"source_id": source_id, "from_zone_id": "A", "to_zone_id": "B", "question": "When did the SKU48 items move?"},
         ).json()
         assert res48["matches"] == []
+
+
+def test_event_to_recording_segment_bounds_gaps_and_live_epoch_mismatch(tmp_path, monkeypatch) -> None:
+    from io import BytesIO
+    from pathlib import Path
+
+    from PIL import Image
+
+    from backend.app.media import playback as playback_mod
+    from backend.app.media.archive import probe_segment
+
+    marker_path = Path(".models/warehouse/timestamp_marker.mp4")
+    assert marker_path.exists(), "timestamp_marker.mp4 fixture required"
+
+    stream_id = uuid4()
+    session_id = uuid4()
+    archive_epoch = uuid4()
+    live_epoch = uuid4()
+
+    rec_dir = tmp_path / "recordings"
+    seg_dir = rec_dir / str(stream_id) / str(archive_epoch)
+    seg_dir.mkdir(parents=True, exist_ok=True)
+    seg0_path = seg_dir / "000000.mp4"
+    seg1_path = seg_dir / "000001.mp4"
+
+    # Split timestamp_marker.mp4 into two 4.0s segments: [0..4s) and [4..8s)
+    with av.open(str(marker_path)) as src:
+        in_stream = src.streams.video[0]
+        tb = in_stream.time_base
+        out0 = av.open(str(seg0_path), "w")
+        st0 = out0.add_stream_from_template(in_stream)
+        out1 = av.open(str(seg1_path), "w")
+        st1 = out1.add_stream_from_template(in_stream)
+        for pkt in src.demux(video=0):
+            if pkt.dts is None or pkt.pts is None:
+                continue
+            pts_s = float(pkt.pts * tb)
+            if pts_s < 6.0 - 1e-6:
+                pkt.stream = st0
+                out0.mux(pkt)
+            else:
+                pkt.stream = st1
+                out1.mux(pkt)
+        out0.close()
+        out1.close()
+
+    info0 = probe_segment(seg0_path)
+    info1 = probe_segment(seg1_path)
+    t0 = datetime(2026, 12, 21, 0, 0, 0, tzinfo=UTC)
+    seg0_end = t0 + timedelta(microseconds=info0.duration_us)
+    seg1_end = seg0_end + timedelta(microseconds=info1.duration_us)
+
+    monkeypatch.setattr(
+        playback_mod,
+        "settings",
+        type("S", (), {"recordings_dir": rec_dir})(),
+    )
+
+    with TestClient(app) as client:
+        seg0_id = str(uuid4())
+        seg1_id = str(uuid4())
+        gap_epoch = uuid4()
+        unavail_epoch = uuid4()
+
+        async def _seed() -> None:
+            async with AsyncSessionLocal() as db:
+                db.add(VideoSource(id=str(stream_id), name="Marker Cam", source_type="rtsp"))
+                await db.flush()
+                db.add(StreamSession(id=str(session_id), source_id=str(stream_id), status="running"))
+                db.add_all([
+                    Recording(
+                        id=seg0_id,
+                        source_id=str(stream_id),
+                        epoch_id=str(archive_epoch),
+                        storage_key=f"{stream_id}/{archive_epoch}/000000.mp4",
+                        capture_start=t0,
+                        capture_end=seg0_end,
+                        origin_pts_us=info0.origin_pts_us,
+                        duration_us=info0.duration_us,
+                        clock_quality="synthetic_replay",
+                        status="ready",
+                    ),
+                    Recording(
+                        id=seg1_id,
+                        source_id=str(stream_id),
+                        epoch_id=str(archive_epoch),
+                        storage_key=f"{stream_id}/{archive_epoch}/000001.mp4",
+                        capture_start=seg0_end,
+                        capture_end=seg1_end,
+                        origin_pts_us=info1.origin_pts_us,
+                        duration_us=info1.duration_us,
+                        clock_quality="synthetic_replay",
+                        status="ready",
+                    ),
+                    # Gap epoch: seg0 [0..4s), missing [4..8s), seg2 [8..12s)
+                    Recording(
+                        id=str(uuid4()),
+                        source_id=str(stream_id),
+                        epoch_id=str(gap_epoch),
+                        storage_key=f"{stream_id}/{gap_epoch}/000000.mp4",
+                        capture_start=t0,
+                        capture_end=t0 + timedelta(seconds=4),
+                        duration_us=4_000_000,
+                        clock_quality="synthetic_replay",
+                        status="ready",
+                    ),
+                    Recording(
+                        id=str(uuid4()),
+                        source_id=str(stream_id),
+                        epoch_id=str(gap_epoch),
+                        storage_key=f"{stream_id}/{gap_epoch}/000002.mp4",
+                        capture_start=t0 + timedelta(seconds=8),
+                        capture_end=t0 + timedelta(seconds=12),
+                        duration_us=4_000_000,
+                        clock_quality="synthetic_replay",
+                        status="ready",
+                    ),
+                    # Unavailable segment (status='failed')
+                    Recording(
+                        id=str(uuid4()),
+                        source_id=str(stream_id),
+                        epoch_id=str(unavail_epoch),
+                        storage_key=f"{stream_id}/{unavail_epoch}/000000.mp4",
+                        capture_start=t0,
+                        capture_end=t0 + timedelta(seconds=4),
+                        duration_us=4_000_000,
+                        clock_quality="synthetic_replay",
+                        status="failed",
+                    ),
+                ])
+                await db.commit()
+
+        client.portal.call(_seed)
+
+        class _DummyEngine:
+            pass
+
+        mgr = SessionManager()
+        managed = ManagedSession(
+            stream_id=stream_id,
+            session_id=session_id,
+            source_name="Marker Cam",
+            model_id="mobilenet-ssd",
+            display_threshold=0.5,
+            target_fps=5.0,
+            save_evidence=False,
+            engine=_DummyEngine(),  # type: ignore[arg-type]
+            model_version="test",
+            epoch_id=archive_epoch,
+            clock_quality="synthetic_replay",
+        )
+
+        # 1. Event in 2nd ready segment (7.0s -> inside [6.0s, 10.0s) -> yellow 6-8s marker)
+        ev_seg1 = TemporalEventContract(
+            event_id=uuid4(),
+            stream_id=stream_id,
+            session_id=session_id,
+            epoch_id=archive_epoch,
+            track_id="1",
+            event_type=EventType.OBJECT_APPEARED,
+            object_class="forklift",
+            first_observed_us=7_000_000,
+            last_observed_us=7_000_000,
+            confirmation_us=7_000_000,
+            hit_count=1,
+            confidence_mean=0.9,
+            confidence_max=0.9,
+            model_id="mobilenet-ssd",
+            model_version="test",
+            clock_quality="synthetic_replay",
+            idempotency_key=f"{session_id}:seg1",
+        )
+        # 2. Event exactly on segment boundary (info0.duration_us -> half-open assigns to seg1 at offset 0)
+        ev_boundary = TemporalEventContract(
+            event_id=uuid4(),
+            stream_id=stream_id,
+            session_id=session_id,
+            epoch_id=archive_epoch,
+            track_id="2",
+            event_type=EventType.OBJECT_APPEARED,
+            object_class="pallet",
+            first_observed_us=info0.duration_us,
+            last_observed_us=info0.duration_us,
+            confirmation_us=info0.duration_us,
+            hit_count=1,
+            confidence_mean=0.9,
+            confidence_max=0.9,
+            model_id="mobilenet-ssd",
+            model_version="test",
+            clock_quality="synthetic_replay",
+            idempotency_key=f"{session_id}:boundary",
+        )
+        # 3a. Event in gap [4s, 8s) -> unresolved
+        ev_gap = TemporalEventContract(
+            event_id=uuid4(),
+            stream_id=stream_id,
+            session_id=session_id,
+            epoch_id=gap_epoch,
+            track_id="3",
+            event_type=EventType.OBJECT_APPEARED,
+            object_class="pallet",
+            first_observed_us=5_000_000,
+            last_observed_us=5_000_000,
+            confirmation_us=5_000_000,
+            hit_count=1,
+            confidence_mean=0.9,
+            confidence_max=0.9,
+            model_id="mobilenet-ssd",
+            model_version="test",
+            clock_quality="synthetic_replay",
+            idempotency_key=f"{session_id}:gap",
+        )
+        # 3b. Event in unavailable (status='failed') segment -> unresolved
+        ev_unavail = TemporalEventContract(
+            event_id=uuid4(),
+            stream_id=stream_id,
+            session_id=session_id,
+            epoch_id=unavail_epoch,
+            track_id="4",
+            event_type=EventType.OBJECT_APPEARED,
+            object_class="pallet",
+            first_observed_us=1_000_000,
+            last_observed_us=1_000_000,
+            confirmation_us=1_000_000,
+            hit_count=1,
+            confidence_mean=0.9,
+            confidence_max=0.9,
+            model_id="mobilenet-ssd",
+            model_version="test",
+            clock_quality="synthetic_replay",
+            idempotency_key=f"{session_id}:unavail",
+        )
+        # 4. Live event whose inference epoch_id differs from archive_epoch -> unresolved
+        ev_live_mismatch = TemporalEventContract(
+            event_id=uuid4(),
+            stream_id=stream_id,
+            session_id=session_id,
+            epoch_id=live_epoch,
+            track_id="5",
+            event_type=EventType.OBJECT_APPEARED,
+            object_class="forklift",
+            first_observed_us=1_000_000,
+            last_observed_us=1_000_000,
+            confirmation_us=1_000_000,
+            hit_count=1,
+            confidence_mean=0.9,
+            confidence_max=0.9,
+            model_id="mobilenet-ssd",
+            model_version="test",
+            clock_quality="synthetic_replay",
+            idempotency_key=f"{session_id}:live_mismatch",
+        )
+
+        client.portal.call(
+            mgr._persist_events,
+            managed,
+            [ev_seg1, ev_boundary, ev_gap, ev_unavail, ev_live_mismatch],
+            None,
+        )
+
+        async def _fetch() -> dict[str, TemporalEvent]:
+            async with AsyncSessionLocal() as db:
+                rows = (
+                    await db.execute(select(TemporalEvent).where(TemporalEvent.session_id == str(session_id)))
+                ).scalars().all()
+                return {r.idempotency_key: r for r in rows}
+
+        by_key = client.portal.call(_fetch)
+
+        r_seg1 = by_key[f"{session_id}:seg1"]
+        assert r_seg1.recording_id == seg1_id
+        assert r_seg1.capture_at is not None
+        assert r_seg1.capture_at.replace(tzinfo=UTC) == t0 + timedelta(microseconds=7_000_000)
+
+        # Verify decoded frame from seg1 at resolved capture_at shows the yellow (6-8s) marker
+        frame_resp = client.get(
+            f"/api/v1/recordings/{seg1_id}/frame",
+            params={"capture_at": r_seg1.capture_at.replace(tzinfo=UTC).isoformat()},
+        )
+        assert frame_resp.status_code == 200
+        img = Image.open(BytesIO(frame_resp.content))
+        r_px, g_px, b_px = img.getpixel((320, 180))
+        assert r_px > 180 and g_px > 180 and b_px < 80, f"Expected yellow 6-8s marker, got {(r_px, g_px, b_px)}"
+
+        r_bound = by_key[f"{session_id}:boundary"]
+        assert r_bound.recording_id == seg1_id
+        assert r_bound.capture_at is not None
+        assert r_bound.capture_at.replace(tzinfo=UTC) == seg0_end
+
+        for key, expected_us in [
+            (f"{session_id}:gap", 5_000_000),
+            (f"{session_id}:unavail", 1_000_000),
+            (f"{session_id}:live_mismatch", 1_000_000),
+        ]:
+            row = by_key[key]
+            assert row.recording_id is None
+            assert row.capture_at is None
+            assert row.confirmation_us == expected_us
+            assert row.clock_quality == "synthetic_replay"

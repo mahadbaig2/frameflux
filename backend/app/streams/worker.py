@@ -20,9 +20,22 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core import settings
-from backend.app.database import AsyncSessionLocal, EventEvidence, Recording, StreamSession, TemporalEvent, VideoSource
+from backend.app.database import (
+    AsyncSessionLocal,
+    CoverageInterval,
+    EventEvidence,
+    Recording,
+    StreamSession,
+    TemporalEvent,
+    VideoSource,
+)
 from backend.app.media.contracts import FramePacket
-from backend.app.media.timestamps import TimestampMappingError, recording_offset_to_capture_at
+from backend.app.media.timestamps import (
+    TimestampMappingError,
+    ensure_utc,
+    recording_offset_to_capture_at,
+    timedelta_to_us,
+)
 from backend.app.memory import EMBEDDING_MODEL_ID, compute_image_embedding
 from vision.contracts import (
     LineConfig,
@@ -541,21 +554,50 @@ class SessionManager:
         epoch_str: str | None,
     ) -> tuple[datetime | None, str | None, str]:
         fallback_cq = ev.clock_quality if ev.clock_quality != "unknown" else managed.clock_quality
-        if not epoch_str:
+        if not epoch_str or ev.confirmation_us < 0:
             return None, None, fallback_cq
-        rec = await db.scalar(
-            select(Recording)
-            .where(
-                Recording.source_id == str(ev.stream_id),
-                Recording.epoch_id == epoch_str,
-                Recording.status == "ready",
+
+        all_recs = (
+            await db.execute(
+                select(Recording)
+                .where(
+                    Recording.source_id == str(ev.stream_id),
+                    Recording.epoch_id == epoch_str,
+                )
+                .order_by(Recording.capture_start.asc())
             )
-            .order_by(Recording.capture_start.asc())
-        )
-        if rec is None or (rec.clock_quality or "unknown") == "unknown":
+        ).scalars().all()
+        if not all_recs:
             return None, None, fallback_cq
+
+        cov_starts = (
+            await db.execute(
+                select(CoverageInterval.start_at).where(
+                    CoverageInterval.source_id == str(ev.stream_id),
+                    CoverageInterval.epoch_id == epoch_str,
+                )
+            )
+        ).scalars().all()
+        origins = [ensure_utc(r.capture_start) for r in all_recs] + [ensure_utc(s) for s in cov_starts]
+        epoch_origin = min(origins)
+
+        matches: list[tuple[Recording, int]] = []
+        for rec in all_recs:
+            if rec.status != "ready" or rec.capture_end is None or rec.duration_us <= 0:
+                continue
+            if (rec.clock_quality or "unknown") == "unknown":
+                continue
+            seg_start_us = timedelta_to_us(ensure_utc(rec.capture_start) - epoch_origin)
+            seg_end_us = seg_start_us + rec.duration_us
+            if seg_start_us <= ev.confirmation_us < seg_end_us:
+                matches.append((rec, ev.confirmation_us - seg_start_us))
+
+        if len(matches) != 1:
+            return None, None, fallback_cq
+
+        rec, seg_local_offset_us = matches[0]
         try:
-            mapped = recording_offset_to_capture_at(rec, ev.confirmation_us)
+            mapped = recording_offset_to_capture_at(rec, seg_local_offset_us)
         except TimestampMappingError:
             return None, None, fallback_cq
         return mapped.capture_at, mapped.recording_id, mapped.clock_quality
