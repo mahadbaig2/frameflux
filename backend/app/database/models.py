@@ -277,14 +277,53 @@ class EmbeddingModelRecord(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
 
-class VisualVectorV1(Base):
-    """Fixed 512-dim pgvector store for E.1/E.3 semantic observations.
+class VisualSegment(Base):
+    """Fixed-window half-open archive segment for E.2 periodic scene indexing."""
 
-    `observation_id`, `segment_id`, and `recording_id` are logical references to
-    tables owned by D.4/E.2/B.3 (`visual_observations`, `visual_segments`, `recordings`);
-    foreign keys to those parent tables are deferred until their migrations land.
-    `source_id` enforces FK integrity against existing `video_sources.id`.
-    """
+    __tablename__ = "visual_segments"
+    __table_args__ = (
+        UniqueConstraint(
+            "recording_id",
+            "start_offset_us",
+            "end_offset_us",
+            "index_version",
+            name="uq_visual_segments_window",
+        ),
+        CheckConstraint(
+            "start_offset_us >= 0 AND end_offset_us > start_offset_us",
+            name="ck_visual_segments_offsets_pos",
+        ),
+        CheckConstraint("capture_end > capture_start", name="ck_visual_segments_capture_pos"),
+        Index("ix_visual_segments_source_capture", "source_id", "capture_start"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    segment_key: Mapped[str] = mapped_column(String(256), unique=True, nullable=False)
+    recording_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("recordings.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("video_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    epoch_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    start_offset_us: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    end_offset_us: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    capture_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    capture_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    index_version: Mapped[str] = mapped_column(String(128), nullable=False)
+    state: Mapped[str] = mapped_column(String(32), nullable=False, default="pending", index=True)
+    expected_observations: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    committed_observations: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error_code: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+
+class VisualVectorV1(Base):
+    """Fixed 512-dim pgvector store for E.1/E.2/E.3 semantic observations."""
 
     __tablename__ = "visual_vectors_v1"
     __table_args__ = (
@@ -292,7 +331,11 @@ class VisualVectorV1(Base):
         Index("ix_visual_vectors_v1_model_avail_capture", "model_key", "is_available", "capture_at"),
     )
 
-    observation_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    observation_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("visual_observations.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
     model_key: Mapped[str] = mapped_column(
         String(128),
         ForeignKey("embedding_models.model_key", ondelete="RESTRICT"),
@@ -304,8 +347,18 @@ class VisualVectorV1(Base):
         nullable=False,
         index=True,
     )
-    segment_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
-    recording_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    segment_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("visual_segments.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    recording_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("recordings.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     capture_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     is_available: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, index=True)
     checkpoint_digest: Mapped[str] = mapped_column(String(64), nullable=False)

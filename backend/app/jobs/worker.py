@@ -214,16 +214,38 @@ def main() -> None:
         action="store_true",
         help="Explicitly opt into B.5 FixtureIndexProcessor for smoke testing",
     )
+    parser.add_argument(
+        "--e2-openclip",
+        action="store_true",
+        help="Run E.2 periodic archive indexing with the pinned local OpenCLIP encoder",
+    )
+    parser.add_argument("--cache-dir", default=".models/warehouse/e1/hf_cache")
+    parser.add_argument("--batch-size", type=int, default=4)
     args = parser.parse_args()
 
-    if not args.fixture_smoke:
+    if not args.fixture_smoke and not args.e2_openclip:
         raise SystemExit(
-            "No production IndexProcessor is registered yet (pending E.2). "
-            "Pass --fixture-smoke explicitly for B.5 smoke/testing."
+            "Pass --e2-openclip for E.2 periodic archive indexing or --fixture-smoke for B.5 smoke testing."
         )
 
+    if args.e2_openclip:
+        from pathlib import Path
+
+        from backend.app.memory.indexer import E2ArchiveIndexProcessor
+        from backend.app.memory.semantic_encoder import load_semantic_encoder
+
+        encoder = load_semantic_encoder(
+            "openclip",
+            device="cpu",
+            local_files_only=True,
+            cache_dir=Path(args.cache_dir),
+        )
+        processor: IndexProcessor = E2ArchiveIndexProcessor(encoder, batch_size=args.batch_size)
+    else:
+        processor = FixtureIndexProcessor()
+
     worker = IndexJobWorker(
-        processor=FixtureIndexProcessor(),
+        processor=processor,
         worker_id=args.worker_id,
         lease_seconds=args.lease_seconds,
         poll_interval_s=args.poll_interval,

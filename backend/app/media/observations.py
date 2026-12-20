@@ -264,6 +264,7 @@ async def persist_recording_observations(
     min_crop_px: int = DEFAULT_MIN_CROP_PX,
     periodic_interval_us: int = DEFAULT_PERIODIC_INTERVAL_US,
     apply_selection: bool = True,
+    commit: bool = True,
 ) -> ObservationBatchResult:
     """Decode verified recording frames, extract padded crops, and persist observations atomically."""
     if (recording.clock_quality or "unknown") == "unknown" or recording.capture_end is None:
@@ -378,15 +379,20 @@ async def persist_recording_observations(
             db.add(row)
             inserted.append(row)
 
-        await db.commit()
+        if commit:
+            await db.commit()
+        else:
+            await db.flush()
     except Exception:
-        await db.rollback()
+        if commit:
+            await db.rollback()
         for path in written_files:
             path.unlink(missing_ok=True)
         raise
 
-    for row in inserted:
-        await db.refresh(row)
+    if commit:
+        for row in inserted:
+            await db.refresh(row)
 
     return ObservationBatchResult(
         inserted=inserted,

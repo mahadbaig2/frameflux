@@ -17,7 +17,14 @@ from sqlalchemy import delete, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from backend.app.database.models import Base, EmbeddingModelRecord, VideoSource
+from backend.app.database.models import (
+    Base,
+    EmbeddingModelRecord,
+    Recording,
+    VideoSource,
+    VisualObservation,
+    VisualSegment,
+)
 from backend.app.memory.semantic_encoder import EncoderMetadata
 from backend.app.memory.vector_store import (
     VECTOR_DIM_V1,
@@ -185,6 +192,9 @@ def test_postgres_pgvector_migrations_parity_and_isolation() -> None:
 
             # Clean slate for deterministic assertions
             await db.execute(text("DELETE FROM visual_vectors_v1"))
+            await db.execute(text("DELETE FROM visual_observations"))
+            await db.execute(text("DELETE FROM visual_segments"))
+            await db.execute(text("DELETE FROM recordings"))
             await db.execute(text("DELETE FROM embedding_models"))
             await db.execute(text("DELETE FROM video_sources"))
             await db.commit()
@@ -204,9 +214,66 @@ def test_postgres_pgvector_migrations_parity_and_isolation() -> None:
             src_a = VideoSource(id=src_a_id, name="Cam A", source_type="rtsp", config_json={})
             src_b = VideoSource(id=src_b_id, name="Cam B", source_type="rtsp", config_json={})
             db.add_all([src_a, src_b])
-            await db.commit()
+            await db.flush()
 
             base_t = datetime(2026, 12, 18, 1, 0, 0, tzinfo=UTC)
+            rec_a_id = str(uuid4())
+            rec_b_id = str(uuid4())
+            seg_a_id = str(uuid4())
+            seg_b_id = str(uuid4())
+            db.add_all([
+                Recording(
+                    id=rec_a_id,
+                    source_id=src_a_id,
+                    epoch_id="ep-a",
+                    storage_key=f"rec-{rec_a_id}.mp4",
+                    capture_start=base_t,
+                    capture_end=base_t + timedelta(seconds=60),
+                    duration_us=60_000_000,
+                    status="ready",
+                ),
+                Recording(
+                    id=rec_b_id,
+                    source_id=src_b_id,
+                    epoch_id="ep-b",
+                    storage_key=f"rec-{rec_b_id}.mp4",
+                    capture_start=base_t,
+                    capture_end=base_t + timedelta(seconds=60),
+                    duration_us=60_000_000,
+                    status="ready",
+                ),
+            ])
+            await db.flush()
+            db.add_all([
+                VisualSegment(
+                    id=seg_a_id,
+                    segment_key=f"{rec_a_id}:0:5000000:e3-test",
+                    recording_id=rec_a_id,
+                    source_id=src_a_id,
+                    epoch_id="ep-a",
+                    start_offset_us=0,
+                    end_offset_us=5_000_000,
+                    capture_start=base_t,
+                    capture_end=base_t + timedelta(seconds=5),
+                    index_version="e3-test",
+                    state="ready",
+                ),
+                VisualSegment(
+                    id=seg_b_id,
+                    segment_key=f"{rec_b_id}:0:5000000:e3-test",
+                    recording_id=rec_b_id,
+                    source_id=src_b_id,
+                    epoch_id="ep-b",
+                    start_offset_us=0,
+                    end_offset_us=5_000_000,
+                    capture_start=base_t,
+                    capture_end=base_t + timedelta(seconds=5),
+                    index_version="e3-test",
+                    state="ready",
+                ),
+            ])
+            await db.flush()
+
             obs_real_026 = "00000000-0000-0000-0000-000000000001"
             obs_sim_cam1 = "00000000-0000-0000-0000-000000000002"
             obs_tie_a = "00000000-0000-0000-0000-000000000010"
@@ -214,6 +281,36 @@ def test_postgres_pgvector_migrations_parity_and_isolation() -> None:
             obs_unavail = "00000000-0000-0000-0000-000000000020"
             obs_other_src = "00000000-0000-0000-0000-000000000030"
             obs_other_model = "00000000-0000-0000-0000-000000000040"
+            for oid, sid, rid, segid in (
+                (obs_real_026, src_a_id, rec_a_id, seg_a_id),
+                (obs_sim_cam1, src_a_id, rec_a_id, seg_a_id),
+                (obs_tie_a, src_a_id, rec_a_id, seg_a_id),
+                (obs_tie_b, src_a_id, rec_a_id, seg_a_id),
+                (obs_unavail, src_a_id, rec_a_id, seg_a_id),
+                (obs_other_src, src_b_id, rec_b_id, seg_b_id),
+                (obs_other_model, src_a_id, rec_a_id, seg_a_id),
+            ):
+                db.add(
+                    VisualObservation(
+                        id=oid,
+                        observation_key=f"e3-test:{oid}",
+                        recording_id=rid,
+                        source_id=sid,
+                        epoch_id="ep-a" if sid == src_a_id else "ep-b",
+                        segment_id=segid,
+                        kind="scene",
+                        selection_reason="periodic_scene",
+                        offset_us=0,
+                        capture_at=base_t,
+                        clock_quality="declared_file_origin",
+                        frame_width=640,
+                        frame_height=360,
+                        model_id=real_meta.model_key,
+                        model_version="e3-test",
+                        pipeline_version="e3-test",
+                    )
+                )
+            await db.commit()
 
             vec_real_026 = np.asarray(sample["images"][0]["vector"], dtype=np.float32)
             vec_sim_cam1 = np.asarray(sample["images"][1]["vector"], dtype=np.float32)
@@ -224,8 +321,8 @@ def test_postgres_pgvector_migrations_parity_and_isolation() -> None:
                 db,
                 observation_id=obs_real_026,
                 source_id=src_a_id,
-                segment_id=str(uuid4()),
-                recording_id=str(uuid4()),
+                segment_id=seg_a_id,
+                recording_id=rec_a_id,
                 capture_at=base_t,
                 vector=vec_real_026,
                 meta=real_meta,
@@ -234,8 +331,8 @@ def test_postgres_pgvector_migrations_parity_and_isolation() -> None:
                 db,
                 observation_id=obs_sim_cam1,
                 source_id=src_a_id,
-                segment_id=str(uuid4()),
-                recording_id=str(uuid4()),
+                segment_id=seg_a_id,
+                recording_id=rec_a_id,
                 capture_at=base_t + timedelta(seconds=10),
                 vector=vec_sim_cam1,
                 meta=real_meta,
@@ -244,8 +341,8 @@ def test_postgres_pgvector_migrations_parity_and_isolation() -> None:
                 db,
                 observation_id=obs_tie_b,
                 source_id=src_a_id,
-                segment_id=str(uuid4()),
-                recording_id=str(uuid4()),
+                segment_id=seg_a_id,
+                recording_id=rec_a_id,
                 capture_at=base_t + timedelta(seconds=20),
                 vector=tie_vec,
                 meta=real_meta,
@@ -254,8 +351,8 @@ def test_postgres_pgvector_migrations_parity_and_isolation() -> None:
                 db,
                 observation_id=obs_tie_a,
                 source_id=src_a_id,
-                segment_id=str(uuid4()),
-                recording_id=str(uuid4()),
+                segment_id=seg_a_id,
+                recording_id=rec_a_id,
                 capture_at=base_t + timedelta(seconds=20),
                 vector=tie_vec,
                 meta=real_meta,
@@ -264,8 +361,8 @@ def test_postgres_pgvector_migrations_parity_and_isolation() -> None:
                 db,
                 observation_id=obs_unavail,
                 source_id=src_a_id,
-                segment_id=str(uuid4()),
-                recording_id=str(uuid4()),
+                segment_id=seg_a_id,
+                recording_id=rec_a_id,
                 capture_at=base_t + timedelta(seconds=25),
                 vector=vec_real_026,
                 meta=real_meta,
@@ -275,8 +372,8 @@ def test_postgres_pgvector_migrations_parity_and_isolation() -> None:
                 db,
                 observation_id=obs_other_src,
                 source_id=src_b_id,
-                segment_id=str(uuid4()),
-                recording_id=str(uuid4()),
+                segment_id=seg_b_id,
+                recording_id=rec_b_id,
                 capture_at=base_t + timedelta(seconds=5),
                 vector=vec_real_026,
                 meta=real_meta,
@@ -285,8 +382,8 @@ def test_postgres_pgvector_migrations_parity_and_isolation() -> None:
                 db,
                 observation_id=obs_other_model,
                 source_id=src_a_id,
-                segment_id=str(uuid4()),
-                recording_id=str(uuid4()),
+                segment_id=seg_a_id,
+                recording_id=rec_a_id,
                 capture_at=base_t + timedelta(seconds=5),
                 vector=vec_real_026,
                 meta=other_meta,
@@ -313,14 +410,17 @@ def test_postgres_pgvector_migrations_parity_and_isolation() -> None:
                     text(
                         "INSERT INTO visual_vectors_v1 "
                         "(observation_id, model_key, source_id, segment_id, recording_id, capture_at, is_available, checkpoint_digest, preprocess_revision, tokenizer_revision, embedding, created_at) "
-                        "VALUES ('bad-dim', :mk, :sid, 's1', 'r1', NOW(), true, :cd, :pr, :tr, '[1,0,0]'::vector, NOW())"
+                        "VALUES (:oid, :mk, :sid, :segid, :rid, NOW(), true, :cd, :pr, :tr, '[1,0,0]'::vector, NOW())"
                     ),
                     {
-                        "mk": real_meta.model_key,
+                        "oid": obs_real_026,
+                        "mk": other_meta.model_key,
                         "sid": src_a_id,
-                        "cd": real_meta.checkpoint_digest,
-                        "pr": real_meta.preprocess_revision,
-                        "tr": real_meta.tokenizer_revision,
+                        "segid": seg_a_id,
+                        "rid": rec_a_id,
+                        "cd": other_meta.checkpoint_digest,
+                        "pr": other_meta.preprocess_revision,
+                        "tr": other_meta.tokenizer_revision,
                     },
                 )
             await db.rollback()
