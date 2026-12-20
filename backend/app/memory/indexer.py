@@ -1,6 +1,7 @@
 """Periodic archive indexing processor connecting E.1 encoder, E.2 segmenter, D.4 observations, E.3 pgvector, and B.5 jobs."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
@@ -61,6 +62,39 @@ def _load_crop_rgb(crop_path: Path) -> np.ndarray | None:
     if bgr is None or bgr.size == 0:
         return None
     return cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+
+
+async def _upsert_indexed_coverage(
+    db: AsyncSession,
+    *,
+    recording: Recording,
+    start_at: datetime,
+    end_at: datetime,
+    start_offset_us: int,
+    end_offset_us: int,
+    pipeline_version: str,
+    status: str,
+    reason: str = "",
+) -> None:
+    """Idempotently record indexed coverage (`available`) or explicit `gap` for a segment window."""
+    cov_key = f"indexed:{recording.id}:{start_offset_us}:{end_offset_us}:{pipeline_version}"
+    cov_values = {
+        "id": str(uuid4()),
+        "source_id": recording.source_id,
+        "epoch_id": recording.epoch_id,
+        "kind": "indexed",
+        "start_at": _bind_dt(start_at, db),
+        "end_at": _bind_dt(end_at, db),
+        "status": status,
+        "reason": reason[:256],
+        "recording_id": recording.id if status == "available" else None,
+        "canonical_key": cov_key,
+    }
+    if _dialect_name(db) == "postgresql":
+        stmt = pg_insert(CoverageInterval).values(**cov_values).on_conflict_do_nothing(index_elements=["canonical_key"])
+    else:
+        stmt = sqlite_insert(CoverageInterval).values(**cov_values).on_conflict_do_nothing(index_elements=["canonical_key"])
+    await db.execute(stmt)
 
 
 class E2ArchiveIndexProcessor:
@@ -147,7 +181,8 @@ class E2ArchiveIndexProcessor:
             seg.error_message = None
             await db.flush()
 
-        decoded_samples = sample_segment_frames(
+        decoded_samples = await asyncio.to_thread(
+            sample_segment_frames,
             media_path,
             target_win.sample_offsets_us,
             origin_pts_us=recording.origin_pts_us,
@@ -159,6 +194,17 @@ class E2ArchiveIndexProcessor:
             seg.committed_observations = 0
             seg.error_code = "zero_frames_decoded"
             seg.error_message = f"No decodable frames in [{target_win.start_offset_us}, {target_win.end_offset_us})"
+            await _upsert_indexed_coverage(
+                db,
+                recording=recording,
+                start_at=target_win.capture_start,
+                end_at=target_win.capture_end,
+                start_offset_us=target_win.start_offset_us,
+                end_offset_us=target_win.end_offset_us,
+                pipeline_version=job.pipeline_version,
+                status="gap",
+                reason="zero_frames_decoded",
+            )
             await db.flush()
             return target_win.end_offset_us
 
@@ -259,20 +305,23 @@ class E2ArchiveIndexProcessor:
             rgb: np.ndarray | None = None
             if d4_obs.crop_key:
                 crop_path = resolve_storage_path(self.evidence_dir, d4_obs.crop_key)
-                rgb = _load_crop_rgb(crop_path)
+                rgb = await asyncio.to_thread(_load_crop_rgb, crop_path)
             if rgb is None:
-                decoded = decode_frame_at_offset(
-                    media_path, d4_obs.offset_us, origin_pts_us=recording.origin_pts_us
+                decoded = await asyncio.to_thread(
+                    decode_frame_at_offset,
+                    media_path,
+                    d4_obs.offset_us,
+                    origin_pts_us=recording.origin_pts_us,
                 )
                 rgb = decoded.rgb
             to_encode.append((d4_obs, rgb))
 
-        # Bounded batch encoding
+        # Bounded batch encoding offloaded from event loop
         dialect = _dialect_name(db)
         for idx in range(0, len(to_encode), self.batch_size):
             chunk_pairs = to_encode[idx : idx + self.batch_size]
             batch_rgbs = [rgb for _, rgb in chunk_pairs]
-            vecs = self.encoder.encode_images(batch_rgbs)
+            vecs = await asyncio.to_thread(self.encoder.encode_images, batch_rgbs)
             normed = validate_and_normalize_vectors(
                 vecs,
                 expected_count=len(chunk_pairs),
@@ -326,38 +375,30 @@ class E2ArchiveIndexProcessor:
             seg.error_message = (
                 f"Decoded {len(decoded_samples)}/{len(target_win.sample_offsets_us)} scene samples"
             )
+            await _upsert_indexed_coverage(
+                db,
+                recording=recording,
+                start_at=target_win.capture_start,
+                end_at=target_win.capture_end,
+                start_offset_us=target_win.start_offset_us,
+                end_offset_us=target_win.end_offset_us,
+                pipeline_version=job.pipeline_version,
+                status="gap",
+                reason="partial_eof_samples",
+            )
             await db.flush()
             return target_win.end_offset_us
 
         seg.state = "ready"
-        cov_key = (
-            f"indexed:{recording.id}:{target_win.start_offset_us}:"
-            f"{target_win.end_offset_us}:{job.pipeline_version}"
+        await _upsert_indexed_coverage(
+            db,
+            recording=recording,
+            start_at=target_win.capture_start,
+            end_at=target_win.capture_end,
+            start_offset_us=target_win.start_offset_us,
+            end_offset_us=target_win.end_offset_us,
+            pipeline_version=job.pipeline_version,
+            status="available",
         )
-        cov_values = {
-            "id": str(uuid4()),
-            "source_id": recording.source_id,
-            "epoch_id": recording.epoch_id,
-            "kind": "indexed",
-            "start_at": _bind_dt(target_win.capture_start, db),
-            "end_at": _bind_dt(target_win.capture_end, db),
-            "status": "available",
-            "reason": "",
-            "recording_id": recording.id,
-            "canonical_key": cov_key,
-        }
-        if dialect == "postgresql":
-            cov_stmt = (
-                pg_insert(CoverageInterval)
-                .values(**cov_values)
-                .on_conflict_do_nothing(index_elements=["canonical_key"])
-            )
-        else:
-            cov_stmt = (
-                sqlite_insert(CoverageInterval)
-                .values(**cov_values)
-                .on_conflict_do_nothing(index_elements=["canonical_key"])
-            )
-        await db.execute(cov_stmt)
         await db.flush()
         return target_win.end_offset_us

@@ -27,12 +27,14 @@ from backend.app.database.models import (
 from backend.app.jobs.repository import (
     StaleLeaseError,
     advance_cursor,
+    cancel_job,
     claim_next_job,
     enqueue_index_job,
 )
 from backend.app.jobs.worker import IndexJobWorker
 from backend.app.media.coverage import query_source_coverage
 from backend.app.media.timestamps import decode_frame_at_offset, recording_offset_to_capture_at
+from backend.app.memory import indexer as indexer_mod
 from backend.app.memory.indexer import E2ArchiveIndexProcessor
 from backend.app.memory.semantic_encoder import EncoderMetadata, load_semantic_encoder
 from backend.app.memory.vector_store import register_embedding_model, search_exact_cosine
@@ -296,6 +298,114 @@ def main() -> None:
                     db, src_id, t0 + timedelta(seconds=30), t0 + timedelta(seconds=40)
                 )
                 assert cov_bad["indexed_seconds"] == 0.0
+                await db.delete(bad_job_after)
+                await db.commit()
+
+            # Step 3: Heartbeat renewal during slow chunk (> 2s lease) + 2nd worker cannot reclaim
+            class _SlowOpenCLIPProxy:
+                def __init__(self, inner, delay_s: float = 2.6, slow_calls: int = 1) -> None:
+                    self._inner = inner
+                    self._delay_s = delay_s
+                    self._slow_calls = slow_calls
+                    self._calls = 0
+
+                def model_metadata(self):
+                    return self._inner.model_metadata()
+
+                def encode_images(self, images):
+                    self._calls += 1
+                    if self._calls <= self._slow_calls:
+                        time.sleep(self._delay_s)
+                    return self._inner.encode_images(images)
+
+                def encode_texts(self, texts):
+                    return self._inner.encode_texts(texts)
+
+            async with sm() as db:
+                hb_job = await enqueue_index_job(db, rec_id, pipeline_version="e2-openclip-hb")
+
+            slow_proc = E2ArchiveIndexProcessor(_SlowOpenCLIPProxy(encoder, delay_s=2.6, slow_calls=1), recordings_dir=rec_dir, batch_size=4)
+            hb_worker = IndexJobWorker(
+                processor=slow_proc,
+                worker_id="e2-hb-worker",
+                db_factory=sm,
+                lease_seconds=2,
+                heartbeat_interval_s=0.4,
+            )
+            contender_claimed: list[str | None] = []
+
+            async def _contender_check() -> None:
+                await asyncio.sleep(1.3)
+                async with sm() as c_db:
+                    c_job = await claim_next_job(c_db, "e2-contender", lease_seconds=5)
+                    contender_claimed.append(c_job.id if c_job else None)
+
+            await asyncio.gather(hb_worker.run_once(), _contender_check())
+            assert contender_claimed == [None], f"Second worker reclaimed healthy job: {contender_claimed}"
+            async with sm() as db:
+                hb_done = await db.get(IndexJob, hb_job.id)
+                assert hb_done is not None and hb_done.status == "completed"
+
+            # Step 4: Mid-chunk cancellation discards late inference and commits no vectors/coverage for chunk 2
+            async with sm() as db:
+                cancel_j = await enqueue_index_job(db, rec_id, pipeline_version="e2-openclip-cancel")
+
+            cancel_proc = E2ArchiveIndexProcessor(_SlowOpenCLIPProxy(encoder, delay_s=1.8, slow_calls=3), recordings_dir=rec_dir, batch_size=4)
+            cancel_worker = IndexJobWorker(
+                processor=cancel_proc,
+                worker_id="e2-cancel-worker",
+                db_factory=sm,
+                lease_seconds=2,
+                heartbeat_interval_s=0.3,
+            )
+
+            async def _cancel_on_chunk2() -> None:
+                for _ in range(40):
+                    await asyncio.sleep(0.2)
+                    async with sm() as chk_db:
+                        cur = await chk_db.get(IndexJob, cancel_j.id)
+                        if cur and cur.cursor_us >= 5_000_000:
+                            await asyncio.sleep(0.3)
+                            await cancel_job(chk_db, cancel_j.id)
+                            return
+
+            await asyncio.gather(cancel_worker.run_once(), _cancel_on_chunk2())
+            async with sm() as db:
+                cj_after = await db.get(IndexJob, cancel_j.id)
+                assert cj_after is not None and cj_after.status == "cancelled"
+                assert cj_after.cursor_us == 5_000_000
+
+            # Step 5: Early failed window [0, 5s) followed by good windows [5s, 12s) -> completed_partial + gap
+            async with sm() as db:
+                part_j = await enqueue_index_job(db, rec_id, pipeline_version="e2-openclip-partial")
+
+            orig_sampler = indexer_mod.sample_segment_frames
+
+            def _skip_first_window(media_path, offsets, **kwargs):
+                if kwargs.get("window_start_us", 0) == 0:
+                    return []
+                return orig_sampler(media_path, offsets, **kwargs)
+
+            indexer_mod.sample_segment_frames = _skip_first_window
+            try:
+                part_worker = IndexJobWorker(processor=proc, worker_id="e2-part-worker", db_factory=sm, lease_seconds=10)
+                await part_worker.run_once()
+            finally:
+                indexer_mod.sample_segment_frames = orig_sampler
+
+            async with sm() as db:
+                pj_after = await db.get(IndexJob, part_j.id)
+                assert pj_after is not None and pj_after.status == "completed_partial"
+                assert pj_after.error_code == "incomplete_segments"
+                part_cov_rows = (
+                    await db.execute(
+                        select(CoverageInterval).where(
+                            CoverageInterval.canonical_key.like(f"indexed:{rec_id}:%:e2-openclip-partial")
+                        )
+                    )
+                ).scalars().all()
+                statuses = sorted((r.status, r.reason) for r in part_cov_rows)
+                assert statuses == [("available", ""), ("available", ""), ("gap", "zero_frames_decoded")]
 
             await engine.dispose()
             return {
@@ -311,6 +421,9 @@ def main() -> None:
                     "observation_id": hits[0].observation_id,
                     "similarity": round(hits[0].similarity, 5),
                 },
+                "slow_chunk_contender_reclaim": contender_claimed[0],
+                "cancel_mid_chunk2_cursor_us": 5_000_000,
+                "early_failed_window_job_status": "completed_partial",
             }
 
         wf_res = _run_async(_run_e2_workflow())

@@ -30,8 +30,10 @@ Evaluation Date: `2026-12-21`
   - `sample_segment_frames()` decodes frames sequentially via PyAV (`pts_to_offset_us`), preserving actual decoded PTS-derived `offset_us`, `capture_at`, and `clock_quality`, and handling partial EOF explicitly.
 - **D.4 Transaction-Compatible Path (`backend/app/media/observations.py`):**
   - Added `commit: bool = True` to `persist_recording_observations()`, preserving existing callers while allowing `commit=False` (`db.flush()`) under an outer transaction.
-- **Archive Index Processor (`backend/app/memory/indexer.py`) & Worker (`backend/app/jobs/worker.py`):**
-  - `E2ArchiveIndexProcessor` validates `openclip-vit-b-32-laion2b_s34b_b79k` (`512`-dim, `l2`, digest `ac4f8c4b88af6d963118cbf40ad93176d092abbedfcb752601ae1866352656e6`), processes one segment window per chunk in bounded batches (`batch_size=4`), reuses valid existing D.4 `crop`/`event` observations in `[start, end)` as separate `VisualVectorV1` rows, and stages `VisualSegment`, `VisualObservation(kind='scene')`, `VisualVectorV1`, and `CoverageInterval(kind='indexed', status='available')` via `db.flush()` so B.5's `advance_cursor()` commits everything atomically under the active lease.
+- **Archive Index Processor (`backend/app/memory/indexer.py`) & Worker (`backend/app/jobs/worker.py`, `backend/app/jobs/repository.py`):**
+  - `E2ArchiveIndexProcessor` validates `openclip-vit-b-32-laion2b_s34b_b79k` (`512`-dim, `l2`, digest `ac4f8c4b88af6d963118cbf40ad93176d092abbedfcb752601ae1866352656e6`), processes one segment window per chunk in bounded batches (`batch_size=4`), and offloads blocking PyAV decode (`sample_segment_frames`, `decode_frame_at_offset`), crop JPEG reads (`_load_crop_rgb`), and OpenCLIP inference (`encode_images`) via `asyncio.to_thread(...)` while keeping all `AsyncSession` reads/writes strictly on the owning event loop.
+  - When a chunk loses its lease or is cancelled, `chunk_task.cancel()` aborts before any late decode/inference result touches `db`, rolling back uncommitted writes and preserving the last committed `cursor_us` and coverage.
+  - Unusable/partial segments (`zero_frames_decoded`, `partial_eof_samples`) record `VisualSegment.state = "failed" | "partial"` and an explicit `CoverageInterval(kind="indexed", status="gap", reason=...)` (`ON CONFLICT DO NOTHING` so retries never duplicate). When `IndexJobWorker` reaches the end of a recording with any non-`ready` segment, `complete_job()` marks `IndexJob.status = "completed_partial"` with `error_code = "incomplete_segments"` instead of `"completed"`.
   - Added `--e2-openclip` to `python -m backend.app.jobs.worker` while preserving `--fixture-smoke`.
 
 ---
@@ -45,7 +47,10 @@ Evaluation Date: `2026-12-21`
 - **Measured End-to-End Results (`reports/E.2/e2_evidence.json`, PostgreSQL 17.12 + `vector 1.0.0`):**
   - **Mid-recovery (after 1st 5s chunk + worker stop):** `cursor_us = 5_000_000`, `recorded_seconds = 12.0`, `indexed_seconds = 5.0`.
   - **Lease expiry fault:** After `1.2 s` expiry of a `1 s` lease, `advance_cursor()` raised `StaleLeaseError` and rolled back the uncommitted chunk (`indexed_seconds` remained `5.0`).
-  - **After resume (`e2-worker-2`):** Completed remaining 2 segments (`[5s, 10s)` + final short `[10s, 12s)`) in `0.643 s` (`4.67 imgs/s` end-to-end); `cursor_us = 12_000_000`, `segments_committed = 3`, `observations_committed = 5`, `vectors_committed = 5`, `indexed_seconds = 12.0`.
+  - **After resume (`e2-worker-2`):** Completed remaining 2 segments (`[5s, 10s)` + final short `[10s, 12s)`) in `0.592 s` (`5.07 imgs/s` end-to-end); `cursor_us = 12_000_000`, `segments_committed = 3`, `observations_committed = 5`, `vectors_committed = 5`, `indexed_seconds = 12.0`.
+  - **Slow-chunk heartbeat renewal & reclaim prevention:** With `lease_seconds = 2`, `heartbeat_interval_s = 0.4`, and a `2.6 s` offloaded `encode_images` delay, a contending `claim_next_job` at `1.3 s` returned `None` (`slow_chunk_contender_reclaim: null`) and `e2-hb-worker` completed cleanly.
+  - **Mid-chunk cancellation:** Cancelling `e2-openclip-cancel` during chunk 2 (`1.8 s` offloaded inference) discarded late inference and preserved `cursor_us = 5_000_000` with `status = "cancelled"`.
+  - **Early failed window followed by good windows:** Window `[0, 5s)` returning `[]` (`zero_frames_decoded`) followed by good `[5s, 12s)` produced `IndexJob.status = "completed_partial"`, `error_code = "incomplete_segments"`, and coverage `[("available", ""), ("available", ""), ("gap", "zero_frames_decoded")]`.
   - **Playback offset & retrieval smoke:** Final short-segment observation (`offset_us >= 10_000_000`) matched `decode_frame_at_offset` + `recording_offset_to_capture_at`; exact cosine search (`search_exact_cosine`) for `"narrow warehouse aisle with a pallet on the floor"` returned `5` hits with top-1 similarity `0.23618`.
   - **Missing media & encoder failure:** Both left `indexed_seconds = 0.0` and transitioned the job to retryable `pending` without false coverage or duplicate rows.
 
@@ -58,8 +63,8 @@ Evaluation Date: `2026-12-21`
 | Alembic head | `.\.venv\Scripts\alembic.exe heads` | `0` | `e2f1a8c3d502 (head)` |
 | `ruff check` | `.\.venv\Scripts\ruff.exe check ...` | `0` | All checks passed |
 | Registry validation | `.\.venv\Scripts\python.exe scripts/validate_warehouse_registry.py` | `0` | `sources=6, fixtures=4, queries=10, tracker=84` (`0` cycles) |
-| Live PG + OpenCLIP E2E | `docker run ... frameflux-e2-encoder:py312-cpu python scripts/verify_e2_postgres.py` | `0` | Orphan migration, 3 segments / 5 obs / 5 vectors, lease rollback, resume, missing-media, and exact retrieval passed |
-| `pytest` suite | `.\.venv\Scripts\python.exe -m pytest backend/tests/test_e2_archive_indexing.py backend/tests/test_index_jobs.py backend/tests/test_d4_observations.py backend/tests/test_pgvector_store.py backend/tests/test_semantic_encoder.py -v` | `0` | **`21 passed, 2 skipped`** (Torch smokes skipped in Windows host `.venv`, covered in `frameflux-e2-encoder:py312-cpu`) |
+| Live PG + OpenCLIP E2E | `docker run ... frameflux-e2-encoder:py312-cpu python scripts/verify_e2_postgres.py` | `0` | Orphan migration, 3 segments / 5 obs / 5 vectors, slow-chunk heartbeat, mid-chunk cancel, `completed_partial` + gap, missing-media, and exact retrieval passed |
+| `pytest` suite | `.\.venv\Scripts\python.exe -m pytest backend/tests/test_e2_archive_indexing.py backend/tests/test_index_jobs.py backend/tests/test_d4_observations.py backend/tests/test_pgvector_store.py backend/tests/test_semantic_encoder.py -v` | `0` | **`22 passed, 2 skipped`** (Torch smokes skipped in Windows host `.venv`, covered in `frameflux-e2-encoder:py312-cpu`) |
 
 ---
 

@@ -10,10 +10,11 @@ from collections.abc import Callable
 from typing import Protocol
 from uuid import uuid4
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.database import AsyncSessionLocal
-from backend.app.database.models import IndexJob, Recording
+from backend.app.database.models import IndexJob, Recording, VisualSegment
 from backend.app.jobs.repository import (
     StaleLeaseError,
     advance_cursor,
@@ -165,7 +166,28 @@ class IndexJobWorker:
 
                     next_cursor = await self._run_chunk_with_heartbeat(db, cur_job, rec, lease_token)
                     if next_cursor is None:
-                        await complete_job(db, job_id, lease_token, final_cursor_us=cur_job.cursor_us)
+                        incomplete_rows = (
+                            await db.execute(
+                                select(VisualSegment.state, VisualSegment.error_code).where(
+                                    VisualSegment.recording_id == cur_job.recording_id,
+                                    VisualSegment.index_version == cur_job.pipeline_version,
+                                    VisualSegment.state != "ready",
+                                )
+                            )
+                        ).all()
+                        if incomplete_rows:
+                            reasons = sorted({code or state for state, code in incomplete_rows})
+                            await complete_job(
+                                db,
+                                job_id,
+                                lease_token,
+                                final_cursor_us=cur_job.cursor_us,
+                                status="completed_partial",
+                                error_code="incomplete_segments",
+                                error_message=f"{len(incomplete_rows)} incomplete segment(s): {', '.join(reasons)}",
+                            )
+                        else:
+                            await complete_job(db, job_id, lease_token, final_cursor_us=cur_job.cursor_us)
                         return job_id
 
                     await advance_cursor(
