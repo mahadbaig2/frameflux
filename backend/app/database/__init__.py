@@ -13,6 +13,7 @@ from .models import (
     StreamSession,
     TemporalEvent,
     VideoSource,
+    VisualObservation,
     VisualVectorV1,
 )
 from .session import AsyncSessionLocal, engine, get_db, init_db
@@ -32,6 +33,7 @@ __all__ = [
     "StreamSession",
     "TemporalEvent",
     "VideoSource",
+    "VisualObservation",
     "VisualVectorV1",
     "engine",
     "get_db",
