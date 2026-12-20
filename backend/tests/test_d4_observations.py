@@ -391,4 +391,206 @@ def test_failures_invalid_tiny_partial_write_and_uncorrelated_live(tmp_path, mon
             idempotency_key=f"live-{uuid4()}",
         )
         with pytest.raises(UncorrelatedEventError):
-            build_candidate_from_event(uncorrelated)
+            build_candidate_from_event(uncorrelated, r_ready)
+
+
+def test_d3_second_segment_event_between_frames_and_mismatched_recording(tmp_path, monkeypatch) -> None:
+    import av
+
+    from backend.app.api import recordings as rec_api
+    from backend.app.database import StreamSession
+    from backend.app.media import playback as playback_mod
+    from backend.app.streams.worker import ManagedSession, SessionManager
+    from vision.contracts import EventType, TemporalEventContract
+
+    marker_src = Path(".models/warehouse/timestamp_marker.mp4")
+    rec_dir = tmp_path / "recordings"
+    ev_dir = tmp_path / "evidence"
+    source_id = str(uuid4())
+    session_id = str(uuid4())
+    epoch_id = str(uuid4())
+
+    seg_dir = rec_dir / source_id / epoch_id
+    seg_dir.mkdir(parents=True, exist_ok=True)
+    seg0_path = seg_dir / "000000.mp4"
+    seg1_path = seg_dir / "000001.mp4"
+
+    with av.open(str(marker_src)) as src:
+        in_stream = src.streams.video[0]
+        tb = in_stream.time_base
+        out0 = av.open(str(seg0_path), "w")
+        st0 = out0.add_stream_from_template(in_stream)
+        out1 = av.open(str(seg1_path), "w")
+        st1 = out1.add_stream_from_template(in_stream)
+        for pkt in src.demux(video=0):
+            if pkt.dts is None or pkt.pts is None:
+                continue
+            pts_s = float(pkt.pts * tb)
+            if pts_s < 6.0 - 1e-6:
+                pkt.stream = st0
+                out0.mux(pkt)
+            else:
+                pkt.stream = st1
+                out1.mux(pkt)
+        out0.close()
+        out1.close()
+
+    info0 = probe_segment(seg0_path)
+    info1 = probe_segment(seg1_path)
+    t0 = datetime(2026, 12, 21, 0, 0, 0, tzinfo=UTC)
+    seg0_end = t0 + timedelta(microseconds=info0.duration_us)
+    seg1_end = seg0_end + timedelta(microseconds=info1.duration_us)
+
+    monkeypatch.setattr(playback_mod, "settings", type("S", (), {"recordings_dir": rec_dir})())
+    monkeypatch.setattr(rec_api, "settings", type("S", (), {"evidence_dir": ev_dir, "api_prefix": "/api/v1"})())
+
+    with TestClient(app) as client:
+        seg0_id = str(uuid4())
+        seg1_id = str(uuid4())
+
+        async def _seed() -> tuple[Recording, Recording]:
+            async with AsyncSessionLocal() as db:
+                db.add(VideoSource(id=source_id, name="Seg2 Cam", source_type="rtsp"))
+                await db.flush()
+                db.add(StreamSession(id=session_id, source_id=source_id, status="running"))
+                seg0 = Recording(
+                    id=seg0_id,
+                    source_id=source_id,
+                    epoch_id=epoch_id,
+                    storage_key=f"{source_id}/{epoch_id}/000000.mp4",
+                    capture_start=t0,
+                    capture_end=seg0_end,
+                    origin_pts_us=info0.origin_pts_us,
+                    duration_us=info0.duration_us,
+                    clock_quality="synthetic_replay",
+                    status="ready",
+                )
+                seg1 = Recording(
+                    id=seg1_id,
+                    source_id=source_id,
+                    epoch_id=epoch_id,
+                    storage_key=f"{source_id}/{epoch_id}/000001.mp4",
+                    capture_start=seg0_end,
+                    capture_end=seg1_end,
+                    origin_pts_us=info1.origin_pts_us,
+                    duration_us=info1.duration_us,
+                    clock_quality="synthetic_replay",
+                    status="ready",
+                )
+                db.add_all([seg0, seg1])
+                await db.commit()
+                await db.refresh(seg0)
+                await db.refresh(seg1)
+                return seg0, seg1
+
+        seg0, seg1 = client.portal.call(_seed)
+
+        class _DummyEngine:
+            pass
+
+        mgr = SessionManager()
+        managed = ManagedSession(
+            stream_id=uuid4(),
+            session_id=uuid4(),
+            source_name="Seg2 Cam",
+            model_id="mobilenet-ssd",
+            display_threshold=0.5,
+            target_fps=5.0,
+            save_evidence=False,
+            engine=_DummyEngine(),  # type: ignore[arg-type]
+            model_version="test",
+            epoch_id=uuid4(),
+            clock_quality="synthetic_replay",
+        )
+        # Align managed IDs with seeded source/session/epoch
+        from uuid import UUID
+
+        managed.stream_id = UUID(source_id)
+        managed.session_id = UUID(session_id)
+        managed.epoch_id = UUID(epoch_id)
+
+        ev_contract = TemporalEventContract(
+            event_id=uuid4(),
+            stream_id=UUID(source_id),
+            session_id=UUID(session_id),
+            epoch_id=UUID(epoch_id),
+            track_id="7",
+            event_type=EventType.OBJECT_ENTERED_ZONE,
+            object_class="forklift",
+            first_observed_us=6_600_000,
+            last_observed_us=7_000_000,
+            confirmation_us=7_000_000,
+            hit_count=2,
+            confidence_mean=0.9,
+            confidence_max=0.92,
+            model_id="mobilenet-ssd",
+            model_version="caffe-test",
+            geometry_id="z1",
+            geometry_name="Dock",
+            geometry_revision=1,
+            clock_quality="synthetic_replay",
+            idempotency_key=f"{session_id}:seg2_ev",
+        )
+        client.portal.call(mgr._persist_events, managed, [ev_contract], None)
+
+        async def _load_ev() -> TemporalEvent:
+            async with AsyncSessionLocal() as db:
+                row = await db.scalar(select(TemporalEvent).where(TemporalEvent.id == str(ev_contract.event_id)))
+                assert row is not None
+                return row
+
+        ev_row = client.portal.call(_load_ev)
+        assert ev_row.recording_id == seg1_id
+        assert ev_row.confirmation_us == 7_000_000
+        assert ev_row.capture_at is not None
+        assert ev_row.capture_at.replace(tzinfo=UTC) == t0 + timedelta(seconds=7)
+
+        # Mismatched recording ID must be rejected
+        with pytest.raises(UncorrelatedEventError):
+            build_candidate_from_event(ev_row, seg0)
+
+        # Derived candidate seeks local offset 1.0s (7s - 6s), preserving ev_row.confirmation_us = 7s
+        cand = build_candidate_from_event(ev_row, seg1, bbox_xyxy=(0.25, 0.25, 0.75, 0.75))
+        assert cand.offset_us == 1_000_000
+        assert ev_row.confirmation_us == 7_000_000
+
+        # Also test a between-frame requested offset (1_015_000 us at 24 FPS)
+        between_cand = ObservationCandidate(
+            offset_us=1_015_000,
+            kind="crop",
+            track_id="8",
+            object_class="pallet",
+            confidence=0.85,
+            bbox_xyxy=(0.25, 0.25, 0.75, 0.75),
+            model_id="mobilenet-ssd",
+            model_version="caffe-test",
+        )
+
+        async def _persist() -> tuple[list[VisualObservation], int]:
+            async with AsyncSessionLocal() as db:
+                res1 = await persist_recording_observations(
+                    db, seg1, [cand, between_cand], recordings_dir=rec_dir, evidence_dir=ev_dir, apply_selection=False
+                )
+                res2 = await persist_recording_observations(
+                    db, seg1, [cand, between_cand], recordings_dir=rec_dir, evidence_dir=ev_dir, apply_selection=False
+                )
+                return res1.inserted, res2.skipped_duplicates
+
+        inserted, skipped = client.portal.call(_persist)
+        assert len(inserted) == 2
+        assert skipped == 2
+
+        obs_ev, obs_between = inserted[0], inserted[1]
+        assert obs_ev.recording_id == seg1_id
+        assert obs_ev.offset_us == 1_000_000
+        assert obs_ev.capture_at.replace(tzinfo=UTC) == t0 + timedelta(seconds=7)
+
+        crop_resp = client.get(f"/api/v1/observations/{obs_ev.id}/crop")
+        assert crop_resp.status_code == 200
+        img = Image.open(BytesIO(crop_resp.content))
+        r_px, g_px, b_px = img.getpixel((img.width // 2, img.height // 2))
+        assert r_px > 180 and g_px > 180 and b_px < 80, f"Expected yellow 6-8s marker, got {(r_px, g_px, b_px)}"
+
+        # Between-frame request: stored offset_us and capture_at describe the SAME decoded frame
+        assert obs_between.offset_us != 1_015_000
+        assert obs_between.capture_at.replace(tzinfo=UTC) == seg0_end + timedelta(microseconds=obs_between.offset_us)

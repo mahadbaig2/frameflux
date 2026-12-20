@@ -22,6 +22,7 @@ from backend.app.media.archive import resolve_storage_path
 from backend.app.media.playback import validate_playable_recording
 from backend.app.media.timestamps import (
     TimestampMappingError,
+    capture_at_to_recording_offset,
     decode_frame_at_offset,
     recording_offset_to_capture_at,
 )
@@ -209,17 +210,35 @@ def _atomic_write_jpeg(dest: Path, rgb_crop: np.ndarray) -> str:
 
 def build_candidate_from_event(
     event: TemporalEvent,
+    recording: Recording,
     *,
     bbox_xyxy: tuple[float, float, float, float] | None = None,
     pipeline_version: str = "d4-v1",
 ) -> ObservationCandidate:
-    """Create an ObservationCandidate from a TemporalEvent only if correlated to a recording."""
+    """Create an ObservationCandidate from a TemporalEvent using verified recording provenance.
+
+    Derives the recording-local offset via B.4's inverse mapping from `event.capture_at`
+    while leaving `event.confirmation_us` untouched on the TemporalEvent row.
+    """
     if event.recording_id is None or event.capture_at is None:
         raise UncorrelatedEventError(
             f"Event {event.id} has uncorrelated epoch/recording provenance and cannot be linked"
         )
+    if event.recording_id != recording.id or event.stream_id != recording.source_id:
+        raise UncorrelatedEventError(
+            f"Event {event.id} provenance ({event.stream_id}/{event.recording_id}) "
+            f"does not match recording ({recording.source_id}/{recording.id})"
+        )
+    if event.epoch_id is not None and event.epoch_id != recording.epoch_id:
+        raise UncorrelatedEventError(
+            f"Event {event.id} epoch {event.epoch_id} does not match recording epoch {recording.epoch_id}"
+        )
+    if (recording.clock_quality or "unknown") == "unknown":
+        raise TimestampMappingError(f"Recording {recording.id} has unsupported clock_quality='unknown'")
+
+    mapped = capture_at_to_recording_offset(recording, event.capture_at)
     return ObservationCandidate(
-        offset_us=event.confirmation_us,
+        offset_us=mapped.offset_us,
         kind="event" if bbox_xyxy is None else "crop",
         track_id=event.track_id,
         object_class=event.object_class,
@@ -285,10 +304,12 @@ async def persist_recording_observations(
                 skipped_duplicates += 1
                 continue
 
-            mapped = recording_offset_to_capture_at(recording, cand.offset_us)
+            # Validate requested offset bounds before decoding, then compute capture_at from decoded actual_offset_us.
+            recording_offset_to_capture_at(recording, cand.offset_us)
             decoded = decode_frame_at_offset(
                 media_path, cand.offset_us, origin_pts_us=recording.origin_pts_us
             )
+            mapped = recording_offset_to_capture_at(recording, decoded.actual_offset_us)
 
             obs_id = str(uuid4())
             crop_key: str | None = None
