@@ -608,3 +608,142 @@ def test_event_to_recording_segment_bounds_gaps_and_live_epoch_mismatch(tmp_path
             assert row.capture_at is None
             assert row.confirmation_us == expected_us
             assert row.clock_quality == "synthetic_replay"
+
+
+def test_later_segment_without_epoch_origin_stays_unresolved_and_explicit_origin_maps() -> None:
+    stream_id = uuid4()
+    session_id = uuid4()
+    later_only_epoch = uuid4()
+    later_seg_id = str(uuid4())
+    t0 = datetime(2026, 12, 21, 0, 0, 0, tzinfo=UTC)
+
+    with TestClient(app) as client:
+        async def _seed() -> None:
+            async with AsyncSessionLocal() as db:
+                db.add(VideoSource(id=str(stream_id), name="Later Seg Cam", source_type="rtsp"))
+                await db.flush()
+                db.add(StreamSession(id=str(session_id), source_id=str(stream_id), status="running"))
+                # Only segment 1 (000001.mp4) exists; segment 0 and any earlier coverage row are absent.
+                db.add(
+                    Recording(
+                        id=later_seg_id,
+                        source_id=str(stream_id),
+                        epoch_id=str(later_only_epoch),
+                        storage_key=f"{stream_id}/{later_only_epoch}/000001.mp4",
+                        capture_start=t0 + timedelta(seconds=6),
+                        capture_end=t0 + timedelta(seconds=10),
+                        duration_us=4_000_000,
+                        clock_quality="synthetic_replay",
+                        status="ready",
+                    )
+                )
+                await db.commit()
+
+        client.portal.call(_seed)
+
+        class _DummyEngine:
+            pass
+
+        mgr = SessionManager()
+        managed = ManagedSession(
+            stream_id=stream_id,
+            session_id=session_id,
+            source_name="Later Seg Cam",
+            model_id="mobilenet-ssd",
+            display_threshold=0.5,
+            target_fps=5.0,
+            save_evidence=False,
+            engine=_DummyEngine(),  # type: ignore[arg-type]
+            model_version="test",
+            epoch_id=later_only_epoch,
+            epoch_origin_utc=None,
+            clock_quality="synthetic_replay",
+        )
+
+        # Without a verified epoch origin, a small epoch-relative offset (1.0s) must NOT resolve to seg1.
+        ev_unanchored = TemporalEventContract(
+            event_id=uuid4(),
+            stream_id=stream_id,
+            session_id=session_id,
+            epoch_id=later_only_epoch,
+            track_id="1",
+            event_type=EventType.OBJECT_APPEARED,
+            object_class="forklift",
+            first_observed_us=1_000_000,
+            last_observed_us=1_000_000,
+            confirmation_us=1_000_000,
+            hit_count=1,
+            confidence_mean=0.9,
+            confidence_max=0.9,
+            model_id="mobilenet-ssd",
+            model_version="test",
+            clock_quality="synthetic_replay",
+            idempotency_key=f"{session_id}:unanchored_small",
+        )
+        client.portal.call(mgr._persist_events, managed, [ev_unanchored], None)
+
+        # With an explicit epoch origin (t0), 1.0s (prior to [6s, 10s)) stays unresolved, while 7.0s maps to seg1.
+        managed.epoch_origin_utc = t0
+        ev_explicit_early = TemporalEventContract(
+            event_id=uuid4(),
+            stream_id=stream_id,
+            session_id=session_id,
+            epoch_id=later_only_epoch,
+            track_id="2",
+            event_type=EventType.OBJECT_APPEARED,
+            object_class="pallet",
+            first_observed_us=1_000_000,
+            last_observed_us=1_000_000,
+            confirmation_us=1_000_000,
+            hit_count=1,
+            confidence_mean=0.9,
+            confidence_max=0.9,
+            model_id="mobilenet-ssd",
+            model_version="test",
+            clock_quality="synthetic_replay",
+            idempotency_key=f"{session_id}:explicit_early",
+        )
+        ev_explicit_seg1 = TemporalEventContract(
+            event_id=uuid4(),
+            stream_id=stream_id,
+            session_id=session_id,
+            epoch_id=later_only_epoch,
+            track_id="3",
+            event_type=EventType.OBJECT_APPEARED,
+            object_class="forklift",
+            first_observed_us=7_000_000,
+            last_observed_us=7_000_000,
+            confirmation_us=7_000_000,
+            hit_count=1,
+            confidence_mean=0.9,
+            confidence_max=0.9,
+            model_id="mobilenet-ssd",
+            model_version="test",
+            clock_quality="synthetic_replay",
+            idempotency_key=f"{session_id}:explicit_seg1",
+        )
+        client.portal.call(mgr._persist_events, managed, [ev_explicit_early, ev_explicit_seg1], None)
+
+        async def _fetch() -> dict[str, TemporalEvent]:
+            async with AsyncSessionLocal() as db:
+                rows = (
+                    await db.execute(select(TemporalEvent).where(TemporalEvent.session_id == str(session_id)))
+                ).scalars().all()
+                return {r.idempotency_key: r for r in rows}
+
+        by_key = client.portal.call(_fetch)
+        r_unanchored = by_key[f"{session_id}:unanchored_small"]
+        assert r_unanchored.recording_id is None
+        assert r_unanchored.capture_at is None
+        assert r_unanchored.confirmation_us == 1_000_000
+        assert r_unanchored.clock_quality == "synthetic_replay"
+
+        r_early = by_key[f"{session_id}:explicit_early"]
+        assert r_early.recording_id is None
+        assert r_early.capture_at is None
+        assert r_early.confirmation_us == 1_000_000
+
+        r_seg1 = by_key[f"{session_id}:explicit_seg1"]
+        assert r_seg1.recording_id == later_seg_id
+        assert r_seg1.capture_at is not None
+        assert r_seg1.capture_at.replace(tzinfo=UTC) == t0 + timedelta(seconds=7)

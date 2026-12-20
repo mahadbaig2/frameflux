@@ -79,6 +79,7 @@ class ManagedSession:
     in_flight: bool = False
     last_source_us: int = -1
     epoch_id: UUID | None = None
+    epoch_origin_utc: datetime | None = None
     clock_quality: str = "unknown"
     frame_seq: int = 0
     dropped_frames: int = 0
@@ -305,6 +306,7 @@ class SessionManager:
                 if closed_events:
                     await self._persist_events(managed, closed_events, frame_rgb=None)
             managed.epoch_id = packet.epoch_id
+            managed.epoch_origin_utc = None
             managed.last_source_us = -1
             managed.frame_seq = 0
 
@@ -546,6 +548,34 @@ class SessionManager:
                 managed.persistence_retries += 1
                 await asyncio.sleep(0.1 * 2**attempt)
 
+    async def _resolve_epoch_origin(
+        self,
+        db: AsyncSession,
+        managed: ManagedSession,
+        stream_id: str,
+        epoch_str: str,
+        all_recs: list[Recording],
+    ) -> datetime | None:
+        """Return an explicit UTC epoch origin tied to the event's offset clock, or None if unverified."""
+        if managed.epoch_origin_utc is not None and str(managed.epoch_id or "") == epoch_str:
+            return ensure_utc(managed.epoch_origin_utc)
+
+        # Persisted archive segment 0 (000000.mp4) or segment-0 gap row explicitly anchors archive epoch time zero.
+        for rec in all_recs:
+            if rec.storage_key.endswith("/000000.mp4"):
+                return ensure_utc(rec.capture_start)
+
+        seg0_gap = await db.scalar(
+            select(CoverageInterval.start_at).where(
+                CoverageInterval.source_id == stream_id,
+                CoverageInterval.epoch_id == epoch_str,
+                CoverageInterval.canonical_key == f"gap:{stream_id}:{epoch_str}:0",
+            )
+        )
+        if seg0_gap is not None:
+            return ensure_utc(seg0_gap)
+        return None
+
     async def _resolve_capture_provenance(
         self,
         db: AsyncSession,
@@ -557,29 +587,24 @@ class SessionManager:
         if not epoch_str or ev.confirmation_us < 0:
             return None, None, fallback_cq
 
-        all_recs = (
-            await db.execute(
-                select(Recording)
-                .where(
-                    Recording.source_id == str(ev.stream_id),
-                    Recording.epoch_id == epoch_str,
+        all_recs = list(
+            (
+                await db.execute(
+                    select(Recording)
+                    .where(
+                        Recording.source_id == str(ev.stream_id),
+                        Recording.epoch_id == epoch_str,
+                    )
+                    .order_by(Recording.capture_start.asc())
                 )
-                .order_by(Recording.capture_start.asc())
-            )
-        ).scalars().all()
+            ).scalars().all()
+        )
         if not all_recs:
             return None, None, fallback_cq
 
-        cov_starts = (
-            await db.execute(
-                select(CoverageInterval.start_at).where(
-                    CoverageInterval.source_id == str(ev.stream_id),
-                    CoverageInterval.epoch_id == epoch_str,
-                )
-            )
-        ).scalars().all()
-        origins = [ensure_utc(r.capture_start) for r in all_recs] + [ensure_utc(s) for s in cov_starts]
-        epoch_origin = min(origins)
+        epoch_origin = await self._resolve_epoch_origin(db, managed, str(ev.stream_id), epoch_str, all_recs)
+        if epoch_origin is None:
+            return None, None, fallback_cq
 
         matches: list[tuple[Recording, int]] = []
         for rec in all_recs:
