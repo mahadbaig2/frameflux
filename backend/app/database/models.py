@@ -118,6 +118,7 @@ class TemporalEvent(Base):
     model_version: Mapped[str] = mapped_column(String(64), default="unknown")
     geometry_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     geometry_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    geometry_revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
     coverage_status: Mapped[str] = mapped_column(String(32), default="covered")
     gap_flag: Mapped[bool] = mapped_column(Boolean, default=False)
     reason: Mapped[str] = mapped_column(String(256), default="")
@@ -348,3 +349,66 @@ class IndexJob(Base):
         DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
     )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SourceZone(Base):
+    """Stable source-scoped zone identity whose geometry is tracked via immutable revisions."""
+
+    __tablename__ = "source_zones"
+    __table_args__ = (
+        UniqueConstraint("source_id", "name", name="uq_source_zones_source_name"),
+        CheckConstraint("current_revision >= 1", name="ck_source_zones_revision_pos"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    source_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("video_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False, default="general")
+    current_revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+
+    revisions: Mapped[list[SourceZoneRevision]] = relationship(
+        back_populates="zone", cascade="all, delete-orphan", order_by="SourceZoneRevision.revision"
+    )
+
+
+class SourceZoneRevision(Base):
+    """Immutable geometry revision for a source-scoped zone."""
+
+    __tablename__ = "source_zone_revisions"
+    __table_args__ = (
+        UniqueConstraint("zone_id", "revision", name="uq_source_zone_revisions_zone_rev"),
+        CheckConstraint("revision >= 1", name="ck_source_zone_revisions_rev_pos"),
+        CheckConstraint("min_dwell_ms >= 0", name="ck_source_zone_revisions_dwell_nonneg"),
+        CheckConstraint("confirm_samples >= 1", name="ck_source_zone_revisions_confirm_pos"),
+        Index("ix_source_zone_revisions_source_zone", "source_id", "zone_id", "revision"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    zone_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("source_zones.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("video_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    parent_revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False, default="general")
+    points_json: Mapped[list[dict[str, float]]] = mapped_column(JSON, nullable=False)
+    classes_json: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    min_dwell_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    confirm_samples: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
+    anchor_policy: Mapped[str] = mapped_column(String(32), nullable=False, default="bottom_center")
+    boundary_policy: Mapped[str] = mapped_column(String(32), nullable=False, default="inclusive_edge")
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    geometry_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+    zone: Mapped[SourceZone] = relationship(back_populates="revisions")

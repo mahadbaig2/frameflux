@@ -19,6 +19,7 @@ from backend.app.core import settings
 from backend.app.database import StreamSession, VideoSource, get_db
 from backend.app.database.models import SessionMedia
 from backend.app.streams import session_manager
+from backend.app.streams.zones import load_effective_zones_for_source
 from vision.contracts import LineConfig, TimeBase, ZoneConfig
 
 router = APIRouter(tags=["sessions"])
@@ -46,7 +47,7 @@ async def start_session(
         raise HTTPException(404, "Source not found")
 
     cfg = source.config_json or {}
-    zones = payload.zones or [ZoneConfig.model_validate(z) for z in cfg.get("zones", [])]
+    zones = payload.zones or await load_effective_zones_for_source(db, source)
     lines = payload.lines or [LineConfig.model_validate(ln) for ln in cfg.get("lines", [])]
 
     requested_model = payload.model_id

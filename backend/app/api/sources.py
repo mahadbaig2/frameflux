@@ -10,12 +10,13 @@ from uuid import UUID, uuid4
 import av
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core import settings
-from backend.app.database import AsyncSessionLocal, TemporalEvent, VideoSource, get_db
+from backend.app.database import AsyncSessionLocal, SourceZone, SourceZoneRevision, TemporalEvent, VideoSource, get_db
 from backend.app.database.models import WarehouseScan
 from backend.app.media.contracts import SourceAdmissionError
 from backend.app.media.recorder import archive_recorder_manager
@@ -29,6 +30,12 @@ from backend.app.streams.rtsp import (
     sanitize_error,
     validate_rtsp_target,
 )
+from backend.app.streams.zones import (
+    compute_geometry_sha256,
+    serialize_source_zone,
+    serialize_zone_revision,
+)
+from vision.contracts import AnchorPolicy, BoundaryPolicy, NormalizedPoint, ZoneKind, validate_polygon_points
 
 router = APIRouter(tags=["sources"])
 
@@ -326,3 +333,260 @@ async def upload_video(file: UploadFile = File(...)) -> dict[str, Any]:
         dest.unlink(missing_ok=True)
         raise
     return {"upload_id": upload_id, "filename": (file.filename or "upload.mp4")[:180], "size_bytes": total}
+
+
+class ZoneCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    kind: ZoneKind = "general"
+    points: list[NormalizedPoint] = Field(min_length=3)
+    classes: list[str] = Field(default_factory=list)
+    min_dwell_ms: int = Field(default=0, ge=0)
+    confirm_samples: int = Field(default=2, ge=1, le=20)
+    anchor_policy: AnchorPolicy = "bottom_center"
+    boundary_policy: BoundaryPolicy = "inclusive_edge"
+    enabled: bool = True
+
+    @field_validator("points")
+    @classmethod
+    def check_polygon(cls, v: list[NormalizedPoint]) -> list[NormalizedPoint]:
+        return validate_polygon_points(v)
+
+
+class ZoneUpdate(BaseModel):
+    expected_revision: int = Field(ge=1)
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    kind: ZoneKind | None = None
+    points: list[NormalizedPoint] | None = Field(default=None, min_length=3)
+    classes: list[str] | None = None
+    min_dwell_ms: int | None = Field(default=None, ge=0)
+    confirm_samples: int | None = Field(default=None, ge=1, le=20)
+    anchor_policy: AnchorPolicy | None = None
+    boundary_policy: BoundaryPolicy | None = None
+    enabled: bool | None = None
+
+    @field_validator("points")
+    @classmethod
+    def check_polygon(cls, v: list[NormalizedPoint] | None) -> list[NormalizedPoint] | None:
+        if v is None:
+            return None
+        return validate_polygon_points(v)
+
+
+@router.get("/sources/{source_id}/zones")
+async def list_source_zones(
+    source_id: str,
+    include_disabled: bool = False,
+    db: AsyncSession = Depends(get_db),
+) -> list[dict[str, Any]]:
+    source = await db.get(VideoSource, source_id)
+    if source is None:
+        raise HTTPException(404, "Source not found")
+    stmt = select(SourceZone).where(SourceZone.source_id == source_id)
+    if not include_disabled:
+        stmt = stmt.where(SourceZone.enabled.is_(True))
+    zones = (await db.execute(stmt.order_by(SourceZone.created_at.asc()))).scalars().all()
+    out: list[dict[str, Any]] = []
+    for zone in zones:
+        rev = await db.scalar(
+            select(SourceZoneRevision).where(
+                SourceZoneRevision.zone_id == zone.id,
+                SourceZoneRevision.revision == zone.current_revision,
+            )
+        )
+        if rev is not None:
+            out.append(serialize_source_zone(zone, rev))
+    return out
+
+
+@router.post("/sources/{source_id}/zones", status_code=201)
+async def create_source_zone(
+    source_id: str,
+    payload: ZoneCreate,
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    source = await db.get(VideoSource, source_id)
+    if source is None:
+        raise HTTPException(404, "Source not found")
+    zone_id = str(uuid4())
+    pts = [{"x": p.x, "y": p.y} for p in payload.points]
+    geom_sha = compute_geometry_sha256(
+        kind=payload.kind,
+        points=pts,
+        classes=payload.classes,
+        min_dwell_ms=payload.min_dwell_ms,
+        confirm_samples=payload.confirm_samples,
+        anchor_policy=payload.anchor_policy,
+        boundary_policy=payload.boundary_policy,
+        enabled=payload.enabled,
+    )
+    zone = SourceZone(
+        id=zone_id,
+        source_id=source_id,
+        name=payload.name,
+        kind=payload.kind,
+        current_revision=1,
+        enabled=payload.enabled,
+    )
+    rev = SourceZoneRevision(
+        id=str(uuid4()),
+        zone_id=zone_id,
+        source_id=source_id,
+        revision=1,
+        parent_revision=None,
+        name=payload.name,
+        kind=payload.kind,
+        points_json=pts,
+        classes_json=list(payload.classes),
+        min_dwell_ms=payload.min_dwell_ms,
+        confirm_samples=payload.confirm_samples,
+        anchor_policy=payload.anchor_policy,
+        boundary_policy=payload.boundary_policy,
+        enabled=payload.enabled,
+        geometry_sha256=geom_sha,
+    )
+    db.add(zone)
+    db.add(rev)
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(409, f"Zone name {payload.name!r} already exists for source {source_id}") from exc
+    await db.refresh(zone)
+    await db.refresh(rev)
+    return serialize_source_zone(zone, rev)
+
+
+@router.get("/sources/{source_id}/zones/{zone_id}")
+async def get_source_zone(
+    source_id: str,
+    zone_id: str,
+    revision: int | None = None,
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    zone = await db.scalar(select(SourceZone).where(SourceZone.id == zone_id, SourceZone.source_id == source_id))
+    if zone is None:
+        raise HTTPException(404, "Zone not found for source")
+    target_rev = revision if revision is not None else zone.current_revision
+    rev = await db.scalar(
+        select(SourceZoneRevision).where(
+            SourceZoneRevision.zone_id == zone.id,
+            SourceZoneRevision.source_id == source_id,
+            SourceZoneRevision.revision == target_rev,
+        )
+    )
+    if rev is None:
+        raise HTTPException(404, f"Zone revision {target_rev} not found")
+    if revision is not None:
+        return serialize_zone_revision(rev)
+    return serialize_source_zone(zone, rev)
+
+
+@router.get("/sources/{source_id}/zones/{zone_id}/revisions")
+async def list_source_zone_revisions(
+    source_id: str,
+    zone_id: str,
+    db: AsyncSession = Depends(get_db),
+) -> list[dict[str, Any]]:
+    zone = await db.scalar(select(SourceZone).where(SourceZone.id == zone_id, SourceZone.source_id == source_id))
+    if zone is None:
+        raise HTTPException(404, "Zone not found for source")
+    revs = (
+        await db.execute(
+            select(SourceZoneRevision)
+            .where(SourceZoneRevision.zone_id == zone.id, SourceZoneRevision.source_id == source_id)
+            .order_by(SourceZoneRevision.revision.asc())
+        )
+    ).scalars().all()
+    return [serialize_zone_revision(r) for r in revs]
+
+
+@router.patch("/sources/{source_id}/zones/{zone_id}")
+async def update_source_zone(
+    source_id: str,
+    zone_id: str,
+    payload: ZoneUpdate,
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    zone = await db.scalar(select(SourceZone).where(SourceZone.id == zone_id, SourceZone.source_id == source_id))
+    if zone is None:
+        raise HTTPException(404, "Zone not found for source")
+    if zone.current_revision != payload.expected_revision:
+        raise HTTPException(
+            409,
+            f"Zone revision conflict: expected {payload.expected_revision}, current {zone.current_revision}",
+        )
+    prev_rev = await db.scalar(
+        select(SourceZoneRevision).where(
+            SourceZoneRevision.zone_id == zone.id,
+            SourceZoneRevision.revision == payload.expected_revision,
+        )
+    )
+    if prev_rev is None:
+        raise HTTPException(404, "Current zone revision missing")
+
+    new_name = payload.name if payload.name is not None else prev_rev.name
+    new_kind = payload.kind if payload.kind is not None else prev_rev.kind
+    new_pts = [{"x": p.x, "y": p.y} for p in payload.points] if payload.points is not None else list(prev_rev.points_json)
+    new_classes = list(payload.classes) if payload.classes is not None else list(prev_rev.classes_json)
+    new_dwell = payload.min_dwell_ms if payload.min_dwell_ms is not None else prev_rev.min_dwell_ms
+    new_confirm = payload.confirm_samples if payload.confirm_samples is not None else prev_rev.confirm_samples
+    new_anchor = payload.anchor_policy if payload.anchor_policy is not None else prev_rev.anchor_policy
+    new_boundary = payload.boundary_policy if payload.boundary_policy is not None else prev_rev.boundary_policy
+    new_enabled = payload.enabled if payload.enabled is not None else prev_rev.enabled
+    new_rev_num = payload.expected_revision + 1
+
+    geom_sha = compute_geometry_sha256(
+        kind=new_kind,
+        points=new_pts,
+        classes=new_classes,
+        min_dwell_ms=new_dwell,
+        confirm_samples=new_confirm,
+        anchor_policy=new_anchor,
+        boundary_policy=new_boundary,
+        enabled=new_enabled,
+    )
+
+    try:
+        res = await db.execute(
+            update(SourceZone)
+            .where(
+                SourceZone.id == zone_id,
+                SourceZone.source_id == source_id,
+                SourceZone.current_revision == payload.expected_revision,
+            )
+            .values(
+                name=new_name,
+                kind=new_kind,
+                current_revision=new_rev_num,
+                enabled=new_enabled,
+            )
+        )
+        if res.rowcount != 1:
+            await db.rollback()
+            raise HTTPException(409, "Zone revision conflict due to concurrent update")
+        new_rev = SourceZoneRevision(
+            id=str(uuid4()),
+            zone_id=zone_id,
+            source_id=source_id,
+            revision=new_rev_num,
+            parent_revision=payload.expected_revision,
+            name=new_name,
+            kind=new_kind,
+            points_json=new_pts,
+            classes_json=new_classes,
+            min_dwell_ms=new_dwell,
+            confirm_samples=new_confirm,
+            anchor_policy=new_anchor,
+            boundary_policy=new_boundary,
+            enabled=new_enabled,
+            geometry_sha256=geom_sha,
+        )
+        db.add(new_rev)
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(409, f"Zone name {new_name!r} already exists for source {source_id}") from exc
+
+    await db.refresh(zone)
+    await db.refresh(new_rev)
+    return serialize_source_zone(zone, new_rev)
