@@ -20,6 +20,7 @@ from backend.app.jobs.repository import (
     claim_next_job,
     complete_job,
     fail_job,
+    renew_lease,
 )
 
 logger = logging.getLogger("frameflux.jobs.worker")
@@ -41,7 +42,7 @@ class IndexProcessor(Protocol):
 
 
 class FixtureIndexProcessor:
-    """Deterministic chunked processor for B.5 tests without embedding/coverage side effects."""
+    """Deterministic chunked processor for B.5 smoke/tests without embedding or coverage writes."""
 
     def __init__(self, chunk_us: int = 1_000_000, step_delay_s: float = 0.0) -> None:
         self.chunk_us = max(1, chunk_us)
@@ -61,27 +62,78 @@ class FixtureIndexProcessor:
 
 
 class IndexJobWorker:
-    """Single-worker loop claiming and checkpointing durable IndexJobs."""
+    """Single-worker loop claiming, renewing, and checkpointing durable IndexJobs."""
 
     def __init__(
         self,
         *,
-        worker_id: str | None = None,
         processor: IndexProcessor | None = None,
+        worker_id: str | None = None,
         db_factory: Callable[[], AsyncSession] = AsyncSessionLocal,
         lease_seconds: int = 30,
         poll_interval_s: float = 0.5,
+        heartbeat_interval_s: float | None = None,
     ) -> None:
+        if processor is None:
+            raise ValueError(
+                "IndexProcessor is required; pass FixtureIndexProcessor explicitly for B.5 smoke/tests"
+            )
         self.worker_id = worker_id or f"worker-{uuid4().hex[:8]}"
-        self.processor: IndexProcessor = processor or FixtureIndexProcessor()
+        self.processor: IndexProcessor = processor
         self.db_factory = db_factory
         self.lease_seconds = lease_seconds
         self.poll_interval_s = poll_interval_s
+        self.heartbeat_interval_s = (
+            heartbeat_interval_s if heartbeat_interval_s is not None else max(0.25, lease_seconds / 3.0)
+        )
         self._stop_event = asyncio.Event()
 
     def request_stop(self) -> None:
         """Signal the worker to stop cleanly after the current safe checkpoint."""
         self._stop_event.set()
+
+    async def _run_chunk_with_heartbeat(
+        self,
+        db: AsyncSession,
+        cur_job: IndexJob,
+        rec: Recording,
+        lease_token: str,
+    ) -> int | None:
+        """Execute process_chunk while renewing the lease periodically in a separate session."""
+        job_id = cur_job.id
+        chunk_task = asyncio.create_task(self.processor.process_chunk(db, cur_job, rec))
+        lease_lost = False
+
+        async def _heartbeat() -> None:
+            nonlocal lease_lost
+            while not chunk_task.done() and not self._stop_event.is_set():
+                try:
+                    await asyncio.wait_for(asyncio.shield(chunk_task), timeout=self.heartbeat_interval_s)
+                    return
+                except TimeoutError:
+                    pass
+                if chunk_task.done():
+                    return
+                try:
+                    async with self.db_factory() as hb_db:
+                        await renew_lease(hb_db, job_id, lease_token, lease_seconds=self.lease_seconds)
+                except StaleLeaseError:
+                    lease_lost = True
+                    chunk_task.cancel()
+                    return
+
+        hb_task = asyncio.create_task(_heartbeat())
+        try:
+            result = await chunk_task
+        except asyncio.CancelledError:
+            if lease_lost:
+                raise StaleLeaseError(f"Lease lost during chunk processing for job {job_id}") from None
+            raise
+        finally:
+            if not hb_task.done():
+                hb_task.cancel()
+            await asyncio.gather(hb_task, return_exceptions=True)
+        return result
 
     async def run_once(self) -> str | None:
         """Claim and execute at most one due job. Returns job_id if claimed, else None."""
@@ -111,7 +163,7 @@ class IndexJobWorker:
                         )
                         return job_id
 
-                    next_cursor = await self.processor.process_chunk(db, cur_job, rec)
+                    next_cursor = await self._run_chunk_with_heartbeat(db, cur_job, rec, lease_token)
                     if next_cursor is None:
                         await complete_job(db, job_id, lease_token, final_cursor_us=cur_job.cursor_us)
                         return job_id
@@ -157,9 +209,21 @@ def main() -> None:
     parser.add_argument("--lease-seconds", type=int, default=30)
     parser.add_argument("--poll-interval", type=float, default=0.5)
     parser.add_argument("--once", action="store_true", help="Process at most one job and exit")
+    parser.add_argument(
+        "--fixture-smoke",
+        action="store_true",
+        help="Explicitly opt into B.5 FixtureIndexProcessor for smoke testing",
+    )
     args = parser.parse_args()
 
+    if not args.fixture_smoke:
+        raise SystemExit(
+            "No production IndexProcessor is registered yet (pending E.2). "
+            "Pass --fixture-smoke explicitly for B.5 smoke/testing."
+        )
+
     worker = IndexJobWorker(
+        processor=FixtureIndexProcessor(),
         worker_id=args.worker_id,
         lease_seconds=args.lease_seconds,
         poll_interval_s=args.poll_interval,

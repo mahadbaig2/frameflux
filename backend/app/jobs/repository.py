@@ -49,6 +49,17 @@ def _bind_dt(dt: datetime, db: AsyncSession) -> datetime:
     return utc_dt
 
 
+def _active_lease_predicate(job_id: str, lease_token: str, ref_now: datetime):
+    """Atomic write predicate: lease is active iff status='running', token matches, and lease_expires_at > ref_now."""
+    return and_(
+        IndexJob.id == job_id,
+        IndexJob.status == "running",
+        IndexJob.lease_token == lease_token,
+        IndexJob.lease_expires_at.is_not(None),
+        IndexJob.lease_expires_at > ref_now,
+    )
+
+
 def make_idempotency_key(recording_id: str, pipeline_version: str) -> str:
     """Canonical idempotency key for archive indexing jobs."""
     return f"{recording_id}:{pipeline_version}"
@@ -115,11 +126,34 @@ async def claim_next_job(
     lease_seconds: int = 30,
     now: datetime | None = None,
 ) -> IndexJob | None:
-    """Claim one due or lease-expired job using FOR UPDATE SKIP LOCKED on PostgreSQL."""
+    """Exhaust expired max-attempt jobs, then claim one due job via FOR UPDATE SKIP LOCKED on PostgreSQL."""
     ref_now = _bind_dt(_utcnow(now), db)
+
+    # Transition expired running jobs that have already exhausted max_attempts to terminal 'failed'
+    await db.execute(
+        update(IndexJob)
+        .where(
+            IndexJob.status == "running",
+            IndexJob.lease_expires_at.is_not(None),
+            IndexJob.lease_expires_at <= ref_now,
+            IndexJob.attempt_count >= IndexJob.max_attempts,
+        )
+        .values(
+            status="failed",
+            lease_owner=None,
+            lease_token=None,
+            lease_expires_at=None,
+            error_code="lease_attempts_exhausted",
+            error_message="Exceeded max_attempts after repeated lease expiry",
+            completed_at=ref_now,
+            updated_at=ref_now,
+        )
+    )
+
     stmt = (
         select(IndexJob)
         .where(
+            IndexJob.attempt_count < IndexJob.max_attempts,
             or_(
                 and_(IndexJob.status == "pending", IndexJob.available_at <= ref_now),
                 and_(
@@ -127,7 +161,7 @@ async def claim_next_job(
                     IndexJob.lease_expires_at.is_not(None),
                     IndexJob.lease_expires_at <= ref_now,
                 ),
-            )
+            ),
         )
         .order_by(IndexJob.available_at.asc(), IndexJob.created_at.asc())
         .limit(1)
@@ -137,7 +171,7 @@ async def claim_next_job(
 
     job = await db.scalar(stmt)
     if job is None:
-        await db.rollback()
+        await db.commit()
         return None
 
     token = str(uuid4())
@@ -162,17 +196,17 @@ async def renew_lease(
     lease_seconds: int = 30,
     now: datetime | None = None,
 ) -> datetime:
-    """Renew an active lease; raises StaleLeaseError if fenced."""
+    """Renew an active, unexpired lease; raises StaleLeaseError if expired or fenced."""
     ref_now = _bind_dt(_utcnow(now), db)
     new_expiry = ref_now + timedelta(seconds=lease_seconds)
     res = await db.execute(
         update(IndexJob)
-        .where(IndexJob.id == job_id, IndexJob.status == "running", IndexJob.lease_token == lease_token)
+        .where(_active_lease_predicate(job_id, lease_token, ref_now))
         .values(lease_expires_at=new_expiry, updated_at=ref_now)
     )
     if res.rowcount != 1:
         await db.rollback()
-        raise StaleLeaseError(f"Lease token rejected on renew for job {job_id}")
+        raise StaleLeaseError(f"Lease expired or token rejected on renew for job {job_id}")
     await db.commit()
     return new_expiry
 
@@ -187,7 +221,7 @@ async def advance_cursor(
     lease_seconds: int = 30,
     now: datetime | None = None,
 ) -> None:
-    """Commit work and advance cursor_us atomically under lease-token fencing."""
+    """Commit work and advance cursor_us atomically under active unexpired lease fencing."""
     if new_cursor_us < 0:
         raise ValueError(f"new_cursor_us must be >= 0, got {new_cursor_us}")
     ref_now = _bind_dt(_utcnow(now), db)
@@ -199,16 +233,14 @@ async def advance_cursor(
     res = await db.execute(
         update(IndexJob)
         .where(
-            IndexJob.id == job_id,
-            IndexJob.status == "running",
-            IndexJob.lease_token == lease_token,
+            _active_lease_predicate(job_id, lease_token, ref_now),
             IndexJob.cursor_us <= new_cursor_us,
         )
         .values(cursor_us=new_cursor_us, lease_expires_at=new_expiry, updated_at=ref_now)
     )
     if res.rowcount != 1:
         await db.rollback()
-        raise StaleLeaseError(f"Lease token rejected on cursor advance for job {job_id}")
+        raise StaleLeaseError(f"Lease expired or token rejected on cursor advance for job {job_id}")
     await db.commit()
 
 
@@ -220,7 +252,7 @@ async def complete_job(
     final_cursor_us: int | None = None,
     now: datetime | None = None,
 ) -> IndexJob:
-    """Mark a running job completed under lease-token fencing."""
+    """Mark a running job completed under active unexpired lease fencing."""
     ref_now = _bind_dt(_utcnow(now), db)
     values: dict = {
         "status": "completed",
@@ -237,12 +269,12 @@ async def complete_job(
 
     res = await db.execute(
         update(IndexJob)
-        .where(IndexJob.id == job_id, IndexJob.status == "running", IndexJob.lease_token == lease_token)
+        .where(_active_lease_predicate(job_id, lease_token, ref_now))
         .values(**values)
     )
     if res.rowcount != 1:
         await db.rollback()
-        raise StaleLeaseError(f"Lease token rejected on complete for job {job_id}")
+        raise StaleLeaseError(f"Lease expired or token rejected on complete for job {job_id}")
     await db.commit()
     return await get_job(db, job_id)
 
@@ -257,13 +289,11 @@ async def fail_job(
     base_backoff_s: float = 2.0,
     now: datetime | None = None,
 ) -> IndexJob:
-    """Record a bounded retry or terminal failure under lease-token fencing."""
+    """Record a bounded retry or terminal failure under active unexpired lease fencing."""
     ref_now = _bind_dt(_utcnow(now), db)
     job = await db.get(IndexJob, job_id)
     if job is None:
         raise JobNotFoundError(f"Index job {job_id} not found")
-    if job.status != "running" or job.lease_token != lease_token:
-        raise StaleLeaseError(f"Lease token rejected on fail for job {job_id}")
 
     exhausted = job.attempt_count >= job.max_attempts
     next_status = "failed" if exhausted else "pending"
@@ -272,7 +302,7 @@ async def fail_job(
 
     res = await db.execute(
         update(IndexJob)
-        .where(IndexJob.id == job_id, IndexJob.status == "running", IndexJob.lease_token == lease_token)
+        .where(_active_lease_predicate(job_id, lease_token, ref_now))
         .values(
             status=next_status,
             available_at=next_available,
@@ -287,7 +317,7 @@ async def fail_job(
     )
     if res.rowcount != 1:
         await db.rollback()
-        raise StaleLeaseError(f"Lease token rejected on fail update for job {job_id}")
+        raise StaleLeaseError(f"Lease expired or token rejected on fail for job {job_id}")
     await db.commit()
     return await get_job(db, job_id)
 
