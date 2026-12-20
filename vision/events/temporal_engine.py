@@ -1,6 +1,7 @@
 """Temporal event state machine with confirmation, occlusion bridging, coverage gaps, zones, and lines."""
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Literal
 from uuid import UUID, uuid4
@@ -27,6 +28,9 @@ class TemporalRuleConfig:
     gap_threshold_us: int = 1_500_000  # 1.5 s
     zone_cooldown_us: int = 2_000_000
     line_cooldown_us: int = 1_500_000
+    require_prior_outside_for_entry: bool = True
+    stationary_window_us: int = 3_000_000
+    stationary_max_displacement: float = 0.02
 
 
 TrackLifecycle = Literal["tentative", "visible", "missing", "lost", "interrupted", "discarded"]
@@ -52,7 +56,12 @@ class _TrackState:
     zone_enter_streak: dict[str, int] = field(default_factory=dict)
     zone_enter_first_us: dict[str, int] = field(default_factory=dict)
     zone_exit_streak: dict[str, int] = field(default_factory=dict)
+    zone_observed_outside: set[str] = field(default_factory=set)
+    initial_occupancy_zones: set[str] = field(default_factory=set)
     line_cooldown_until: dict[str, int] = field(default_factory=dict)
+    anchor_ref: tuple[float, float] = (0.0, 0.0)
+    anchor_ref_us: int = 0
+    is_stationary: bool = False
 
 
 def _point_in_polygon(x: float, y: float, poly: list[tuple[float, float]]) -> bool:
@@ -177,6 +186,9 @@ class TemporalEventEngine:
 
     def update(self, detections: list[Detection], source_us: int) -> list[TemporalEventContract]:
         """Process one analyzed frame's detections at source_us and return confirmed events."""
+        if self._last_analyzed_us is not None and source_us <= self._last_analyzed_us:
+            return []
+
         events: list[TemporalEventContract] = []
 
         # Detect coverage gap between analyzed frames
@@ -221,7 +233,10 @@ class TemporalEventEngine:
                     state="tentative",
                     last_center=(cx, cy),
                     last_bottom_center=(bx, by),
+                    anchor_ref=(bx, by),
+                    anchor_ref_us=source_us,
                 )
+                self._seed_initial_zone_state(st, source_us)
                 self._tracks[tid] = st
                 if self.config.min_confirm_hits <= 1:
                     st.state = "visible"
@@ -262,6 +277,7 @@ class TemporalEventEngine:
 
                 if st.state == "visible":
                     events.extend(self._evaluate_geometry(st, prev_center, (cx, cy), source_us))
+                    events.extend(self._evaluate_stationary(st, (bx, by), source_us))
 
         # Handle tracks not seen in this frame
         for tid, st in list(self._tracks.items()):
@@ -286,6 +302,60 @@ class TemporalEventEngine:
                 )
                 del self._tracks[tid]
 
+        return events
+
+    def _seed_initial_zone_state(self, st: _TrackState, source_us: int) -> None:
+        """Record whether a newly observed track starts inside or outside each zone."""
+        for zone in self.zones:
+            if not zone.enabled:
+                continue
+            if zone.classes and st.object_class not in zone.classes:
+                continue
+            poly = [(p.x, p.y) for p in zone.points]
+            ax, ay = st.last_bottom_center if zone.anchor_policy == "bottom_center" else st.last_center
+            if _point_in_polygon(ax, ay, poly):
+                if self.config.require_prior_outside_for_entry:
+                    st.active_zones.add(zone.id)
+                    st.zone_entered_us[zone.id] = source_us
+                    st.initial_occupancy_zones.add(zone.id)
+            else:
+                st.zone_observed_outside.add(zone.id)
+
+    def _evaluate_stationary(
+        self,
+        st: _TrackState,
+        curr_anchor: tuple[float, float],
+        source_us: int,
+    ) -> list[TemporalEventContract]:
+        """Evaluate image-plane stationary and movement-resumed transitions."""
+        if self.config.stationary_window_us <= 0:
+            return []
+        disp = math.hypot(curr_anchor[0] - st.anchor_ref[0], curr_anchor[1] - st.anchor_ref[1])
+        if disp <= self.config.stationary_max_displacement:
+            if not st.is_stationary and (source_us - st.anchor_ref_us) >= self.config.stationary_window_us:
+                st.is_stationary = True
+                return [
+                    self._emit(
+                        st,
+                        EventType.OBJECT_STATIONARY,
+                        confirmation_us=source_us,
+                        reason="image_plane_stationary",
+                    )
+                ]
+            return []
+        events: list[TemporalEventContract] = []
+        if st.is_stationary:
+            st.is_stationary = False
+            events.append(
+                self._emit(
+                    st,
+                    EventType.OBJECT_MOVEMENT_RESUMED,
+                    confirmation_us=source_us,
+                    reason="image_plane_movement_resumed",
+                )
+            )
+        st.anchor_ref = curr_anchor
+        st.anchor_ref_us = source_us
         return events
 
     def _reconcile_class_change(
@@ -328,6 +398,11 @@ class TemporalEventEngine:
             was_inside = zone.id in st.active_zones
 
             if inside and not was_inside:
+                if self.config.require_prior_outside_for_entry and zone.id not in st.zone_observed_outside:
+                    st.active_zones.add(zone.id)
+                    st.zone_entered_us[zone.id] = source_us
+                    st.initial_occupancy_zones.add(zone.id)
+                    continue
                 st.zone_exit_streak[zone.id] = 0
                 streak = st.zone_enter_streak.get(zone.id, 0) + 1
                 st.zone_enter_streak[zone.id] = streak
@@ -350,11 +425,14 @@ class TemporalEventEngine:
                         )
                     )
             elif not inside and was_inside:
+                st.zone_observed_outside.add(zone.id)
                 st.zone_enter_streak[zone.id] = 0
                 st.zone_enter_first_us.pop(zone.id, None)
                 streak = st.zone_exit_streak.get(zone.id, 0) + 1
                 st.zone_exit_streak[zone.id] = streak
                 if streak >= zone.confirm_samples:
+                    entered_us = st.zone_entered_us.pop(zone.id, source_us)
+                    dwell_ms = max(0, (source_us - entered_us) // 1000)
                     st.active_zones.discard(zone.id)
                     st.zone_exit_streak[zone.id] = 0
                     st.zone_cooldown_until[zone.id] = source_us + self.config.zone_cooldown_us
@@ -366,12 +444,13 @@ class TemporalEventEngine:
                             geometry_id=zone.id,
                             geometry_name=zone.name,
                             geometry_revision=zone.revision,
-                            reason="zone_exit",
+                            reason=f"zone_exit:dwell_ms={dwell_ms}",
                         )
                     )
             elif inside and was_inside:
                 st.zone_exit_streak[zone.id] = 0
             else:
+                st.zone_observed_outside.add(zone.id)
                 st.zone_enter_streak[zone.id] = 0
                 st.zone_enter_first_us.pop(zone.id, None)
 

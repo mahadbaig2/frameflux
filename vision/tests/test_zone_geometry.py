@@ -95,7 +95,7 @@ def test_bottom_center_anchor_and_geometry_revision_provenance() -> None:
         session_id=uuid4(),
         model_id="mobilenet-ssd",
         model_version="test",
-        config=TemporalRuleConfig(min_confirm_hits=1, zone_cooldown_us=0),
+        config=TemporalRuleConfig(min_confirm_hits=1, zone_cooldown_us=0, require_prior_outside_for_entry=False),
         zones=[zone],
     )
     # Tall forklift bbox: center y=0.4 (outside floor zone), bottom-center y=0.6 (inside floor zone!)
@@ -129,7 +129,7 @@ def test_boundary_jitter_hysteresis_confirm_samples_and_dwell() -> None:
         session_id=uuid4(),
         model_id="mobilenet-ssd",
         model_version="test",
-        config=TemporalRuleConfig(min_confirm_hits=1, zone_cooldown_us=0),
+        config=TemporalRuleConfig(min_confirm_hits=1, zone_cooldown_us=0, require_prior_outside_for_entry=False),
         zones=[zone],
     )
     outside = Detection(class_id=2, label="pallet", confidence=0.8, xyxy=(0.1, 0.4, 0.2, 0.5), track_id="2")

@@ -17,10 +17,12 @@ import numpy as np
 from fastapi import WebSocket
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core import settings
-from backend.app.database import AsyncSessionLocal, EventEvidence, StreamSession, TemporalEvent, VideoSource
+from backend.app.database import AsyncSessionLocal, EventEvidence, Recording, StreamSession, TemporalEvent, VideoSource
 from backend.app.media.contracts import FramePacket
+from backend.app.media.timestamps import TimestampMappingError, recording_offset_to_capture_at
 from backend.app.memory import EMBEDDING_MODEL_ID, compute_image_embedding
 from vision.contracts import (
     LineConfig,
@@ -64,6 +66,7 @@ class ManagedSession:
     in_flight: bool = False
     last_source_us: int = -1
     epoch_id: UUID | None = None
+    clock_quality: str = "unknown"
     frame_seq: int = 0
     dropped_frames: int = 0
     skipped_frames: int = 0
@@ -298,6 +301,7 @@ class SessionManager:
 
         managed.last_source_us = packet.source_pts_us
         managed.frame_seq = packet.seq
+        managed.clock_quality = packet.clock_quality.value
         frame_in = packet.to_frame_input(managed.session_id)
 
         if managed.pending is not None:
@@ -529,14 +533,48 @@ class SessionManager:
                 managed.persistence_retries += 1
                 await asyncio.sleep(0.1 * 2**attempt)
 
+    async def _resolve_capture_provenance(
+        self,
+        db: AsyncSession,
+        managed: ManagedSession,
+        ev: TemporalEventContract,
+        epoch_str: str | None,
+    ) -> tuple[datetime | None, str | None, str]:
+        fallback_cq = ev.clock_quality if ev.clock_quality != "unknown" else managed.clock_quality
+        if not epoch_str:
+            return None, None, fallback_cq
+        rec = await db.scalar(
+            select(Recording)
+            .where(
+                Recording.source_id == str(ev.stream_id),
+                Recording.epoch_id == epoch_str,
+                Recording.status == "ready",
+            )
+            .order_by(Recording.capture_start.asc())
+        )
+        if rec is None or (rec.clock_quality or "unknown") == "unknown":
+            return None, None, fallback_cq
+        try:
+            mapped = recording_offset_to_capture_at(rec, ev.confirmation_us)
+        except TimestampMappingError:
+            return None, None, fallback_cq
+        return mapped.capture_at, mapped.recording_id, mapped.clock_quality
+
     async def _write_events(self, managed, events, frame_rgb):
         expires_at = datetime.now(UTC) + timedelta(days=settings.event_retention_days)
         async with AsyncSessionLocal() as db:
             for ev in events:
+                epoch_str = (
+                    str(ev.epoch_id)
+                    if ev.epoch_id is not None
+                    else (str(managed.epoch_id) if managed.epoch_id is not None else None)
+                )
+                cap_at, rec_id, cq = await self._resolve_capture_provenance(db, managed, ev, epoch_str)
                 row = TemporalEvent(
                     id=str(ev.event_id),
                     stream_id=str(ev.stream_id),
                     session_id=str(ev.session_id),
+                    epoch_id=epoch_str,
                     source_name=managed.source_name,
                     track_id=ev.track_id,
                     event_type=ev.event_type.value,
@@ -544,6 +582,9 @@ class SessionManager:
                     first_observed_us=ev.first_observed_us,
                     last_observed_us=ev.last_observed_us,
                     confirmation_us=ev.confirmation_us,
+                    capture_at=cap_at,
+                    recording_id=rec_id,
+                    clock_quality=cq,
                     committed_at=ev.committed_at,
                     hit_count=ev.hit_count,
                     confidence_mean=ev.confidence_mean,

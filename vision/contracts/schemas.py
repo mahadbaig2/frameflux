@@ -117,6 +117,7 @@ class TemporalEventContract(BaseModel):
     event_id: UUID
     stream_id: UUID
     session_id: UUID
+    epoch_id: UUID | None = None
     track_id: str | None = None
     event_type: EventType
     object_class: str = Field(min_length=1)
@@ -135,6 +136,7 @@ class TemporalEventContract(BaseModel):
     geometry_revision: int | None = Field(default=None, ge=1)
     coverage_status: CoverageStatus = CoverageStatus.COVERED
     gap_flag: bool = False
+    clock_quality: str = "unknown"
     reason: str = ""
     idempotency_key: str = Field(min_length=1)
 
