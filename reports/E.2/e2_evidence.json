@@ -1,0 +1,29 @@
+{
+  "migration_check": {
+    "archived_orphans": 1,
+    "active_vectors_after_mig": 0,
+    "fk_names": [
+      "fk_visual_observations_segment_id",
+      "fk_visual_vectors_v1_observation_id",
+      "fk_visual_vectors_v1_recording_id",
+      "fk_visual_vectors_v1_segment_id"
+    ]
+  },
+  "workflow": {
+    "encoder_load_s": 11.17,
+    "resume_2_segments_elapsed_s": 0.592,
+    "coverage_mid_recovery": 5.0,
+    "coverage_after_recovery": 12.0,
+    "segments_committed": 3,
+    "observations_committed": 5,
+    "vectors_committed": 5,
+    "retrieval_query": "narrow warehouse aisle with a pallet on the floor",
+    "top1_hit": {
+      "observation_id": "5be1b425-543f-483d-920b-ce1335ca612c",
+      "similarity": 0.23618
+    },
+    "slow_chunk_contender_reclaim": null,
+    "cancel_mid_chunk2_cursor_us": 5000000,
+    "early_failed_window_job_status": "completed_partial"
+  }
+}

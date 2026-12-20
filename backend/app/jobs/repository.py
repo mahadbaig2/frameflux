@@ -250,17 +250,22 @@ async def complete_job(
     lease_token: str,
     *,
     final_cursor_us: int | None = None,
+    status: str = "completed",
+    error_code: str | None = None,
+    error_message: str | None = None,
     now: datetime | None = None,
 ) -> IndexJob:
-    """Mark a running job completed under active unexpired lease fencing."""
+    """Mark a running job completed (or completed_partial) under active unexpired lease fencing."""
+    if status not in ("completed", "completed_partial"):
+        raise ValueError(f"Invalid completion status: {status!r}")
     ref_now = _bind_dt(_utcnow(now), db)
     values: dict = {
-        "status": "completed",
+        "status": status,
         "lease_owner": None,
         "lease_token": None,
         "lease_expires_at": None,
-        "error_code": None,
-        "error_message": None,
+        "error_code": error_code[:128] if error_code else None,
+        "error_message": error_message[:500] if error_message else None,
         "completed_at": ref_now,
         "updated_at": ref_now,
     }
@@ -331,12 +336,12 @@ async def cancel_job(
     """Idempotently cancel an IndexJob, fencing any active lease holder."""
     ref_now = _bind_dt(_utcnow(now), db)
     job = await get_job(db, job_id)
-    if job.status in ("completed", "cancelled"):
+    if job.status in ("completed", "completed_partial", "cancelled"):
         return job
 
     await db.execute(
         update(IndexJob)
-        .where(IndexJob.id == job_id, IndexJob.status.notin_(["completed", "cancelled"]))
+        .where(IndexJob.id == job_id, IndexJob.status.notin_(["completed", "completed_partial", "cancelled"]))
         .values(
             status="cancelled",
             lease_owner=None,

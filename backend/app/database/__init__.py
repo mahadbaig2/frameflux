@@ -14,6 +14,7 @@ from .models import (
     TemporalEvent,
     VideoSource,
     VisualObservation,
+    VisualSegment,
     VisualVectorV1,
 )
 from .session import AsyncSessionLocal, engine, get_db, init_db
@@ -34,6 +35,7 @@ __all__ = [
     "TemporalEvent",
     "VideoSource",
     "VisualObservation",
+    "VisualSegment",
     "VisualVectorV1",
     "engine",
     "get_db",

@@ -10,10 +10,11 @@ from collections.abc import Callable
 from typing import Protocol
 from uuid import uuid4
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.database import AsyncSessionLocal
-from backend.app.database.models import IndexJob, Recording
+from backend.app.database.models import IndexJob, Recording, VisualSegment
 from backend.app.jobs.repository import (
     StaleLeaseError,
     advance_cursor,
@@ -165,7 +166,28 @@ class IndexJobWorker:
 
                     next_cursor = await self._run_chunk_with_heartbeat(db, cur_job, rec, lease_token)
                     if next_cursor is None:
-                        await complete_job(db, job_id, lease_token, final_cursor_us=cur_job.cursor_us)
+                        incomplete_rows = (
+                            await db.execute(
+                                select(VisualSegment.state, VisualSegment.error_code).where(
+                                    VisualSegment.recording_id == cur_job.recording_id,
+                                    VisualSegment.index_version == cur_job.pipeline_version,
+                                    VisualSegment.state != "ready",
+                                )
+                            )
+                        ).all()
+                        if incomplete_rows:
+                            reasons = sorted({code or state for state, code in incomplete_rows})
+                            await complete_job(
+                                db,
+                                job_id,
+                                lease_token,
+                                final_cursor_us=cur_job.cursor_us,
+                                status="completed_partial",
+                                error_code="incomplete_segments",
+                                error_message=f"{len(incomplete_rows)} incomplete segment(s): {', '.join(reasons)}",
+                            )
+                        else:
+                            await complete_job(db, job_id, lease_token, final_cursor_us=cur_job.cursor_us)
                         return job_id
 
                     await advance_cursor(
@@ -214,16 +236,38 @@ def main() -> None:
         action="store_true",
         help="Explicitly opt into B.5 FixtureIndexProcessor for smoke testing",
     )
+    parser.add_argument(
+        "--e2-openclip",
+        action="store_true",
+        help="Run E.2 periodic archive indexing with the pinned local OpenCLIP encoder",
+    )
+    parser.add_argument("--cache-dir", default=".models/warehouse/e1/hf_cache")
+    parser.add_argument("--batch-size", type=int, default=4)
     args = parser.parse_args()
 
-    if not args.fixture_smoke:
+    if not args.fixture_smoke and not args.e2_openclip:
         raise SystemExit(
-            "No production IndexProcessor is registered yet (pending E.2). "
-            "Pass --fixture-smoke explicitly for B.5 smoke/testing."
+            "Pass --e2-openclip for E.2 periodic archive indexing or --fixture-smoke for B.5 smoke testing."
         )
 
+    if args.e2_openclip:
+        from pathlib import Path
+
+        from backend.app.memory.indexer import E2ArchiveIndexProcessor
+        from backend.app.memory.semantic_encoder import load_semantic_encoder
+
+        encoder = load_semantic_encoder(
+            "openclip",
+            device="cpu",
+            local_files_only=True,
+            cache_dir=Path(args.cache_dir),
+        )
+        processor: IndexProcessor = E2ArchiveIndexProcessor(encoder, batch_size=args.batch_size)
+    else:
+        processor = FixtureIndexProcessor()
+
     worker = IndexJobWorker(
-        processor=FixtureIndexProcessor(),
+        processor=processor,
         worker_id=args.worker_id,
         lease_seconds=args.lease_seconds,
         poll_interval_s=args.poll_interval,
