@@ -277,13 +277,13 @@ records:
     depends_on: [A.3, ML.9]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: in_progress
     acceptance: ["Deterministic camera/timezone/zone resolver tests"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §20.1"
-    blocker: null
-    next_action: "Wait for S0."
+    artifacts: ["backend/app/search/contracts.py", "backend/app/search/scope.py", "backend/app/search/planner.py", "backend/tests/test_f1_search_planner.py", "scripts/warehouse/evaluate_f1_planner.py", "reports/F.1/pilot_planner_handoff.json", "docs/warehouse/milestones/F.1.md"]
+    evidence_commit: "work/warehouse-f1"
+    decision_ref: "Spec §4, §10 (F.1), §20.1"
+    blocker: "Awaiting ML.9 expanded benchmark and J.1 principal enforcement"
+    next_action: "Review F.1 PR; proceed to F.2 once E.4 and F.1 are integrated."
 
   - id: F.2
     track: SYS
