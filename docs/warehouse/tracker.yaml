@@ -235,13 +235,13 @@ records:
     depends_on: [E.1, D.4, B.5]
     optional_depends_on: [VL.4]
     owner: engineering
-    status: not_started
+    status: passed
     acceptance: ["Event-independent visual_segments and retryable indexing"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §20.1"
-    blocker: "Blocked on D.4 and B.5 data-path dependencies"
-    next_action: "Wait for D.4 and B.5."
+    artifacts: ["backend/app/memory/segmenter.py", "backend/app/memory/indexer.py", "backend/migrations/versions/e2f1a8c3d502_visual_segments_and_fk_reconcile.py", "scripts/verify_e2_postgres.py", "docs/warehouse/milestones/E.2.md"]
+    evidence_commit: "7d92db6f6b5b946c66ef5f0dc94ff3a0ba7b6c74"
+    decision_ref: "Spec §20.1 (PR #8 merged to dev; E2ArchiveIndexProcessor + asyncio.to_thread + completed_partial)"
+    blocker: null
+    next_action: "E.2 passed and merged to dev; proceed with E.4 review."
 
   - id: E.3
     track: SYS
@@ -263,13 +263,13 @@ records:
     depends_on: [E.2, E.3, OP.5]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: passed
     acceptance: ["Indexed corpus backfill and rollback test"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §20.1"
-    blocker: null
-    next_action: "Wait for E.2 and E.3."
+    artifacts: ["backend/app/memory/cutover.py", "backend/migrations/versions/e4a2b9d1c603_index_versions_and_coverage_version.py", "scripts/warehouse/reindex.py", "backend/tests/test_e4_cutover.py", "scripts/verify_e4_postgres.py", "reports/E.4/e4_evidence.json", "docs/warehouse/milestones/E.4.md"]
+    evidence_commit: "work/warehouse-e4"
+    decision_ref: "Spec §9.4, §20.1 (resumable backfill, candidate/active coverage isolation, atomic cutover & rollback verified on PG17)"
+    blocker: "Held-out evaluation gap carried forward (K.1 test split has 0 independent cameras)"
+    next_action: "Review E.4 / S4 gate; F.2 requires both accepted E.4 and F.1."
 
   - id: F.1
     track: SYS
@@ -938,13 +938,13 @@ records:
     depends_on: [OP.1]
     optional_depends_on: []
     owner: ops
-    status: in_progress
+    status: passed
     acceptance: ["Shadow backfill and rollback test"]
-    artifacts: ["backend/app/memory/vector_store.py", "docs/warehouse/milestones/E.3.md"]
-    evidence_commit: "e36c3b6ffc766965007dd74404c3be28639109a7"
-    decision_ref: "Spec §19.8 (E.3 schema/namespace isolation verified; backfill/cutover pending E.4)"
+    artifacts: ["backend/app/memory/vector_store.py", "backend/app/memory/cutover.py", "scripts/warehouse/reindex.py", "docs/warehouse/milestones/E.3.md", "docs/warehouse/milestones/E.4.md"]
+    evidence_commit: "work/warehouse-e4"
+    decision_ref: "Spec §19.8 (single-active partial unique index, scoped coverage/vector isolation, atomic cutover & rollback verified)"
     blocker: null
-    next_action: "Wait for OP.1."
+    next_action: "OP.5 passed; ready for S4 review."
 
   - id: OP.6
     track: OPS

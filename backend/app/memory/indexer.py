@@ -88,6 +88,7 @@ async def _upsert_indexed_coverage(
         "status": status,
         "reason": reason[:256],
         "recording_id": recording.id if status == "available" else None,
+        "index_version": pipeline_version,
         "canonical_key": cov_key,
     }
     if _dialect_name(db) == "postgresql":

@@ -19,6 +19,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -254,8 +255,55 @@ class CoverageInterval(Base):
     recording_id: Mapped[str | None] = mapped_column(
         ForeignKey("recordings.id", ondelete="SET NULL"), nullable=True
     )
+    index_version: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
     canonical_key: Mapped[str] = mapped_column(String(256), unique=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class IndexVersion(Base):
+    """Registered embedding/sampling index version with single-active cutover state."""
+
+    __tablename__ = "index_versions"
+    __table_args__ = (
+        CheckConstraint("dimension > 0", name="ck_index_versions_dim_pos"),
+        Index(
+            "uq_index_versions_single_active",
+            "status",
+            unique=True,
+            postgresql_where=text("status = 'active'"),
+            sqlite_where=text("status = 'active'"),
+        ),
+    )
+
+    index_version: Mapped[str] = mapped_column(String(128), primary_key=True)
+    model_key: Mapped[str] = mapped_column(
+        String(128), ForeignKey("embedding_models.model_key", ondelete="RESTRICT"), nullable=False
+    )
+    checkpoint_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    dimension: Mapped[int] = mapped_column(Integer, nullable=False)
+    preprocess_revision: Mapped[str] = mapped_column(String(200), nullable=False)
+    tokenizer_revision: Mapped[str] = mapped_column(String(200), nullable=False)
+    normalization: Mapped[str] = mapped_column(String(32), nullable=False, default="l2")
+    sampling_config_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="candidate", index=True)
+    previous_version: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    rolled_back_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class IndexCutoverAudit(Base):
+    """Append-only audit trail for E.4 index activation and rollback transitions."""
+
+    __tablename__ = "index_cutover_audit"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    action: Mapped[str] = mapped_column(String(32), nullable=False)  # activate | rollback
+    from_version: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    to_version: Mapped[str] = mapped_column(String(128), nullable=False)
+    reason: Mapped[str] = mapped_column(String(256), nullable=False, default="")
+    checks_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
 
 class EmbeddingModelRecord(Base):

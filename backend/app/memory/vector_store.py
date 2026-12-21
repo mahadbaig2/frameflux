@@ -9,7 +9,7 @@ import numpy as np
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.database.models import EmbeddingModelRecord, VisualVectorV1
+from backend.app.database.models import EmbeddingModelRecord, VisualSegment, VisualVectorV1
 from backend.app.memory.semantic_encoder import EncoderMetadata, validate_and_normalize_vectors
 
 VECTOR_DIM_V1 = 512
@@ -149,6 +149,7 @@ async def search_exact_cosine(
     authorized_source_ids: Sequence[str],
     start_utc: datetime | None = None,
     end_utc: datetime | None = None,
+    index_version: str | None = None,
     limit: int = 10,
 ) -> list[VectorSearchHit]:
     """Run exact pgvector `<=>` cosine ranking with source, time, availability, and model filters."""
@@ -187,6 +188,11 @@ async def search_exact_cosine(
             VisualVectorV1.is_available.is_(True),
         )
     )
+    if index_version is not None:
+        stmt = stmt.join(VisualSegment, VisualVectorV1.segment_id == VisualSegment.id).where(
+            VisualSegment.index_version == index_version,
+            VisualSegment.state == "ready",
+        )
     if start_utc is not None:
         stmt = stmt.where(VisualVectorV1.capture_at >= start_utc)
     if end_utc is not None:
