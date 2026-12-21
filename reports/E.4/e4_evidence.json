@@ -1,0 +1,10 @@
+{
+  "encoder_load_s": 16.318,
+  "v1_vectors": 5,
+  "v2_vectors": 8,
+  "v1_top1_sim": 0.23618,
+  "v2_top1_sim": 0.23777,
+  "cutover_activated_version": "e4-openclip-v2",
+  "rollback_restored_version": "e4-openclip-v1",
+  "audit_events": 2
+}

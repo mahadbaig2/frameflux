@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.database.models import CoverageInterval, Recording
+from backend.app.database.models import CoverageInterval, IndexVersion, Recording
 from backend.app.media.timestamps import ensure_utc, timedelta_to_us
 
 
@@ -47,12 +47,20 @@ async def query_source_coverage(
     source_id: str,
     start: datetime,
     end: datetime,
+    *,
+    index_version: str | None = None,
 ) -> dict[str, Any]:
     """Return distinct recorded vs indexed coverage, union durations, and explicit gaps."""
     win_start = ensure_utc(start)
     win_end = ensure_utc(end)
     if win_end <= win_start:
         raise ValueError("Coverage query requires end > start (half-open [start, end))")
+
+    effective_index_version = index_version
+    if effective_index_version is None:
+        effective_index_version = await db.scalar(
+            select(IndexVersion.index_version).where(IndexVersion.status == "active").limit(1)
+        )
 
     requested_seconds = round(timedelta_to_us(win_end - win_start) / 1_000_000.0, 6)
     rows = (
@@ -99,6 +107,8 @@ async def query_source_coverage(
         }
 
         if row.kind == "indexed":
+            if effective_index_version is not None and row.index_version != effective_index_version:
+                continue
             indexed_intervals.append(item)
             if eff_status == "available":
                 indexed_available_spans.append((cs, ce))
