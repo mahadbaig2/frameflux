@@ -13,6 +13,12 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.auth import (
+    Principal,
+    require_any_authenticated,
+    require_operator_or_admin,
+    require_source_access,
+)
 from backend.app.database import TemporalEvent, VideoSource, get_db
 from backend.app.database.models import SessionMedia, WarehouseScan
 
@@ -56,7 +62,11 @@ def sku_from_question(question: str) -> str | None:
 
 
 @router.post("/scans")
-async def import_scans(file: UploadFile = File(...), db: AsyncSession = Depends(get_db)):
+async def import_scans(
+    file: UploadFile = File(...),
+    principal: Principal = Depends(require_operator_or_admin),
+    db: AsyncSession = Depends(get_db),
+):
     """Import operator-confirmed scan-to-track associations as one transaction."""
     data = await file.read(128 * 1024 + 1)
     if len(data) > 128 * 1024:
@@ -95,6 +105,13 @@ async def import_scans(file: UploadFile = File(...), db: AsyncSession = Depends(
             entry = await db.get(TemporalEvent, event_id)
             if not entry or entry.event_type != ENTRY or not entry.track_id or not usable(entry):
                 raise HTTPException(422, f"Scan {row.scan_id} requires a covered zone entry with a track ID")
+            await require_source_access(
+                db,
+                principal,
+                entry.stream_id,
+                allowed_roles=("admin", "operator"),
+                action="warehouse.scan_import",
+            )
             db.add(WarehouseScan(scan_id=row.scan_id, sku=sku, unit_id=row.unit_id, entry_event_id=event_id))
             await db.flush()
             saved += 1
@@ -144,7 +161,12 @@ async def find_movement(db: AsyncSession, anchor: TemporalEvent, query: Movement
 
 
 @router.post("/movements")
-async def search_movements(query: MovementQuery, db: AsyncSession = Depends(get_db)):
+async def search_movements(
+    query: MovementQuery,
+    principal: Principal = Depends(require_any_authenticated),
+    db: AsyncSession = Depends(get_db),
+):
+    await require_source_access(db, principal, str(query.source_id), action="warehouse.movement_search")
     source = await db.get(VideoSource, str(query.source_id))
     if source is None:
         raise HTTPException(404, "Camera source not found")

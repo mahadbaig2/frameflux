@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import desc, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.auth import Principal, require_admin, require_any_authenticated, require_source_access
 from backend.app.core import settings
 from backend.app.database import EventEvidence, TemporalEvent, get_db
 from backend.app.memory import (
@@ -39,6 +40,7 @@ class AssistantRequest(BaseModel):
 @router.get("/evidence")
 async def list_evidence(
     limit: int = Query(default=50, ge=1, le=200),
+    principal: Principal = Depends(require_any_authenticated),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict[str, Any]]:
     stmt = (
@@ -48,6 +50,11 @@ async def list_evidence(
         .order_by(desc(EventEvidence.created_at))
         .limit(limit)
     )
+    if not principal.is_admin:
+        permitted = sorted(principal.permitted_source_ids or ())
+        if not permitted:
+            return []
+        stmt = stmt.where(TemporalEvent.stream_id.in_(permitted))
     rows = (await db.execute(stmt)).all()
     return [
         {
@@ -74,10 +81,18 @@ async def list_evidence(
 
 
 @router.get("/evidence/{evidence_id}/file")
-async def get_evidence_file(evidence_id: str, db: AsyncSession = Depends(get_db)) -> FileResponse:
+async def get_evidence_file(
+    evidence_id: str,
+    principal: Principal = Depends(require_any_authenticated),
+    db: AsyncSession = Depends(get_db),
+) -> FileResponse:
     row = await db.get(EventEvidence, evidence_id)
     if row is None or row.status != "ready":
         raise HTTPException(404, "Evidence not found or unavailable")
+    te = await db.get(TemporalEvent, row.event_id)
+    if te is None:
+        raise HTTPException(404, "Evidence parent event not found")
+    await require_source_access(db, principal, te.stream_id, action="evidence.file")
     if row.expires_at and row.expires_at.replace(tzinfo=UTC) < datetime.now(UTC):
         raise HTTPException(410, "Evidence expired")
     base = settings.evidence_dir.resolve()
@@ -88,7 +103,11 @@ async def get_evidence_file(evidence_id: str, db: AsyncSession = Depends(get_db)
 
 
 @router.delete("/evidence/{evidence_id}", status_code=204)
-async def delete_evidence(evidence_id: str, db: AsyncSession = Depends(get_db)) -> None:
+async def delete_evidence(
+    evidence_id: str,
+    _admin: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> None:
     row = await db.get(EventEvidence, evidence_id)
     if row is None:
         raise HTTPException(404, "Evidence not found")
@@ -101,23 +120,36 @@ async def delete_evidence(evidence_id: str, db: AsyncSession = Depends(get_db)) 
 
 
 @router.post("/evidence/sweep")
-async def sweep_evidence(db: AsyncSession = Depends(get_db)) -> dict[str, int]:
+async def sweep_evidence(
+    _admin: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, int]:
     """Purge expired or deleting evidence and remove files from private storage."""
     return await sweep_expired_evidence(db)
 
 
 @router.post("/evidence/reconcile")
-async def reconcile_evidence(db: AsyncSession = Depends(get_db)) -> dict[str, int]:
+async def reconcile_evidence(
+    _admin: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, int]:
     """Reconcile private storage files against database records after crashes."""
     return await reconcile_orphan_evidence(db)
 
 
 @router.post("/search")
 async def hybrid_search(
-    payload: SearchRequest, db: AsyncSession = Depends(get_db)
+    payload: SearchRequest,
+    principal: Principal = Depends(require_any_authenticated),
+    db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Structured SQL + text search over persisted events and retained evidence."""
+    if not principal.is_admin and not (principal.permitted_source_ids or ()):
+        return {"query": payload.query, "count": 0, "mode": "sql_structured_and_text", "results": []}
+
     stmt = select(TemporalEvent).order_by(desc(TemporalEvent.committed_at))
+    if not principal.is_admin:
+        stmt = stmt.where(TemporalEvent.stream_id.in_(sorted(principal.permitted_source_ids or ())))
     if payload.object_class:
         stmt = stmt.where(TemporalEvent.object_class.ilike(f"%{payload.object_class}%"))
     if payload.event_type:
@@ -148,6 +180,10 @@ async def hybrid_search(
     query_vec: list[float] | None = None
     if payload.query_evidence_id:
         q_ev = await db.get(EventEvidence, payload.query_evidence_id)
+        if q_ev is not None:
+            q_te = await db.get(TemporalEvent, q_ev.event_id)
+            if q_te is not None:
+                await require_source_access(db, principal, q_te.stream_id, action="evidence.search_ref")
         if q_ev and q_ev.status == "ready" and q_ev.embedding_model == EMBEDDING_MODEL_ID and q_ev.embedding_json:
             query_vec = q_ev.embedding_json
 
@@ -219,7 +255,9 @@ async def hybrid_search(
 
 @router.post("/assistant")
 async def grounded_assistant(
-    payload: AssistantRequest, db: AsyncSession = Depends(get_db)
+    payload: AssistantRequest,
+    principal: Principal = Depends(require_any_authenticated),
+    db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Evidence-grounded retrieval assistant.
 
@@ -241,6 +279,16 @@ async def grounded_assistant(
     tokens = [w.strip("?.,!") for w in q_lower.split() if len(w.strip("?.,!")) >= 3]
 
     stmt = select(TemporalEvent).order_by(desc(TemporalEvent.committed_at))
+    if not principal.is_admin:
+        permitted = sorted(principal.permitted_source_ids or ())
+        if not permitted:
+            return {
+                "answer": "No authorized camera sources are assigned to your account.",
+                "citations": [],
+                "uncertainty": "abstained_no_data",
+                "observations_count": 0,
+            }
+        stmt = stmt.where(TemporalEvent.stream_id.in_(permitted))
     if payload.source_name:
         stmt = stmt.where(TemporalEvent.source_name.ilike(f"%{payload.source_name}%"))
 

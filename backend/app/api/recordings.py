@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.auth import Principal, require_admin, require_any_authenticated, require_source_access
 from backend.app.core import settings
 from backend.app.database import CoverageInterval, IndexJob, Recording, VideoSource, VisualObservation, get_db
 from backend.app.jobs import (
@@ -115,6 +116,7 @@ def _serialize_coverage(row: CoverageInterval) -> dict[str, Any]:
 async def start_source_recording(
     source_id: str,
     payload: RecordingStartRequest = Body(default_factory=RecordingStartRequest),
+    _admin: Principal = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Start independent RTSP archive segment recording for a configured source."""
@@ -148,7 +150,11 @@ async def start_source_recording(
 
 
 @router.post("/sources/{source_id}/recording/stop")
-async def stop_source_recording(source_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+async def stop_source_recording(
+    source_id: str,
+    _admin: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
     """Idempotently stop archive segment recording for a source."""
     row = await db.get(VideoSource, source_id)
     if row is None:
@@ -158,8 +164,13 @@ async def stop_source_recording(source_id: str, db: AsyncSession = Depends(get_d
 
 
 @router.get("/sources/{source_id}/recording/status")
-async def get_source_recording_status(source_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+async def get_source_recording_status(
+    source_id: str,
+    principal: Principal = Depends(require_any_authenticated),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
     """Return current independent archive recorder status."""
+    await require_source_access(db, principal, source_id, action="recording.status")
     row = await db.get(VideoSource, source_id)
     if row is None:
         raise HTTPException(404, "Source not found")
@@ -173,9 +184,11 @@ async def get_source_recording_status(source_id: str, db: AsyncSession = Depends
 async def list_source_recordings(
     source_id: str,
     include_non_ready: bool = False,
+    principal: Principal = Depends(require_any_authenticated),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """List finalized archive segments and recorded coverage/gap intervals."""
+    await require_source_access(db, principal, source_id, action="recording.list")
     row = await db.get(VideoSource, source_id)
     if row is None:
         raise HTTPException(404, "Source not found")
@@ -203,9 +216,11 @@ async def get_source_coverage(
     source_id: str,
     start: datetime = Query(...),
     end: datetime = Query(...),
+    principal: Principal = Depends(require_any_authenticated),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Return distinct recorded vs indexed coverage and gaps for [start, end)."""
+    await require_source_access(db, principal, source_id, action="coverage.read")
     row = await db.get(VideoSource, source_id)
     if row is None:
         raise HTTPException(404, "Source not found")
@@ -219,9 +234,11 @@ async def get_source_coverage(
 async def resolve_source_playback(
     source_id: str,
     capture_at: datetime = Query(...),
+    principal: Principal = Depends(require_any_authenticated),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Resolve a UTC capture_at timestamp to a playable recording and offset_us."""
+    await require_source_access(db, principal, source_id, action="recording.resolve")
     row = await db.get(VideoSource, source_id)
     if row is None:
         raise HTTPException(404, "Source not found")
@@ -252,10 +269,13 @@ async def resolve_source_playback(
 async def playback_recording(
     recording_id: str,
     range_header: str | None = Header(default=None, alias="Range"),
+    principal: Principal = Depends(require_any_authenticated),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     """Serve range-capable MP4 playback for a ready, unexpired archive recording."""
     row = await db.get(Recording, recording_id)
+    if row is not None:
+        await require_source_access(db, principal, row.source_id, action="recording.playback")
     path = validate_playable_recording(row)
     assert row is not None
     return build_playback_response(row, path, range_header)
@@ -266,10 +286,13 @@ async def extract_recording_frame(
     recording_id: str,
     offset_us: int | None = Query(default=None, ge=0),
     capture_at: datetime | None = Query(default=None),
+    principal: Principal = Depends(require_any_authenticated),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     """Decode and return the frame closest to offset_us or capture_at as JPEG."""
     row = await db.get(Recording, recording_id)
+    if row is not None:
+        await require_source_access(db, principal, row.source_id, action="recording.frame")
     path = validate_playable_recording(row)
     assert row is not None
 
@@ -321,6 +344,7 @@ async def extract_recording_frame(
 async def enqueue_recording_index_job(
     recording_id: str,
     payload: IndexJobRequest = Body(default_factory=IndexJobRequest),
+    _admin: Principal = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Idempotently schedule a durable indexing job for a ready recording."""
@@ -339,17 +363,26 @@ async def enqueue_recording_index_job(
 
 
 @router.get("/index-jobs/{job_id}")
-async def get_index_job_status(job_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+async def get_index_job_status(
+    job_id: str,
+    principal: Principal = Depends(require_any_authenticated),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
     """Return durable index job state, lease owner, and committed cursor_us."""
     try:
         job = await get_job(db, job_id)
     except JobNotFoundError as exc:
         raise HTTPException(404, str(exc)) from exc
+    await require_source_access(db, principal, job.source_id, action="index_job.read")
     return _serialize_index_job(job)
 
 
 @router.post("/index-jobs/{job_id}/cancel")
-async def cancel_index_job_endpoint(job_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+async def cancel_index_job_endpoint(
+    job_id: str,
+    _admin: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
     """Idempotently cancel an index job and fence active workers."""
     try:
         job = await cancel_job(db, job_id)
@@ -400,12 +433,14 @@ def _serialize_observation(row: VisualObservation) -> dict[str, Any]:
 @router.get("/recordings/{recording_id}/observations")
 async def list_recording_observations(
     recording_id: str,
+    principal: Principal = Depends(require_any_authenticated),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict[str, Any]]:
     """List persisted traceable visual observations for a recording."""
     rec = await db.get(Recording, recording_id)
     if rec is None:
         raise HTTPException(404, "Recording not found")
+    await require_source_access(db, principal, rec.source_id, action="observation.list")
     rows = (
         await db.execute(
             select(VisualObservation)
@@ -419,11 +454,15 @@ async def list_recording_observations(
 @router.get("/observations/{observation_id}/crop")
 async def get_observation_crop(
     observation_id: str,
+    principal: Principal = Depends(require_any_authenticated),
     db: AsyncSession = Depends(get_db),
 ) -> FileResponse:
     """Serve a private padded crop JPEG for a persisted visual observation."""
     row = await db.get(VisualObservation, observation_id)
-    if row is None or not row.crop_key:
+    if row is None:
+        raise HTTPException(404, "Observation crop not found")
+    await require_source_access(db, principal, row.source_id, action="observation.crop")
+    if not row.crop_key:
         raise HTTPException(404, "Observation crop not found")
     if row.expires_at is not None and row.expires_at.replace(tzinfo=UTC) <= datetime.now(UTC):
         raise HTTPException(410, "Observation crop has expired")

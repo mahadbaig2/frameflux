@@ -1,7 +1,10 @@
 """Database package exports."""
 from .models import (
+    AuditLog,
+    AuthSession,
     AutomationRule,
     Base,
+    CameraPermission,
     CoverageInterval,
     EmbeddingModelRecord,
     EventEvidence,
@@ -14,6 +17,8 @@ from .models import (
     SourceZoneRevision,
     StreamSession,
     TemporalEvent,
+    UploadAsset,
+    User,
     VideoSource,
     VisualObservation,
     VisualSegment,
@@ -23,8 +28,11 @@ from .session import AsyncSessionLocal, engine, get_db, init_db
 
 __all__ = [
     "AsyncSessionLocal",
+    "AuditLog",
+    "AuthSession",
     "AutomationRule",
     "Base",
+    "CameraPermission",
     "CoverageInterval",
     "EmbeddingModelRecord",
     "EventEvidence",
@@ -37,6 +45,8 @@ __all__ = [
     "SourceZoneRevision",
     "StreamSession",
     "TemporalEvent",
+    "UploadAsset",
+    "User",
     "VideoSource",
     "VisualObservation",
     "VisualSegment",

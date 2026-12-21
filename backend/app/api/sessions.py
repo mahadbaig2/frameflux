@@ -15,8 +15,15 @@ from PIL import Image
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.auth import (
+    Principal,
+    authenticate_websocket,
+    require_any_authenticated,
+    require_operator_or_admin,
+    require_source_access,
+)
 from backend.app.core import settings
-from backend.app.database import StreamSession, VideoSource, get_db
+from backend.app.database import AsyncSessionLocal, StreamSession, VideoSource, get_db
 from backend.app.database.models import SessionMedia
 from backend.app.streams import session_manager
 from backend.app.streams.zones import load_effective_zones_for_source
@@ -40,8 +47,16 @@ class SessionStartRequest(BaseModel):
 async def start_session(
     source_id: str,
     payload: SessionStartRequest = Body(default_factory=SessionStartRequest),
+    principal: Principal = Depends(require_operator_or_admin),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
+    await require_source_access(
+        db,
+        principal,
+        source_id,
+        allowed_roles=("admin", "operator"),
+        action="session.start",
+    )
     source = await db.get(VideoSource, source_id)
     if source is None:
         raise HTTPException(404, "Source not found")
@@ -104,11 +119,17 @@ async def start_session(
 
 
 @router.get("/sessions/{session_id}")
-async def get_session(session_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+async def get_session(
+    session_id: str,
+    principal: Principal = Depends(require_any_authenticated),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
     managed = session_manager.get(session_id)
     row = await db.get(StreamSession, session_id)
     if row is None and managed is None:
         raise HTTPException(404, "Session not found")
+    source_id = str(managed.stream_id) if managed else row.source_id  # type: ignore[union-attr]
+    await require_source_access(db, principal, source_id, action="session.read")
     return {
         "session_id": session_id,
         "status": managed.state.value if managed else (row.status if row else "stopped"),
@@ -126,10 +147,25 @@ async def get_session(session_id: str, db: AsyncSession = Depends(get_db)) -> di
 
 
 @router.delete("/sessions/{session_id}")
-async def stop_session(session_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, str]:
+async def stop_session(
+    session_id: str,
+    principal: Principal = Depends(require_operator_or_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, str]:
+    managed = session_manager.get(session_id)
+    row = await db.get(StreamSession, session_id)
+    if row is None and managed is None:
+        raise HTTPException(404, "Session not found")
+    source_id = str(managed.stream_id) if managed else row.source_id  # type: ignore[union-attr]
+    await require_source_access(
+        db,
+        principal,
+        source_id,
+        allowed_roles=("admin", "operator"),
+        action="session.stop",
+    )
     stopped = await session_manager.stop_session(session_id, reason="stopped_by_user")
     if not stopped:
-        row = await db.get(StreamSession, session_id)
         if row is None:
             raise HTTPException(404, "Session not found")
         if row.stopped_at is None:
@@ -140,26 +176,41 @@ async def stop_session(session_id: str, db: AsyncSession = Depends(get_db)) -> d
 
 
 @router.post("/sessions/{session_id}/grant")
-async def create_livekit_grant(session_id: str) -> dict[str, Any]:
+async def create_livekit_grant(
+    session_id: str,
+    principal: Principal = Depends(require_operator_or_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
     """Mint a short-lived room-scoped LiveKit token when LiveKit is configured."""
     managed = session_manager.get(session_id)
     if managed is None:
         raise HTTPException(404, "Active session not found")
+    await require_source_access(
+        db,
+        principal,
+        str(managed.stream_id),
+        allowed_roles=("admin", "operator"),
+        action="session.livekit_grant",
+    )
     if not (settings.livekit_url and settings.livekit_api_key and settings.livekit_api_secret):
         return {
             "livekit_enabled": False,
             "mode": "unconfigured",
             "reason": "LiveKit server credentials not configured in environment.",
         }
-    return {"livekit_enabled": True, "url": settings.livekit_url,
-            "room": f"frameflux-{session_id}", "token": _grant(session_id, True)}
+    return {
+        "livekit_enabled": True,
+        "url": settings.livekit_url,
+        "room": f"frameflux-{session_id}",
+        "token": _grant(session_id, True, identity=f"{principal.username}-{session_id[:8]}"),
+    }
 
 
-def _grant(sid: str, publisher: bool) -> str:
+def _grant(sid: str, publisher: bool, *, identity: str | None = None) -> str:
     from livekit import api
     return (
         api.AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
-        .with_identity(f"browser-{sid[:8]}" if publisher else "worker")
+        .with_identity(identity or (f"browser-{sid[:8]}" if publisher else "worker"))
         .with_ttl(timedelta(minutes=10))
         .with_grants(api.VideoGrants(
             room_join=True, room=f"frameflux-{sid}", can_publish=publisher,
@@ -176,10 +227,22 @@ class MediaInput(BaseModel):
 
 
 @router.post("/sessions/{session_id}/media")
-async def attach_media(session_id: str, media: MediaInput, db: AsyncSession = Depends(get_db)):
+async def attach_media(
+    session_id: str,
+    media: MediaInput,
+    principal: Principal = Depends(require_operator_or_admin),
+    db: AsyncSession = Depends(get_db),
+):
     managed = session_manager.get(session_id)
     if not managed:
         raise HTTPException(404, "Session ended")
+    await require_source_access(
+        db,
+        principal,
+        str(managed.stream_id),
+        allowed_roles=("admin", "operator"),
+        action="session.attach_media",
+    )
     async with managed.media_lock:
         if managed.media_kind or managed._closed or managed.frame_seq:
             raise HTTPException(409, "Input already selected or session ended")
@@ -236,7 +299,18 @@ async def ingest_frame(
     time_base: TimeBase = Query(default=TimeBase.FILE_PTS),
     mode: Literal["sync", "async"] = Query(default="sync"),
     data: bytes = Body(media_type="image/jpeg"),
+    principal: Principal = Depends(require_operator_or_admin),
+    db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
+    managed = session_manager.get(session_id)
+    if managed is not None:
+        await require_source_access(
+            db,
+            principal,
+            str(managed.stream_id),
+            allowed_roles=("admin", "operator"),
+            action="session.ingest_frame",
+        )
     rgb = _decode_jpeg_to_rgb(data)
     source_us = round(t * 1_000_000)
     try:
@@ -263,14 +337,31 @@ async def ingest_frame(
 
 @router.websocket("/sessions/{session_id}/live")
 async def session_live_ws(websocket: WebSocket, session_id: str) -> None:
+    if websocket.headers.get("origin") not in (*settings.allowed_origins, None):
+        await websocket.close(code=4403)
+        return
+
     managed = session_manager.get(session_id)
     if managed is None:
         await websocket.close(code=4404, reason="Session not found")
         return
 
-    if websocket.headers.get("origin") not in (*settings.allowed_origins, None):
-        await websocket.close(code=4403)
-        return
+    async with AsyncSessionLocal() as db:
+        principal = await authenticate_websocket(websocket, db)
+        if principal is None:
+            await websocket.close(code=4401, reason="Authentication required")
+            return
+        try:
+            await require_source_access(
+                db,
+                principal,
+                str(managed.stream_id),
+                action="session.live_ws",
+            )
+        except HTTPException:
+            await websocket.close(code=4403, reason="Access denied")
+            return
+
     await websocket.accept()
     managed.subscribers.add(websocket)
     try:

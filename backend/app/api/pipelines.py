@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.auth import Principal, require_admin, require_any_authenticated
 from backend.app.automation import deliver_webhook, validate_webhook_destination
 from backend.app.database import AutomationRule, PipelinePreset, get_db
 from vision.detection.warehouse import MODEL_PATH
@@ -38,7 +39,7 @@ class RuleToggle(BaseModel):
 
 
 @router.get("/models")
-async def list_models() -> list[dict[str, Any]]:
+async def list_models(_principal: Principal = Depends(require_any_authenticated)) -> list[dict[str, Any]]:
     mobilenet_ready = (
         Path(".models/deploy.prototxt").exists()
         and Path(".models/mobilenet_iter_73000.caffemodel").exists()
@@ -82,7 +83,10 @@ async def list_models() -> list[dict[str, Any]]:
 
 
 @router.get("/pipelines")
-async def list_pipelines(db: AsyncSession = Depends(get_db)) -> list[dict[str, Any]]:
+async def list_pipelines(
+    _principal: Principal = Depends(require_any_authenticated),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict[str, Any]]:
     rows = (await db.execute(select(PipelinePreset).order_by(PipelinePreset.created_at.desc()))).scalars().all()
     if not rows:
         default_preset = PipelinePreset(
@@ -117,7 +121,11 @@ async def list_pipelines(db: AsyncSession = Depends(get_db)) -> list[dict[str, A
 
 
 @router.post("/pipelines", status_code=201)
-async def create_pipeline(payload: PipelineCreate, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+async def create_pipeline(
+    payload: PipelineCreate,
+    _admin: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
     row = PipelinePreset(
         id=str(uuid4()),
         name=payload.name,
@@ -138,7 +146,11 @@ async def create_pipeline(payload: PipelineCreate, db: AsyncSession = Depends(ge
 
 
 @router.delete("/pipelines/{pipeline_id}", status_code=204)
-async def delete_pipeline(pipeline_id: str, db: AsyncSession = Depends(get_db)) -> None:
+async def delete_pipeline(
+    pipeline_id: str,
+    _admin: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> None:
     row = await db.get(PipelinePreset, pipeline_id)
     if row is None:
         raise HTTPException(404, "Pipeline preset not found")
@@ -147,7 +159,10 @@ async def delete_pipeline(pipeline_id: str, db: AsyncSession = Depends(get_db)) 
 
 
 @router.get("/rules")
-async def list_rules(db: AsyncSession = Depends(get_db)) -> list[dict[str, Any]]:
+async def list_rules(
+    _admin: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict[str, Any]]:
     rows = (await db.execute(select(AutomationRule).order_by(AutomationRule.created_at.desc()))).scalars().all()
     return [
         {
@@ -167,7 +182,11 @@ async def list_rules(db: AsyncSession = Depends(get_db)) -> list[dict[str, Any]]
 
 
 @router.post("/rules", status_code=201)
-async def create_rule(payload: RuleCreate, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+async def create_rule(
+    payload: RuleCreate,
+    _admin: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
     if payload.action_type == "webhook":
         if not payload.destination:
             raise HTTPException(422, "Webhook rule requires a destination URL")
@@ -192,7 +211,12 @@ async def create_rule(payload: RuleCreate, db: AsyncSession = Depends(get_db)) -
 
 
 @router.patch("/rules/{rule_id}")
-async def toggle_rule(rule_id: str, payload: RuleToggle, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+async def toggle_rule(
+    rule_id: str,
+    payload: RuleToggle,
+    _admin: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
     row = await db.get(AutomationRule, rule_id)
     if row is None:
         raise HTTPException(404, "Rule not found")
@@ -202,7 +226,11 @@ async def toggle_rule(rule_id: str, payload: RuleToggle, db: AsyncSession = Depe
 
 
 @router.delete("/rules/{rule_id}", status_code=204)
-async def delete_rule(rule_id: str, db: AsyncSession = Depends(get_db)) -> None:
+async def delete_rule(
+    rule_id: str,
+    _admin: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> None:
     row = await db.get(AutomationRule, rule_id)
     if row is None:
         raise HTTPException(404, "Rule not found")
@@ -211,7 +239,11 @@ async def delete_rule(rule_id: str, db: AsyncSession = Depends(get_db)) -> None:
 
 
 @router.post("/rules/{rule_id}/test")
-async def test_rule_delivery(rule_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+async def test_rule_delivery(
+    rule_id: str,
+    _admin: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
     """Execute a dry-run or local webhook test delivery for an automation rule."""
     row = await db.get(AutomationRule, rule_id)
     if row is None:

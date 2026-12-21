@@ -15,9 +15,25 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.auth import (
+    Principal,
+    require_admin,
+    require_any_authenticated,
+    require_operator_or_admin,
+    require_source_access,
+)
 from backend.app.core import settings
-from backend.app.database import AsyncSessionLocal, SourceZone, SourceZoneRevision, TemporalEvent, VideoSource, get_db
-from backend.app.database.models import WarehouseScan
+from backend.app.database import (
+    AsyncSessionLocal,
+    SourceZone,
+    SourceZoneRevision,
+    StreamSession,
+    TemporalEvent,
+    UploadAsset,
+    VideoSource,
+    get_db,
+)
+from backend.app.database.models import SessionMedia, WarehouseScan
 from backend.app.media.contracts import SourceAdmissionError
 from backend.app.media.recorder import archive_recorder_manager
 from backend.app.streams import rtsp_source_manager
@@ -72,7 +88,23 @@ def _serialize_source(row: VideoSource) -> dict[str, Any]:
 
 
 @router.get("/sources")
-async def list_sources(db: AsyncSession = Depends(get_db)) -> list[dict[str, Any]]:
+async def list_sources(
+    principal: Principal = Depends(require_any_authenticated),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict[str, Any]]:
+    if not principal.is_admin:
+        permitted = sorted(principal.permitted_source_ids or ())
+        if not permitted:
+            return []
+        rows = (
+            await db.execute(
+                select(VideoSource)
+                .where(VideoSource.id.in_(permitted))
+                .order_by(VideoSource.created_at.desc())
+            )
+        ).scalars().all()
+        return [_serialize_source(r) for r in rows]
+
     rows = (await db.execute(select(VideoSource).order_by(VideoSource.created_at.desc()))).scalars().all()
     if not rows:
         demo = VideoSource(
@@ -99,7 +131,11 @@ async def list_sources(db: AsyncSession = Depends(get_db)) -> list[dict[str, Any
 
 
 @router.post("/sources", status_code=201)
-async def create_source(payload: SourceCreate, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+async def create_source(
+    payload: SourceCreate,
+    admin: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
     stored_uri = payload.uri
     if payload.source_type == "rtsp":
         if not payload.uri:
@@ -114,6 +150,7 @@ async def create_source(payload: SourceCreate, db: AsyncSession = Depends(get_db
             raise HTTPException(422, "RTMP source URI must start with rtmp://")
     row = VideoSource(
         id=str(uuid4()),
+        owner_id=admin.username,
         name=payload.name,
         source_type=payload.source_type,
         uri=stored_uri,
@@ -128,7 +165,12 @@ async def create_source(payload: SourceCreate, db: AsyncSession = Depends(get_db
 
 
 @router.get("/sources/{source_id}")
-async def get_source(source_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+async def get_source(
+    source_id: str,
+    principal: Principal = Depends(require_any_authenticated),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    await require_source_access(db, principal, source_id, action="source.read")
     row = await db.get(VideoSource, source_id)
     if row is None:
         raise HTTPException(404, "Source not found")
@@ -137,7 +179,10 @@ async def get_source(source_id: str, db: AsyncSession = Depends(get_db)) -> dict
 
 @router.patch("/sources/{source_id}")
 async def update_source(
-    source_id: str, payload: SourceUpdate, db: AsyncSession = Depends(get_db)
+    source_id: str,
+    payload: SourceUpdate,
+    _admin: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     row = await db.get(VideoSource, source_id)
     if row is None:
@@ -159,7 +204,11 @@ async def update_source(
 
 
 @router.delete("/sources/{source_id}", status_code=204)
-async def delete_source(source_id: str, db: AsyncSession = Depends(get_db)) -> None:
+async def delete_source(
+    source_id: str,
+    _admin: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> None:
     row = await db.get(VideoSource, source_id)
     if row is None:
         raise HTTPException(404, "Source not found")
@@ -172,8 +221,12 @@ async def delete_source(source_id: str, db: AsyncSession = Depends(get_db)) -> N
 
 
 @router.post("/sources/{source_id}/connection-test")
-async def test_source_connection(source_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
-    """Bounded admin RTSP connection probe (local dev boundary; full RBAC pending J.1)."""
+async def test_source_connection(
+    source_id: str,
+    _admin: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Bounded admin RTSP connection probe."""
     row = await db.get(VideoSource, source_id)
     if row is None:
         raise HTTPException(404, "Source not found")
@@ -208,7 +261,11 @@ async def test_source_connection(source_id: str, db: AsyncSession = Depends(get_
 
 
 @router.post("/sources/{source_id}/rtsp/start", status_code=202)
-async def start_rtsp_source(source_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+async def start_rtsp_source(
+    source_id: str,
+    _admin: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
     """Start isolated RTSP reader lifecycle for a configured source."""
     row = await db.get(VideoSource, source_id)
     if row is None:
@@ -250,7 +307,11 @@ async def start_rtsp_source(source_id: str, db: AsyncSession = Depends(get_db)) 
 
 
 @router.post("/sources/{source_id}/rtsp/stop")
-async def stop_rtsp_source(source_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+async def stop_rtsp_source(
+    source_id: str,
+    _admin: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
     """Idempotently stop the RTSP reader lifecycle for a configured source."""
     row = await db.get(VideoSource, source_id)
     if row is None:
@@ -263,8 +324,13 @@ async def stop_rtsp_source(source_id: str, db: AsyncSession = Depends(get_db)) -
 
 
 @router.get("/sources/{source_id}/rtsp/status")
-async def get_rtsp_source_status(source_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+async def get_rtsp_source_status(
+    source_id: str,
+    principal: Principal = Depends(require_any_authenticated),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
     """Return current RTSP lifecycle status, metrics, and sanitized failure reason."""
+    await require_source_access(db, principal, source_id, action="source.rtsp_status")
     row = await db.get(VideoSource, source_id)
     if row is None:
         raise HTTPException(404, "Source not found")
@@ -282,7 +348,24 @@ def upload_path(upload_id: UUID | None) -> Path:
 
 
 @router.get("/uploads/{upload_id}")
-async def read_upload(upload_id: UUID):
+async def read_upload(
+    upload_id: UUID,
+    principal: Principal = Depends(require_any_authenticated),
+    db: AsyncSession = Depends(get_db),
+):
+    if not principal.is_admin:
+        asset = await db.get(UploadAsset, str(upload_id))
+        is_owner = asset is not None and asset.uploaded_by == principal.user_id
+        if not is_owner:
+            linked_sources = (
+                await db.execute(
+                    select(StreamSession.source_id)
+                    .join(SessionMedia, SessionMedia.session_id == StreamSession.id)
+                    .where(SessionMedia.upload_id == str(upload_id))
+                )
+            ).scalars().all()
+            if not any(principal.can_access_source(sid) for sid in linked_sources):
+                raise HTTPException(403, "Access denied for this upload")
     return FileResponse(upload_path(upload_id), media_type="video/mp4",
                         headers={"Cache-Control": "private, no-store"})
 
@@ -307,7 +390,11 @@ def validate_video(path):
 
 
 @router.post("/uploads", status_code=201)
-async def upload_video(file: UploadFile = File(...)) -> dict[str, Any]:
+async def upload_video(
+    file: UploadFile = File(...),
+    principal: Principal = Depends(require_operator_or_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
     settings.uploads_dir.mkdir(parents=True, exist_ok=True)
     for old in settings.uploads_dir.glob("*.mp4"):
         if time.time() - old.stat().st_mtime > 3600:
@@ -332,7 +419,10 @@ async def upload_video(file: UploadFile = File(...)) -> dict[str, Any]:
     except BaseException:
         dest.unlink(missing_ok=True)
         raise
-    return {"upload_id": upload_id, "filename": (file.filename or "upload.mp4")[:180], "size_bytes": total}
+    safe_name = (file.filename or "upload.mp4")[:180]
+    db.add(UploadAsset(id=upload_id, uploaded_by=principal.user_id, filename=safe_name, byte_size=total))
+    await db.commit()
+    return {"upload_id": upload_id, "filename": safe_name, "size_bytes": total}
 
 
 class ZoneCreate(BaseModel):
@@ -376,8 +466,10 @@ class ZoneUpdate(BaseModel):
 async def list_source_zones(
     source_id: str,
     include_disabled: bool = False,
+    principal: Principal = Depends(require_any_authenticated),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict[str, Any]]:
+    await require_source_access(db, principal, source_id, action="zone.list")
     source = await db.get(VideoSource, source_id)
     if source is None:
         raise HTTPException(404, "Source not found")
@@ -402,6 +494,7 @@ async def list_source_zones(
 async def create_source_zone(
     source_id: str,
     payload: ZoneCreate,
+    _admin: Principal = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     source = await db.get(VideoSource, source_id)
@@ -461,8 +554,10 @@ async def get_source_zone(
     source_id: str,
     zone_id: str,
     revision: int | None = None,
+    principal: Principal = Depends(require_any_authenticated),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
+    await require_source_access(db, principal, source_id, action="zone.read")
     zone = await db.scalar(select(SourceZone).where(SourceZone.id == zone_id, SourceZone.source_id == source_id))
     if zone is None:
         raise HTTPException(404, "Zone not found for source")
@@ -485,8 +580,10 @@ async def get_source_zone(
 async def list_source_zone_revisions(
     source_id: str,
     zone_id: str,
+    principal: Principal = Depends(require_any_authenticated),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict[str, Any]]:
+    await require_source_access(db, principal, source_id, action="zone.revisions")
     zone = await db.scalar(select(SourceZone).where(SourceZone.id == zone_id, SourceZone.source_id == source_id))
     if zone is None:
         raise HTTPException(404, "Zone not found for source")
@@ -505,6 +602,7 @@ async def update_source_zone(
     source_id: str,
     zone_id: str,
     payload: ZoneUpdate,
+    _admin: Principal = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     zone = await db.scalar(select(SourceZone).where(SourceZone.id == zone_id, SourceZone.source_id == source_id))
