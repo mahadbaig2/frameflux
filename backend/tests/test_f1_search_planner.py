@@ -296,6 +296,42 @@ def test_explicit_filter_precedence_and_conflicts() -> None:
     assert conflict_fields == {"camera", "time"}
 
 
+def test_local_time_range_validation_and_valid_boundary() -> None:
+    now = datetime(2026, 12, 21, 15, 0, tzinfo=UTC)
+
+    for bad_query in (
+        "today between 27:00 and 29:00",
+        "today between 09:65 and 10:00",
+        "today between 09:00:75 and 10:00:00",
+    ):
+        plan = plan_search_query(
+            SearchRequest(query=bad_query),
+            principal=OPERATOR,
+            cameras=CAMERAS,
+            zones=ZONES,
+            now=now,
+            facility_timezone="UTC",
+        )
+        assert plan.executable is False
+        assert plan.status == PlanStatus.NEEDS_CLARIFICATION
+        assert plan.clarification_reason is not None
+        assert "Invalid local time" in plan.clarification_reason
+
+    boundary_plan = plan_search_query(
+        SearchRequest(query="today between 00:00:00 and 23:59:59"),
+        principal=OPERATOR,
+        cameras=CAMERAS,
+        zones=ZONES,
+        now=now,
+        facility_timezone="UTC",
+    )
+    assert boundary_plan.executable is True
+    assert boundary_plan.status == PlanStatus.READY
+    assert boundary_plan.time_interval is not None
+    assert boundary_plan.time_interval.start_utc == datetime(2026, 12, 21, 0, 0, 0, tzinfo=UTC)
+    assert boundary_plan.time_interval.end_utc == datetime(2026, 12, 21, 23, 59, 59, tzinfo=UTC)
+
+
 def test_authorization_and_unknown_or_ambiguous_aliases() -> None:
     now = datetime(2026, 12, 21, 15, 0, tzinfo=UTC)
 
@@ -311,7 +347,7 @@ def test_authorization_and_unknown_or_ambiguous_aliases() -> None:
     assert p_empty.executable is False
     assert p_empty.status == PlanStatus.NO_AUTHORIZED_CAMERAS
 
-    # Unauthorized explicit camera_ids
+    # Unauthorized explicit camera_ids: must not leak inaccessible camera details
     p_unauth = plan_search_query(
         SearchRequest(query="forklift", camera_ids=["cam-secret"]),
         principal=OPERATOR,
@@ -321,6 +357,63 @@ def test_authorization_and_unknown_or_ambiguous_aliases() -> None:
     )
     assert p_unauth.executable is False
     assert p_unauth.status == PlanStatus.UNAUTHORIZED
+    assert p_unauth.authorized_camera_ids == ()
+    assert "cam-secret" not in (p_unauth.clarification_reason or "")
+    assert "Restricted Vault" not in (p_unauth.clarification_reason or "")
+
+    # Query mentioning both authorized and unauthorized camera fails closed without leaking
+    p_mixed_unauth = plan_search_query(
+        SearchRequest(query="forklift in Bay 1 or Vault Cam"),
+        principal=OPERATOR,
+        cameras=CAMERAS,
+        zones=ZONES,
+        now=now,
+    )
+    assert p_mixed_unauth.executable is False
+    assert p_mixed_unauth.status == PlanStatus.UNAUTHORIZED
+    assert p_mixed_unauth.authorized_camera_ids == ()
+    assert "Vault" not in (p_mixed_unauth.clarification_reason or "")
+
+    # Unauthorized explicit zone_id: must not leak zone or camera details
+    p_unauth_zone = plan_search_query(
+        SearchRequest(query="forklift", zone_ids=["z-secret"]),
+        principal=OPERATOR,
+        cameras=CAMERAS,
+        zones=ZONES,
+        now=now,
+    )
+    assert p_unauth_zone.executable is False
+    assert p_unauth_zone.status == PlanStatus.UNAUTHORIZED
+    assert p_unauth_zone.authorized_camera_ids == ()
+    assert "z-secret" not in (p_unauth_zone.clarification_reason or "")
+    assert "Vault" not in (p_unauth_zone.clarification_reason or "")
+
+    # Camera/zone mismatch (z-pickup belongs to cam-2, not cam-1)
+    p_mismatch = plan_search_query(
+        SearchRequest(query="forklift", camera_ids=["cam-1"], zone_ids=["z-pickup"]),
+        principal=OPERATOR,
+        cameras=CAMERAS,
+        zones=ZONES,
+        now=now,
+    )
+    assert p_mismatch.executable is False
+    assert p_mismatch.status == PlanStatus.NEEDS_CLARIFICATION
+
+    # Ambiguous camera alias across two authorized cameras
+    shared_alias_cams = [
+        CameraDescriptor(camera_id="cam-1", name="Loading Bay", aliases=("Shared Dock",)),
+        CameraDescriptor(camera_id="cam-2", name="Aisle Alpha", aliases=("Shared Dock",)),
+    ]
+    p_ambig_cam = plan_search_query(
+        SearchRequest(query="forklift in Shared Dock"),
+        principal=OPERATOR,
+        cameras=shared_alias_cams,
+        zones=ZONES,
+        now=now,
+    )
+    assert p_ambig_cam.executable is False
+    assert p_ambig_cam.status == PlanStatus.NEEDS_CLARIFICATION
+    assert "Ambiguous camera" in (p_ambig_cam.clarification_reason or "")
 
     # Unknown camera mention
     p_unk_cam = plan_search_query(

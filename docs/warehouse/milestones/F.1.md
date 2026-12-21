@@ -65,8 +65,19 @@ Implemented distinct from legacy `backend/app/api/evidence.py::SearchRequest` (w
 
 ---
 
-## 5. Open Integration Dependencies
+## 5. Open Integration Dependencies & `J.1` / `F.4` Boundary
 
-- **`J.1` (Auth & Scope Enforcement):** F.1 accepts an explicit `PrincipalContext` at the planner boundary; route-level authentication and HTTP enforcement belong to J.1.
+- **`J.1` (Auth & Scope Enforcement) -> `F.4` (`POST /api/v1/search/jobs`):**
+  - F.1 remains independently callable with an explicit `PrincipalContext(principal_id, authorized_camera_ids, is_admin)`.
+  - When `F.4` exposes the public search job API and `J.1` is active, the HTTP dependency layer must derive `PrincipalContext` **server-side** from the authenticated caller identity (session/JWT/API key + `camera_permissions` / source ownership), never from client-supplied headers or request body fields, and pass that server-derived `PrincipalContext` into `plan_search_query()` before enqueuing or executing any retrieval job.
+  - Planner error responses for `UNAUTHORIZED` and `NO_AUTHORIZED_CAMERAS` omit inaccessible camera/zone IDs and names so existence is never leaked.
 - **`E.4` / `F.2` (Retrieval Channels):** Model execution, SQL/pgvector retrieval, ranking, and search job execution belong to F.2–F.4.
 - **`ML.9` (Expanded Search Benchmark):** Retrieval metrics (`Recall@1`, `Recall@5`, `MRR`, `AbstentionAccuracy`, `CitationValidity`) remain pending until F.2–F.5.
+
+---
+
+## 6. Local-Time Range Validation Fix (PR #11 Review)
+
+- **Reproducer:** `today between 27:00 and 29:00` and `today between 09:65 and 10:00` previously passed regex-captured digit pairs straight to `datetime.time()`, raising uncaught `ValueError`.
+- **Fix:** Added `_parse_local_time_component()` in `backend/app/search/scope.py` to validate `0 <= hour <= 23`, `0 <= minute <= 59`, and `0 <= second <= 59`, raising `ScopeResolutionError(PlanStatus.NEEDS_CLARIFICATION, ...)` so `plan_search_query()` returns a typed, non-executable `SearchPlan`.
+- **CI Baseline Note:** `origin/dev` (`46a8d8f0e138d335f11f0d015a91232ddd740e4a`) has pre-existing `python-backend-and-vision` CI failures (`test_alembic_bigint_migration_beyond_32bit` `temporal_events.clock_quality` NOT NULL constraint and 5 tests expecting gitignored `.models/warehouse/timestamp_marker.mp4`). Fixture/baseline repair is kept out of PR #11.

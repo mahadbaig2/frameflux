@@ -208,7 +208,7 @@ def plan_search_query(
             event_type_hints=event_hints,
             needs_temporal_verification=needs_temporal,
             temporal_verification_reasons=temporal_reasons,
-            authorized_camera_ids=tuple(c.camera_id for c in applied_cameras),
+            authorized_camera_ids=() if exc.status == PlanStatus.UNAUTHORIZED else tuple(c.camera_id for c in applied_cameras),
             clarification_reason=exc.reason,
             reference_image_id=request.reference_image_id,
             verify_requested=request.verify,

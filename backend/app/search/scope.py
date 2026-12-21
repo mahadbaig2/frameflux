@@ -120,6 +120,24 @@ def resolve_local_datetime(
     return dt0.astimezone(UTC)
 
 
+def _parse_local_time_component(
+    hour_str: str,
+    minute_str: str,
+    second_str: str | None,
+    raw_phrase: str,
+) -> time:
+    """Parse HH:MM[:SS] regex captures into a validated time, raising ScopeResolutionError on out-of-range values."""
+    hour = int(hour_str)
+    minute = int(minute_str)
+    second = int(second_str) if second_str is not None else 0
+    if not (0 <= hour <= 23 and 0 <= minute <= 59 and 0 <= second <= 59):
+        raise ScopeResolutionError(
+            PlanStatus.NEEDS_CLARIFICATION,
+            f"Invalid local time in range {raw_phrase!r}: hour must be 00-23, minute 00-59, and second 00-59.",
+        )
+    return time(hour, minute, second)
+
+
 def _format_local_label(start_utc: datetime, end_utc: datetime, tz: ZoneInfo) -> str:
     start_local = start_utc.astimezone(tz)
     end_local = end_utc.astimezone(tz)
@@ -170,8 +188,8 @@ def _parse_query_time(
     range_match = _LOCAL_TIME_RANGE_RE.search(q_lower)
     if range_match:
         h1, m1, s1, h2, m2, s2 = range_match.groups()
-        t_start = time(int(h1), int(m1), int(s1 or 0))
-        t_end = time(int(h2), int(m2), int(s2 or 0))
+        t_start = _parse_local_time_component(h1, m1, s1, range_match.group(0))
+        t_end = _parse_local_time_component(h2, m2, s2, range_match.group(0))
         base_date = target_date or ref_local_date
         start_naive = datetime.combine(base_date, t_start)
         end_naive = datetime.combine(base_date, t_end)
@@ -393,10 +411,10 @@ def resolve_camera_scope(
     auth_matches = _match_cameras_in_query(request.query, authorized_cameras)
     unauth_matches = _match_cameras_in_query(request.query, unauthorized_cameras)
 
-    if unauth_matches and not auth_matches:
+    if unauth_matches:
         raise ScopeResolutionError(
             PlanStatus.UNAUTHORIZED,
-            "Requested camera is not authorized or unavailable.",
+            "One or more requested cameras are not authorized or unavailable.",
         )
 
     if len(auth_matches) > 1:
@@ -463,12 +481,12 @@ def resolve_zone_scope(
             elif zid in all_zone_by_id and all_zone_by_id[zid].source_id not in all_authorized_camera_ids:
                 raise ScopeResolutionError(
                     PlanStatus.UNAUTHORIZED,
-                    "One or more requested zones belong to an unauthorized camera.",
+                    "One or more requested zones are not authorized or unavailable.",
                 )
             else:
                 raise ScopeResolutionError(
                     PlanStatus.NEEDS_CLARIFICATION,
-                    f"Unknown or out-of-scope zone_id {zid!r} for the selected cameras.",
+                    "One or more requested zone_ids are unknown or out of scope for the selected cameras.",
                 )
 
         query_matches = _match_zones_in_query(request.query, scoped_zones)
