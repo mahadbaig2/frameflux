@@ -1,6 +1,6 @@
 schema_version: 1
 spec_revision: "4.0"
-updated_at: "2026-12-18T00:45:00+05:00"
+updated_at: "2026-12-22T01:55:00+05:00"
 baseline_sha: "5ef663136ea9a94c017249211e2bd77975921e47"
 
 records:
@@ -193,13 +193,13 @@ records:
     depends_on: [D.2, ML.6, OP.4]
     optional_depends_on: [VL.3]
     owner: engineering
-    status: in_progress
+    status: passed
     acceptance: ["Event replay, idempotency, and provenance"]
     artifacts: ["backend/migrations/versions/d3e4f5a6b7c8_temporal_event_provenance.py", "vision/tests/test_d3_temporal_semantics.py", "backend/tests/test_d3_events.py", "docs/warehouse/milestones/D.3.md"]
-    evidence_commit: "work/warehouse-d3"
-    decision_ref: "Spec §8, §20.1 (D.3 transitions, retry safety, and provenance complete; S3 remains pending ML.6 dense event labels and OP.4 D.4 observations)"
+    evidence_commit: "1d0ab03ec6f8bd09e3749a7b222b322eacafa37"
+    decision_ref: "Spec §8, §20.1 (PR #6 merge 1d0ab03; D.3 transitions, retry safety, and temporal_events provenance complete; S3 remains open pending ML.6, OP.4, and prerequisite gates S1/S2)"
     blocker: null
-    next_action: "Proceed to D.4 (visual_observations) and close S3 once ML.6/OP.4 complete."
+    next_action: "D.3 merged and verified; close S3 once ML.6, OP.4, and prerequisite gates S1/S2 pass."
 
   - id: D.4
     track: SYS
@@ -207,13 +207,13 @@ records:
     depends_on: [D.3, OP.4]
     optional_depends_on: []
     owner: engineering
-    status: in_progress
+    status: passed
     acceptance: ["Traceable visual_observations and crop manifests"]
     artifacts: ["backend/migrations/versions/d4e5f6a7b8c9_visual_observations.py", "backend/app/media/observations.py", "backend/tests/test_d4_observations.py", "docs/warehouse/milestones/D.4.md"]
-    evidence_commit: "work/warehouse-d4"
-    decision_ref: "Spec §8, §20.1 (D.4 visual_observations & padded crop persistence complete; awaiting D.3/OP.4/S3 closure and E.2 visual_segments wiring)"
+    evidence_commit: "b54ebe29d93ed1ee9f97a97171825b510bc164ff"
+    decision_ref: "Spec §8, §20.1 (PR #7 merge b54ebe2; D.4 visual_observations & padded crop persistence complete and wired into E.2; S3 remains open pending ML.6, OP.4, and prerequisite gates S1/S2)"
     blocker: null
-    next_action: "Proceed to E.2 (periodic indexing) and close S3."
+    next_action: "D.4 merged and verified; close S3 once ML.6, OP.4, and prerequisite gates S1/S2 pass."
 
   - id: E.1
     track: SYS
@@ -673,10 +673,10 @@ records:
     status: in_progress
     acceptance: ["IDF1/HOTA, ID switches, event precision/recall"]
     artifacts: ["docs/warehouse/milestones/D.1.md", "docs/warehouse/milestones/D.3.md", "vision/tests/test_d3_temporal_semantics.py"]
-    evidence_commit: "work/warehouse-d3"
-    decision_ref: "Spec §19.4 (D.1 tracking ablation + D.3 synthetic event timing/semantics verified; full IDF1/HOTA & event P/R await dense multi-frame labels)"
-    blocker: "Dense multi-frame trajectory and zone-crossing labels not yet provisioned"
-    next_action: "Compute dense IDF1/HOTA and +/-1s event precision/recall once CVAT/ML.3 labels land."
+    evidence_commit: "1d0ab03ec6f8bd09e3749a7b222b322eacafa37"
+    decision_ref: "Spec §19.4 (D.1 sparse 9-frame/22-instance tracking ablation on dev/dev_crop/val + D.3 synthetic event timing/semantics verified; full IDF1/HOTA & event P/R await dense multi-frame labels)"
+    blocker: "Dense multi-frame trajectory and zone-crossing labels not yet provisioned (ML.3 not_started; 0 independent real test cameras in K.1)"
+    next_action: "Provision ML.3 dense multi-frame trajectory and zone-crossing labels on held-out footage, then compute IDF1/HOTA and +/-1s event precision/recall."
 
   - id: ML.7
     track: ML
@@ -926,11 +926,11 @@ records:
     owner: ops
     status: in_progress
     acceptance: ["Detector/tracker/event versions persisted on observations"]
-    artifacts: ["backend/migrations/versions/c2d3e4f5a6b7_source_zone_revisions.py", "backend/migrations/versions/d3e4f5a6b7c8_temporal_event_provenance.py", "docs/warehouse/milestones/D.3.md"]
-    evidence_commit: "work/warehouse-d3"
-    decision_ref: "Spec §19.8 (D.2 geometry_revision and D.3 epoch_id/clock_quality/capture_at/recording_id persisted on temporal_events; D.4 visual_observations next)"
-    blocker: null
-    next_action: "Add visual_observations table and crop provenance in D.4."
+    artifacts: ["backend/migrations/versions/c2d3e4f5a6b7_source_zone_revisions.py", "backend/migrations/versions/d3e4f5a6b7c8_temporal_event_provenance.py", "backend/migrations/versions/d4e5f6a7b8c9_visual_observations.py", "docs/warehouse/milestones/D.2.md", "docs/warehouse/milestones/D.3.md", "docs/warehouse/milestones/D.4.md"]
+    evidence_commit: "b54ebe29d93ed1ee9f97a97171825b510bc164ff"
+    decision_ref: "Spec §19.8, §20.1 (detector model_id/model_version, rule_revision, geometry_revision, epoch_id/clock_quality/capture_at/recording_id, and crop_sha256 persisted; tracker_config_hash not yet persisted on observations/events and OP.3 remains in_progress)"
+    blocker: "tracker_config_hash not persisted on VisualObservation/TemporalEvent; rule_revision absent on VisualObservation; OP.3 detector package remains in_progress"
+    next_action: "Persist tracker_config_hash (and rule/event release reference) on observations/events with versioned config replay, and close OP.3."
 
   - id: OP.5
     track: OPS
@@ -1079,13 +1079,13 @@ records:
     depends_on: [D.1, D.2, D.3, D.4, ML.6, OP.4]
     optional_depends_on: []
     owner: shared
-    status: not_started
+    status: in_progress
     acceptance: ["Tracking/event regression and provenance"]
-    artifacts: []
+    artifacts: ["docs/warehouse/milestones/D.1.md", "docs/warehouse/milestones/D.2.md", "docs/warehouse/milestones/D.3.md", "docs/warehouse/milestones/D.4.md"]
     evidence_commit: null
-    decision_ref: "Spec §20.5"
-    blocker: null
-    next_action: "Wait for D.1-D.4."
+    decision_ref: "Spec §20.5, §20.6 (D.1-D.4 merged & verified on dev; S3 remains OPEN due to ML.6 dense-label/held-out gap, OP.4 tracker_config_hash/OP.3 gap, and open prerequisite gates S1 & S2)"
+    blocker: "Open dependencies: ML.6 (no dense multi-frame/zone-crossing labels; 0 independent real cameras), OP.4 (missing tracker_config_hash & OP.3 in_progress), and prerequisite gates S1 (not_started) & S2 (not_started) per §20.6 execution order."
+    next_action: "Close S1/S2 prerequisites, provision ML.3 dense labels for ML.6 IDF1/HOTA + event P/R, and persist tracker_config_hash for OP.4 before closing S3."
 
   - id: S4
     track: GATE
