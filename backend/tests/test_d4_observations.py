@@ -84,9 +84,31 @@ def test_selection_policy_avoids_persisting_transient_frames() -> None:
 def test_marker_offset_and_warehouse_crop_roundtrip_and_duplicate_replay(tmp_path, monkeypatch) -> None:
     from backend.app.api import recordings as rec_api
     from backend.app.media import playback as playback_mod
+    from scripts.generate_timestamp_marker import ensure_timestamp_marker
 
-    marker_src = Path(".models/warehouse/timestamp_marker.mp4")
+    marker_src = ensure_timestamp_marker(Path(".models/warehouse/timestamp_marker.mp4"))
     wh_src = Path(".models/warehouse/real-camera-026-0000.mp4")
+    if not wh_src.exists():
+        from fractions import Fraction
+
+        import av
+        import numpy as np
+
+        wh_src = tmp_path / "synthetic_1080p.mp4"
+        with av.open(str(wh_src), "w") as out:
+            st = out.add_stream("libx264", rate=1, options={"preset": "ultrafast", "crf": "28"})
+            st.codec_context.width = 1920
+            st.codec_context.height = 1080
+            st.pix_fmt = "yuv420p"
+            blank = np.full((1080, 1920, 3), 96, dtype=np.uint8)
+            for idx in range(42):
+                vf = av.VideoFrame.from_ndarray(blank, format="rgb24")
+                vf.pts = idx
+                vf.time_base = Fraction(1, 1)
+                for pkt in st.encode(vf):
+                    out.mux(pkt)
+            for pkt in st.encode():
+                out.mux(pkt)
     assert marker_src.exists() and wh_src.exists()
 
     rec_dir = tmp_path / "recordings"
@@ -244,7 +266,9 @@ def test_marker_offset_and_warehouse_crop_roundtrip_and_duplicate_replay(tmp_pat
 
 
 def test_failures_invalid_tiny_partial_write_and_uncorrelated_live(tmp_path, monkeypatch) -> None:
-    marker_src = Path(".models/warehouse/timestamp_marker.mp4")
+    from scripts.generate_timestamp_marker import ensure_timestamp_marker
+
+    marker_src = ensure_timestamp_marker(Path(".models/warehouse/timestamp_marker.mp4"))
     rec_dir = tmp_path / "recordings"
     ev_dir = tmp_path / "evidence"
     source_id = str(uuid4())
@@ -401,9 +425,10 @@ def test_d3_second_segment_event_between_frames_and_mismatched_recording(tmp_pat
     from backend.app.database import StreamSession
     from backend.app.media import playback as playback_mod
     from backend.app.streams.worker import ManagedSession, SessionManager
+    from scripts.generate_timestamp_marker import ensure_timestamp_marker
     from vision.contracts import EventType, TemporalEventContract
 
-    marker_src = Path(".models/warehouse/timestamp_marker.mp4")
+    marker_src = ensure_timestamp_marker(Path(".models/warehouse/timestamp_marker.mp4"))
     rec_dir = tmp_path / "recordings"
     ev_dir = tmp_path / "evidence"
     source_id = str(uuid4())

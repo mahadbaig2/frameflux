@@ -117,7 +117,9 @@ def test_coverage_union_distinct_kinds_and_gaps(tmp_path: Path) -> None:
 
 
 def test_range_playback_errors_and_marker_frame_seek(tmp_path: Path, monkeypatch) -> None:
-    fixture = Path(".models/warehouse/timestamp_marker.mp4")
+    from scripts.generate_timestamp_marker import ensure_timestamp_marker
+
+    fixture = ensure_timestamp_marker(Path(".models/warehouse/timestamp_marker.mp4"))
     assert fixture.is_file()
 
     # Verify direct PyAV frame seek tolerance (<= 1 frame = 41,667 us at 24fps)
