@@ -71,6 +71,7 @@ class Settings:
     login_rate_limit_attempts: int = int(os.getenv("FRAMEFLUX_LOGIN_RATE_LIMIT_ATTEMPTS", "5"))
     login_rate_limit_window_s: int = int(os.getenv("FRAMEFLUX_LOGIN_RATE_LIMIT_WINDOW_S", "60"))
     bootstrap_secret: str = os.getenv("FRAMEFLUX_BOOTSTRAP_SECRET", "")
+    ws_reauth_interval_s: float = float(os.getenv("FRAMEFLUX_WS_REAUTH_INTERVAL_S", "5.0"))
 
 
 settings = Settings()

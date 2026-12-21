@@ -17,7 +17,7 @@ import {
   Settings,
   X,
 } from "lucide-react";
-import { api, type ApiReadiness } from "@/lib/api";
+import { api, type ApiPrincipal, type ApiReadiness } from "@/lib/api";
 
 const NAV_ITEMS = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
@@ -79,6 +79,62 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [health, setHealth] = useState<ApiReadiness | null>(null);
   const [online, setOnline] = useState(false);
+  const [principal, setPrincipal] = useState<ApiPrincipal | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [loginUser, setLoginUser] = useState("");
+  const [loginPass, setLoginPass] = useState("");
+  const [loginError, setLoginError] = useState("");
+  const [loggingIn, setLoggingIn] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function checkAuth() {
+      try {
+        const me = await api.getMe();
+        if (active) setPrincipal(me);
+      } catch {
+        if (active) setPrincipal(null);
+      } finally {
+        if (active) setAuthChecked(true);
+      }
+    }
+    void checkAuth();
+    const onUnauthorized = () => {
+      if (active) {
+        setPrincipal(null);
+        setAuthChecked(true);
+      }
+    };
+    window.addEventListener("frameflux:unauthorized", onUnauthorized);
+    return () => {
+      active = false;
+      window.removeEventListener("frameflux:unauthorized", onUnauthorized);
+    };
+  }, []);
+
+  async function handleLogin(e: React.FormEvent) {
+    e.preventDefault();
+    setLoginError("");
+    setLoggingIn(true);
+    try {
+      await api.login(loginUser, loginPass);
+      const me = await api.getMe();
+      setPrincipal(me);
+      setLoginPass("");
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : "Login failed");
+    } finally {
+      setLoggingIn(false);
+    }
+  }
+
+  async function handleLogout() {
+    try {
+      await api.logout();
+    } finally {
+      setPrincipal(null);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -173,6 +229,20 @@ export function AppShell({
               DB: {health.database} · LK: {health.livekit === "configured" ? "configured" : "off"}
             </div>
           )}
+          {!collapsed && principal && (
+            <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#252D38] pt-2">
+              <span className="truncate text-[11px] text-[#CBD5E1]">
+                {principal.username} ({principal.role})
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                className="rounded border border-[#252D38] px-2 py-0.5 text-[11px] text-[#94A3B8] hover:text-[#F0F4F8]"
+              >
+                Sign out
+              </button>
+            </div>
+          )}
         </div>
       </aside>
 
@@ -250,7 +320,61 @@ export function AppShell({
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </header>
 
-        <main className="flex-1 p-4 md:p-5">{children}</main>
+        <main className="flex-1 p-4 md:p-5">
+          {!authChecked ? (
+            <div className="text-xs text-[#94A3B8]">Checking session…</div>
+          ) : !principal ? (
+            <form
+              onSubmit={(e) => void handleLogin(e)}
+              className="mx-auto mt-10 max-w-sm space-y-3 rounded-lg border border-[#252D38] bg-[#10151B] p-5"
+            >
+              <h2 className="text-sm font-semibold text-[#F0F4F8]">Sign in to FrameFlux</h2>
+              <p className="text-xs text-[#94A3B8]">
+                Authentication is required to access camera feeds, events, and evidence.
+              </p>
+              {loginError && (
+                <div className="rounded border border-[#F87171]/40 bg-[#F87171]/10 px-3 py-2 text-xs text-[#FCA5A5]">
+                  {loginError}
+                </div>
+              )}
+              <div className="space-y-1">
+                <label htmlFor="ff-login-user" className="block text-xs text-[#94A3B8]">
+                  Username
+                </label>
+                <input
+                  id="ff-login-user"
+                  type="text"
+                  required
+                  value={loginUser}
+                  onChange={(e) => setLoginUser(e.target.value)}
+                  className="w-full rounded border border-[#252D38] bg-[#090C10] px-3 py-1.5 text-xs text-[#F0F4F8]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="ff-login-pass" className="block text-xs text-[#94A3B8]">
+                  Password
+                </label>
+                <input
+                  id="ff-login-pass"
+                  type="password"
+                  required
+                  value={loginPass}
+                  onChange={(e) => setLoginPass(e.target.value)}
+                  className="w-full rounded border border-[#252D38] bg-[#090C10] px-3 py-1.5 text-xs text-[#F0F4F8]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={loggingIn}
+                className="w-full rounded bg-[#2DD4BF] px-3 py-2 text-xs font-semibold text-[#090C10] hover:opacity-90 disabled:opacity-50"
+              >
+                {loggingIn ? "Signing in…" : "Sign in"}
+              </button>
+            </form>
+          ) : (
+            children
+          )}
+        </main>
       </div>
     </div>
   );

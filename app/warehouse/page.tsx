@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/layout/AppShell";
-import { api, type ApiEvent, type ApiSource } from "@/lib/api";
+import { api, authFetch, type ApiEvent, type ApiSource } from "@/lib/api";
 import type { ZoneConfig } from "@/types/contracts";
 
 const field = "w-full rounded-md border border-[#334155] bg-[#0B1119] px-3 py-2 text-sm";
@@ -25,7 +25,7 @@ function cameraZones(source?: ApiSource): ZoneConfig[] {
 type Result = { sku: string | null; matches: Match[]; status: string; truncated: boolean };
 
 async function post<T>(path: string, body: FormData | string) {
-  const res = await fetch("/api/v1/warehouse/" + path, {
+  const res = await authFetch("/api/v1/warehouse/" + path, {
     method: "POST", body,
     headers: typeof body === "string" ? { "Content-Type": "application/json" } : undefined,
   });

@@ -335,21 +335,38 @@ async def ingest_frame(
         raise HTTPException(409, str(exc)) from exc
 
 
+async def _verify_ws_still_authorized(websocket: WebSocket, stream_id: str) -> tuple[bool, int, str]:
+    """Re-verify WebSocket session validity and live camera permission."""
+    async with AsyncSessionLocal() as db:
+        principal = await authenticate_websocket(websocket, db)
+        if principal is None:
+            return False, 4401, "Session expired or revoked"
+        try:
+            await require_source_access(
+                db,
+                principal,
+                stream_id,
+                action="session.live_ws_recheck",
+            )
+        except HTTPException:
+            return False, 4403, "Camera access revoked"
+    return True, 0, ""
+
+
 @router.websocket("/sessions/{session_id}/live")
 async def session_live_ws(websocket: WebSocket, session_id: str) -> None:
     if websocket.headers.get("origin") not in (*settings.allowed_origins, None):
         await websocket.close(code=4403)
         return
 
-    managed = session_manager.get(session_id)
-    if managed is None:
-        await websocket.close(code=4404, reason="Session not found")
-        return
-
     async with AsyncSessionLocal() as db:
         principal = await authenticate_websocket(websocket, db)
         if principal is None:
             await websocket.close(code=4401, reason="Authentication required")
+            return
+        managed = session_manager.get(session_id)
+        if managed is None:
+            await websocket.close(code=4404, reason="Session not found")
             return
         try:
             await require_source_access(
@@ -364,6 +381,8 @@ async def session_live_ws(websocket: WebSocket, session_id: str) -> None:
 
     await websocket.accept()
     managed.subscribers.add(websocket)
+    reauth_interval = max(0.05, float(settings.ws_reauth_interval_s))
+    last_reauth = time.monotonic()
     try:
         await websocket.send_json(
             {
@@ -377,7 +396,28 @@ async def session_live_ws(websocket: WebSocket, session_id: str) -> None:
             }
         )
         while True:
-            msg = await websocket.receive_text()
+            remaining = max(0.05, reauth_interval - (time.monotonic() - last_reauth))
+            try:
+                msg = await asyncio.wait_for(websocket.receive_text(), timeout=remaining)
+            except TimeoutError:
+                ok, close_code, close_reason = await _verify_ws_still_authorized(
+                    websocket, str(managed.stream_id)
+                )
+                last_reauth = time.monotonic()
+                if not ok:
+                    await websocket.close(code=close_code, reason=close_reason)
+                    return
+                continue
+
+            if time.monotonic() - last_reauth >= reauth_interval:
+                ok, close_code, close_reason = await _verify_ws_still_authorized(
+                    websocket, str(managed.stream_id)
+                )
+                last_reauth = time.monotonic()
+                if not ok:
+                    await websocket.close(code=close_code, reason=close_reason)
+                    return
+
             managed.last_heartbeat = time.monotonic()
             if msg.startswith("{") and len(msg) < 100 and managed.media_kind in ("demo", "file"):
                 try:

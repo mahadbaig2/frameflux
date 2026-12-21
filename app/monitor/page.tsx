@@ -1,6 +1,7 @@
 "use client";
 
 import { MissingLiveKit, publishVideo } from "../../lib/livekit";
+import { authFetch } from "@/lib/api";
 import { Diagnostics } from "./Diagnostics";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -369,7 +370,7 @@ export default function LiveMonitorPage() {
               setDetections([]);
             }, Math.max(0, budget - age));
           };
-          const attached = await fetch(`/api/v1/sessions/${sid}/media`, {
+          const attached = await authFetch(`/api/v1/sessions/${sid}/media`, {
             method: "POST", signal, headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               kind: live ? "live" : sourceMode.kind, track_sid: track,
@@ -540,7 +541,7 @@ export default function LiveMonitorPage() {
               data.append("file", f);
               setStatusMsg("Checking MP4. Local file access expires after one hour.");
               try {
-                const response = await fetch("/api/v1/uploads", { method: "POST", body: data });
+                const response = await authFetch("/api/v1/uploads", { method: "POST", body: data });
                 if (!response.ok) throw new Error((await response.json()).detail);
                 const { upload_id } = await response.json();
                 setSourceMode({ kind: "file", name: f.name.slice(0, 160), uploadId: upload_id,

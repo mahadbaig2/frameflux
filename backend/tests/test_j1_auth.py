@@ -616,3 +616,142 @@ def test_j1_bootstrap_login_csrf_rate_limit_and_camera_isolation(
         _run_async(test_engine.dispose())
         for obj, attr, prev in reversed(restore_settings):
             object.__setattr__(obj, attr, prev)
+
+
+def test_j1_websocket_active_revocation_and_multi_viewer_continuity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db_path, test_engine, test_session_local, rec_dir, ev_dir, restore_settings = _setup_isolated_env(
+        tmp_path, monkeypatch
+    )
+    restore_settings.append((settings, "ws_reauth_interval_s", settings.ws_reauth_interval_s))
+    object.__setattr__(settings, "ws_reauth_interval_s", 0.1)
+
+    try:
+        alembic_cfg = Config("alembic.ini")
+        alembic_cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db_path.as_posix()}")
+        command.upgrade(alembic_cfg, "head")
+
+        ids = _seed_two_cameras_and_media(test_session_local, rec_dir, ev_dir)
+
+        with TestClient(app) as client:
+            assert (
+                client.post(
+                    "/api/v1/auth/bootstrap",
+                    json={"username": "wsadmin", "password": "StrongAdminPassword123!"},
+                    headers={"X-Bootstrap-Secret": "j1-test-bootstrap-secret-value"},
+                ).status_code
+                == 201
+            )
+            admin_token = client.post(
+                "/api/v1/auth/login",
+                json={"username": "wsadmin", "password": "StrongAdminPassword123!"},
+            ).json()["access_token"]
+            admin_headers = {"Authorization": f"Bearer {admin_token}"}
+            client.cookies.clear()
+
+            op1_res = client.post(
+                "/api/v1/auth/users",
+                json={
+                    "username": "ws_op1",
+                    "password": "OperatorPassword123!",
+                    "role": "operator",
+                    "permitted_source_ids": [ids["cam_a_id"]],
+                },
+                headers=admin_headers,
+            )
+            assert op1_res.status_code == 201
+            op1_id = op1_res.json()["id"]
+
+            op2_res = client.post(
+                "/api/v1/auth/users",
+                json={
+                    "username": "ws_op2",
+                    "password": "OperatorPassword123!",
+                    "role": "operator",
+                    "permitted_source_ids": [ids["cam_a_id"]],
+                },
+                headers=admin_headers,
+            )
+            assert op2_res.status_code == 201
+            op2_id = op2_res.json()["id"]
+
+            op1_token = client.post(
+                "/api/v1/auth/login",
+                json={"username": "ws_op1", "password": "OperatorPassword123!"},
+            ).json()["access_token"]
+            op2_token = client.post(
+                "/api/v1/auth/login",
+                json={"username": "ws_op2", "password": "OperatorPassword123!"},
+            ).json()["access_token"]
+            client.cookies.clear()
+
+            op1_headers = {"Authorization": f"Bearer {op1_token}"}
+            op2_headers = {"Authorization": f"Bearer {op2_token}"}
+
+            # Unauthenticated WS to nonexistent session returns 4401 (does not leak 4404)
+            with pytest.raises(WebSocketDisconnect) as missing_anon_exc:
+                with client.websocket_connect("/api/v1/sessions/00000000-0000-0000-0000-000000000000/live"):
+                    pass
+            assert missing_anon_exc.value.code == 4401
+
+            # Authenticated WS to nonexistent session returns 4404
+            with pytest.raises(WebSocketDisconnect) as missing_auth_exc:
+                with client.websocket_connect(
+                    "/api/v1/sessions/00000000-0000-0000-0000-000000000000/live",
+                    headers=admin_headers,
+                ):
+                    pass
+            assert missing_auth_exc.value.code == 4404
+
+            # Start session on Camera A
+            s_a = client.post(f"/api/v1/sources/{ids['cam_a_id']}/sessions", json={}, headers=admin_headers)
+            assert s_a.status_code == 202
+            sid = s_a.json()["session_id"]
+
+            with client.websocket_connect(f"/api/v1/sessions/{sid}/live", headers=admin_headers) as ws_admin:
+                assert ws_admin.receive_json()["type"] == "status"
+
+                # 1) Camera permission revocation during active subscription closes op1 with 4403
+                with client.websocket_connect(f"/api/v1/sessions/{sid}/live", headers=op1_headers) as ws_op1:
+                    assert ws_op1.receive_json()["type"] == "status"
+                    assert (
+                        client.delete(
+                            f"/api/v1/auth/users/{op1_id}/permissions/{ids['cam_a_id']}",
+                            headers=admin_headers,
+                        ).status_code
+                        == 204
+                    )
+                    with pytest.raises(WebSocketDisconnect) as rev_perm_exc:
+                        ws_op1.receive_text()
+                    assert rev_perm_exc.value.code == 4403
+
+                # Admin viewer remains connected and healthy
+                ws_admin.send_text("ping")
+                assert ws_admin.receive_json()["type"] == "heartbeat"
+
+                # 2) Session revocation during active subscription closes op2 with 4401
+                with client.websocket_connect(f"/api/v1/sessions/{sid}/live", headers=op2_headers) as ws_op2:
+                    assert ws_op2.receive_json()["type"] == "status"
+                    assert (
+                        client.post(
+                            f"/api/v1/auth/users/{op2_id}/revoke-sessions",
+                            headers=admin_headers,
+                        ).status_code
+                        == 200
+                    )
+                    with pytest.raises(WebSocketDisconnect) as rev_sess_exc:
+                        ws_op2.receive_text()
+                    assert rev_sess_exc.value.code == 4401
+
+                # Admin viewer STILL remains connected and healthy
+                ws_admin.send_text("ping")
+                assert ws_admin.receive_json()["type"] == "heartbeat"
+
+            client.delete(f"/api/v1/sessions/{sid}", headers=admin_headers)
+    finally:
+        _run_async(session_manager.shutdown_all())
+        app.dependency_overrides.clear()
+        _run_async(test_engine.dispose())
+        for obj, attr, prev in reversed(restore_settings):
+            object.__setattr__(obj, attr, prev)

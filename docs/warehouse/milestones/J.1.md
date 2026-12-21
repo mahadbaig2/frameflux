@@ -22,7 +22,13 @@ Evaluation Date: `2026-12-22`
 - **One-Time Admin Bootstrap (`backend/app/auth/bootstrap.py`):**
   - `POST /api/v1/auth/bootstrap` (gated by `FRAMEFLUX_BOOTSTRAP_SECRET` via `X-Bootstrap-Secret`) or `python -m backend.app.auth.bootstrap`.
   - No default password; refuses (`409` / `BootstrapConflictError`) once any `admin` account exists.
-- **No Production Test Principal Bypass:** `backend/app/` enforces deny-by-default authentication on all non-health routes. Legacy non-auth pytest suites use a test-only `dependency_overrides` fixture in `backend/tests/conftest.py`, while `backend/tests/test_j1_auth.py` (`@pytest.mark.real_auth`) clears overrides and exercises full end-to-end auth.
+- **WebSocket Active Re-Authorization (`backend/app/api/sessions.py`, `backend/app/core/config.py`):**
+  - `WS /api/v1/sessions/{session_id}/live` validates `Origin` (`4403`), then **authenticates the principal before looking up `session_manager.get(session_id)`** (`4401` for unauthenticated callers even on nonexistent session IDs, preventing session existence probing), then checks `require_source_access` (`4403`) before `accept()`.
+  - During an active subscription, the receive loop re-validates session state (not expired, not revoked, `user.is_active`) and live `camera_permissions` at least every `FRAMEFLUX_WS_REAUTH_INTERVAL_S` (default `5.0`s). Revoked camera grants close the subscriber with `4403`; expired/revoked sessions close with `4401`.
+  - Disconnecting or revoking one subscriber removes only that socket from `managed.subscribers`, preserving other authorized viewers.
+- **Minimal Frontend Auth Compatibility (`lib/api.ts`, `lib/livekit.ts`, `components/layout/AppShell.tsx`, `app/page.tsx`, `app/monitor/page.tsx`, `app/warehouse/page.tsx`):**
+  - Added `authFetch()` with `credentials: "include"`, automatic `X-CSRF-Token` from `ff_csrf` on `POST`/`PUT`/`PATCH`/`DELETE`, and `frameflux:unauthorized` event dispatch on `401`.
+  - Added a minimal Sign-In gate and sidebar Sign-Out control in `AppShell`, and guarded `api.getMetrics().catch(() => null)` on `app/page.tsx` for non-admin roles.
 
 ---
 
@@ -77,11 +83,25 @@ Defined in `backend/app/auth/contracts.py` for direct import by `F.1` (`backend/
 
 ## 4. Verification Commands & Actual Results
 
-All tests ran against isolated disposable SQLite databases (`tmp_path` / `.models/warehouse/j1_regression.db`) and fixture media (`timestamp_marker.mp4` / `public/demo.mp4`), with zero secrets or raw footage in logs.
+### 4.1 API & Database Verification (SQLite + PostgreSQL 17)
+
+All API tests ran against isolated disposable databases (`tmp_path` / `.models/warehouse/j1_regression.db` / disposable `pgvector/pgvector:pg17` on `127.0.0.1:55439`) and fixture media (`timestamp_marker.mp4` / `public/demo.mp4`), with zero secrets or raw footage in logs.
 
 | Check | Command | Exit | Outcome |
 |---|---|---|---|
-| Alembic head check | `.venv\...\alembic.exe heads` | `0` | `j1a2b3c4d5e6 (head)` |
-| Ruff lint | `ruff.exe check backend/ vision/ benchmarks/` | `0` | `All checks passed!` |
-| J.1 Auth & Camera Isolation (`real_auth`) | `pytest.exe backend/tests/test_j1_auth.py -v` | `0` | `1 passed` (bootstrap, rate-limit, CSRF, 2-cam A/B isolation, Range `206`/`403`, frames, crops, events, evidence, legacy search, WS `4401`/`4403`, LiveKit grant, immediate permission revocation, F.1/F.4 contract, logout `401`, expired session `401`, audit log redaction) |
-| Backend Regression Suite | `pytest.exe backend/tests/test_api.py backend/tests/test_b4_playback.py backend/tests/test_d2_zones.py backend/tests/test_warehouse.py backend/tests/test_j1_auth.py -q` | `0` | `13 passed, 3 warnings` |
+| Alembic head & registry | `alembic.exe heads`, `python scripts/validate_warehouse_registry.py` | `0` | `j1a2b3c4d5e6 (head)`, `tracker_records: 84` |
+| PostgreSQL 17 clean + populated migration (`e4a2b9d1c603` -> `j1a2b3c4d5e6`) | Disposable `pgvector/pgvector:pg17` (`j1_clean`, `j1_populated` + `bootstrap_admin` + `resolve_permitted_source_ids`) | `0` | `PG_CLEAN_UPGRADE_OK: j1a2b3c4d5e6`, `PG_POPULATED_UPGRADE_AND_AUTH_OK: j1a2b3c4d5e6` |
+| Ruff & Frontend static checks | `ruff.exe check backend/ vision/ benchmarks/`, `npm.cmd run lint`, `npx.cmd tsc --noEmit`, `npm.cmd run build` | `0` | All passed (`next build` 12/12 pages) |
+| J.1 Auth, Camera Isolation & Active WS Revocation (`real_auth`) | `pytest.exe backend/tests/test_j1_auth.py -v` | `0` | `2 passed` (bootstrap, rate-limit, CSRF, 2-cam A/B isolation, Range `206`/`403`, frames, crops, events, evidence, legacy search, WS `4401` before lookup / `4403` / active revocation + second-viewer continuity, LiveKit grant, logout `401`, expired session `401`, audit log redaction) |
+| Backend Regression Suite | `pytest.exe backend/tests/test_j1_auth.py backend/tests/test_api.py backend/tests/test_b4_playback.py backend/tests/test_d2_zones.py backend/tests/test_warehouse.py -q` | `0` | `14 passed, 4 warnings` (`test_j1_auth.py` used real auth; legacy suites used `conftest.py` test override) |
+
+### 4.2 Browser Verification (Loopback `127.0.0.1:3129` -> `127.0.0.1:8123`)
+
+- **Passed (Minimum Browser Checks 1–5):**
+  1. Unauthenticated `/` renders `Sign in to FrameFlux` and `GET /api/v1/sources` returns `401`.
+  2. UI sign-in (`POST /api/v1/auth/login` -> `200`) loads `Platform Overview`, `smokeadmin (admin)`, and survives `page.reload()`.
+  3. Cookie-backed mutation CSRF enforcement: `POST /api/v1/sources` without `X-CSRF-Token` returns `403 Forbidden`; with `X-CSRF-Token` returns `201 Created`; `DELETE` returns `204 No Content`.
+  4. Real `<video src="/api/v1/recordings/{id}/playback">` loads metadata and plays via `206 Partial Content`.
+  5. UI `Sign out` (`POST /api/v1/auth/logout` -> `200`) returns to the Sign-In gate and subsequent `GET /api/v1/sources` returns `401 Unauthorized`.
+- **Blocked / Open Smoke Item (Step 6):**
+  - `/monitor` live-session WebSocket check timed out at `15000ms` (`Error: Timed out waiting for live WebSocket` at `smoke_browser.mjs:129`) after re-login; last API log lines showed `GET /api/v1/models` `401` and `GET /api/v1/sources` `401` during the transition before `/monitor` started a session. LiveKit server was not exercised in the browser smoke (`livekit_enabled` not tested end-to-end in browser).
