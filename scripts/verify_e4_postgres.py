@@ -255,7 +255,6 @@ def main() -> None:
                     db,
                     target_version="e4-openclip-v2",
                     expected_active_version="e4-openclip-v1",
-                    source_ids=[src_id],
                     reason="e4_verified_cutover",
                 )
                 assert act.index_version == "e4-openclip-v2" and act.status == "active"

@@ -285,6 +285,7 @@ async def check_candidate_readiness(
                     Recording.source_id == sid,
                     Recording.status == "ready",
                     Recording.capture_end.is_not(None),
+                    Recording.duration_us > 0,
                 )
             )
         ).all()
@@ -319,19 +320,15 @@ async def activate_index_version(
     *,
     target_version: str,
     expected_active_version: str | None = None,
-    source_ids: Sequence[str] | None = None,
-    start_utc: datetime | None = None,
-    end_utc: datetime | None = None,
     reason: str = "",
 ) -> IndexVersion:
-    """Atomically promote a ready candidate IndexVersion to active, preserving the prior version."""
-    readiness = await check_candidate_readiness(
-        db,
-        index_version=target_version,
-        source_ids=source_ids,
-        start_utc=start_utc,
-        end_utc=end_utc,
-    )
+    """Atomically promote a globally ready candidate IndexVersion to active, preserving the prior version.
+
+    Global activation always validates readiness across the full archive corpus (every VideoSource
+    with ready, positive-duration recordings and all IndexJob rows for target_version). Narrowing
+    filters (source_ids, start_utc, end_utc) are intentionally not accepted here.
+    """
+    readiness = await check_candidate_readiness(db, index_version=target_version)
     if not readiness["ready"]:
         raise CutoverError("Candidate not ready for activation: " + "; ".join(readiness["reasons"]))
 

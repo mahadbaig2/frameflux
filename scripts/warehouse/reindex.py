@@ -76,9 +76,6 @@ async def _cmd_activate(args: argparse.Namespace) -> dict:
                 db,
                 target_version=args.index_version,
                 expected_active_version=args.expected_active,
-                source_ids=args.source_id or None,
-                start_utc=_parse_dt(args.start_utc),
-                end_utc=_parse_dt(args.end_utc),
                 reason=args.reason,
             )
             return {
@@ -167,12 +164,9 @@ def main() -> None:
     p_chk.add_argument("--start-utc", default=None)
     p_chk.add_argument("--end-utc", default=None)
 
-    p_act = sub.add_parser("activate", help="Atomically activate a ready candidate index version")
+    p_act = sub.add_parser("activate", help="Atomically activate a globally ready candidate index version")
     p_act.add_argument("--index-version", required=True)
     p_act.add_argument("--expected-active", default=None)
-    p_act.add_argument("--source-id", action="append", default=[])
-    p_act.add_argument("--start-utc", default=None)
-    p_act.add_argument("--end-utc", default=None)
     p_act.add_argument("--reason", default="e4_cutover")
 
     p_rb = sub.add_parser("rollback", help="Atomically roll back active index version to previous_version")
