@@ -1,43 +1,59 @@
 # Milestone I.1 — Warehouse Workstation Design & API Contract Audit
 
-Status: **COMPLETED (Audit & Contract Specification; implementation deferred to I.2–I.5 per §20.1)**  
+Status: **COMPLETED (Docs-Only Audit & Contract Specification; implementation deferred to I.2–I.5 per §20.1)**  
 Branch: `work/warehouse-i1`  
 Base Commit: `46a8d8f` (`origin/dev`, A.3 accepted, E.4 merged)  
 Date: `2026-12-22`  
-Spec References: `FRAMEFLUX_WAREHOUSE_IMPLEMENTATION_SPEC.md` §13 (`I.1`) and §20.1 (`I.1` → `I.2`, linked package `OP.9`)
+Spec References: `FRAMEFLUX_WAREHOUSE_IMPLEMENTATION_SPEC.md` §13 (`I.1`, `I.2`) and §20.1 (`I.1` → `I.2`, linked package `OP.9`)
 
 ---
 
 ## 1. Executive Summary & Scope Boundaries
 
-This document completes the **I.1** frontend audit, Stitch design-system reconciliation, component inventory, and UI-to-API contract mapping.
+This document completes the **I.1** frontend audit, Stitch design-system reconciliation, reproducible Stitch-to-route mapping, component inventory, and UI-to-API contract validation against `dev` (`46a8d8f`) and the proposed **F.1** (`origin/work/warehouse-f1`) and **J.1** (`origin/work/warehouse-j1`) review branches.
 
-- **Preserved active operator workflow:** All existing routes (`/`, `/warehouse`, `/monitor`, `/streams`, `/events`, `/search`, `/assistant`, `/pipelines`, `/settings`) remain untouched in `I.1`.
+- **Docs-only review:** No application source files were modified. All existing operator routes (`/`, `/warehouse`, `/monitor`, `/streams`, `/events`, `/search`, `/assistant`, `/pipelines`, `/settings`) remain untouched.
 - **Deferred to I.2+:** Production search job UI (`/search` lifecycle, `useSearchJob` polling/cancellation) is deferred to **I.2** after **F.5** delivers real-footage ranked retrieval. Multi-pane playback/timeline/overlay workstation is deferred to **I.3**. P1 investigations and exports are deferred to **I.4** and remain hidden from navigation until implemented.
-- **Stitch reference posture:** Stitch project `projects/7178819928023188603` (*FrameFlux CCTV Search Platform*, 17 screens + `FrameFlux — Design System`) is treated as visual/UX reference only, not executable code or proof of backend capability.
+- **Stitch reference posture:** Stitch project `projects/7178819928023188603` (*FrameFlux CCTV Search Platform*, `DESIGN_V2`, 17 screens) and design system `assets/canvas_node_node_10049526963526643931` (*FrameFlux — Design System*) are treated as visual/UX reference only, not executable code or proof of backend capability. Temporary exports, signed download URLs, and credentials are excluded from Git.
 
 ---
 
-## 2. Design System Reconciliation (Stitch vs. Existing App)
+## 2. Design System Reconciliation (Stitch vs. Implementation Decisions)
 
 ### 2.1 Token Mapping (`app/globals.css` → Warehouse Design System)
 
-Existing `app/globals.css` already uses Tailwind v4 (`@import "tailwindcss";`) and dark-first CSS variables (`--ff-*`), which align closely with the Stitch `FrameFlux — Operational Visual Intelligence` specification:
+Existing `app/globals.css` uses Tailwind v4 (`@import "tailwindcss";`) and dark-first CSS variables (`--ff-*`), which align closely with the Stitch `FrameFlux — Operational Visual Intelligence` specification:
 
-| Role | Existing `app/globals.css` | Stitch Design System | I.1 Target Token |
-|---|---|---|---|
-| App background | `#090c10` (`--ff-bg`) | `#090B0D` (`app-bg`) | `#090B0D` (`--ff-bg`) |
-| Sidebar / rail | `#10151b` (`--ff-surface`) | `#0D1013` (`sidebar`) | `#0D1013` (`--ff-sidebar`) |
-| Primary surface | `#10151b` (`--ff-surface`) | `#111519` (`surface`) | `#111519` (`--ff-surface`) |
-| Elevated surface | `#151b23` (`--ff-surface-2`) | `#171C21` (`surface-elevated`) | `#171C21` (`--ff-surface-2`) |
-| Subtle / primary border | `#252d38` (`--ff-border`) | `#1C232A` / `#252C33` | `#1C232A` / `#252C33` |
-| Primary text / secondary / muted | `#f0f4f8` / `#94a3b8` | `#F1F4F6` / `#A0AAB5` / `#687582` | `#F1F4F6` / `#A0AAB5` / `#687582` |
-| Primary accent | `#2dd4bf` (`--ff-accent`, teal) | `#43E6A0` (`primary`, emerald-mint) | `#43E6A0` (`--ff-accent`) + `#102B21` (`--ff-accent-surface`) |
-| Semantic status | `#60a5fa` / `#34d399` / `#fbbf24` / `#f87171` | `#60A5FA` / `#43E6A0` / `#F5B942` / `#F87171` | Keep semantic tokens; always pair color with text/icon |
-| Typography | `Inter` + `.font-mono-telemetry` (`tabular-nums`) | `Inter` + `JetBrains Mono` (`tabular-nums`) | Reuse `Inter` + `JetBrains Mono` (`tabular-nums`) |
-| Motion | Tailwind defaults | `100ms` state, `180ms` enter, `120ms` exit | Respect `prefers-reduced-motion`; no decorative pulse |
+| Role | Existing `app/globals.css` (`dev`) | Stitch Design System (`canvas_node_node_10049526963526643931`) | I.1 Target Token | Source |
+|---|---|---|---|---|
+| App background | `#090c10` (`--ff-bg`) | `#090B0D` (`app-bg`) | `#090B0D` (`--ff-bg`) | Stitch-specified |
+| Sidebar / rail | `#10151b` (`--ff-surface`) | `#0D1013` (`sidebar`) | `#0D1013` (`--ff-sidebar`) | Stitch-specified |
+| Primary surface | `#10151b` (`--ff-surface`) | `#111519` (`surface`) | `#111519` (`--ff-surface`) | Stitch-specified |
+| Elevated surface | `#151b23` (`--ff-surface-2`) | `#171C21` (`surface-elevated`) | `#171C21` (`--ff-surface-2`) | Stitch-specified |
+| Subtle / primary border | `#252d38` (`--ff-border`) | `#1C232A` / `#252C33` | `#1C232A` / `#252C33` | Stitch-specified |
+| Primary / secondary / muted text | `#f0f4f8` / `#94a3b8` | `#F1F4F6` / `#A0AAB5` / `#687582` | `#F1F4F6` / `#A0AAB5` / `#687582` | Stitch-specified |
+| Primary accent | `#2dd4bf` (`--ff-accent`, teal) | `#43E6A0` (`primary`, emerald-mint) | `#43E6A0` (`--ff-accent`) + `#102B21` (`--ff-accent-surface`) | Stitch-specified |
+| Semantic status | `#60a5fa` / `#34d399` / `#fbbf24` / `#f87171` | `#60A5FA` / `#43E6A0` / `#F5B942` / `#F87171` | Keep semantic tokens; always pair color with text/icon | Stitch-specified |
+| Typography | `Inter` + `.font-mono-telemetry` (`tabular-nums`) | `Inter` + `JetBrains Mono` (`tabular-nums`) | Reuse `Inter` + `JetBrains Mono` (`tabular-nums`) | Stitch-specified |
+| Motion | Tailwind defaults | `100ms` state, `180ms` enter, `120ms` exit, `prefers-reduced-motion` | Adopt Stitch timings; no decorative pulse | Stitch-specified |
 
-### 2.2 Voice & Evidence Copy Rules (from Spec §13 & Stitch Design System)
+### 2.2 Stitch-Specified Responsive Rules vs. Implementation Decisions
+
+- **Specified in Stitch (`designMd` & 17 `1440 × 1024` HTML artboards):**
+  - Persistent `224px` left sidebar (`w-[224px]`) and `52px` global top bar (`h-[52px]`), `8px` spacing grid (`gutter-xs: 4px` to `gutter-xl: 32px`), flat `1px` borders without drop shadows.
+  - Multi-pane grid templates:
+    - Search Results (`02`): `grid-cols-1 lg:grid-cols-[300px_1fr_300px]`
+    - Advanced Refinement (`03`): `grid-cols-1 lg:grid-cols-[320px_1fr]`
+    - Reference Image Search (`04`): `grid-cols-1 lg:grid-cols-[360px_1fr]`
+    - Live Camera Monitoring (`05`): `grid-cols-1 md:grid-cols-2 lg:grid-cols-3`
+    - Single Camera Detail (`06`): `grid-cols-1 lg:grid-cols-[1fr_340px]`
+    - Investigation Detail (`08`): `grid-cols-1 lg:grid-cols-[300px_1fr_320px]`
+    - Settings (`15`): `grid-cols-1 md:grid-cols-[220px_1fr]`
+- **Implementation Decisions (Spec §13 & `AppShell.tsx`, not fully specified in Stitch HTML):**
+  - `1920 × 1080` expansion (`340px` results list / `320px` evidence panel), `1280 × 800` laptop adaptation (default-collapsed `64px` icon rail + slide-over evidence drawer), and `< 768px` mobile drawer (`AppShell.tsx` `md:hidden` pattern).
+  - Exact keyboard shortcuts (§7.1), `useVideoOverlayRect` `object-contain` scaling math (§3.2), and `useSearchJob` polling/generation-token behavior.
+
+### 2.3 Voice & Evidence Copy Rules (Spec §13 & Stitch Design System)
 
 1. Never display arbitrary confidence percentages (e.g., `87% match`) or ML engineering jargon (`embeddings`, `cosine similarity`, `vector distance`) in operator-facing search UI.
 2. Distinguish evidence tiers explicitly: `Strong match`, `Possible match`, `Insufficient evidence`, alongside observed facts vs. unverified inferences.
@@ -47,7 +63,7 @@ Existing `app/globals.css` already uses Tailwind v4 (`@import "tailwindcss";`) a
 
 ## 3. Existing Frontend Audit & Reusable Assets
 
-### 3.1 Route & File Inventory
+### 3.1 Route & File Inventory (`origin/dev` @ `46a8d8f`)
 
 | File | Lines | Current Responsibility | Reuse / Migration Disposition |
 |---|---|---|---|
@@ -78,23 +94,34 @@ In `app/monitor/page.tsx` (`redrawCanvas`, lines 117–218), normalized coordina
 
 ---
 
-## 4. Target Component Inventory (`components/warehouse/` & `lib/`)
+## 4. Reproducible Stitch Mapping & Component Inventory
 
-### 4.1 Stitch Screen-to-Route & Phase Mapping
+### 4.1 Stitch Screen Resource Mapping (`projects/7178819928023188603`)
 
-| Stitch Screen(s) | Target Route | Phase | Notes |
-|---|---|---|---|
-| `01 — Search Home`, `03 — Advanced Search Refinement` | `/search` | **I.2** | Primary entry; composer, scope chips, coverage summary, recent searches (only if persisted) |
-| `02 — Search Results` | `/search?job=<id>` | **I.2 / I.3** | 3-pane results workstation (list + central player/timeline + collapsible evidence panel) |
-| `04 — Reference Image Search` | `/search` (attachment drawer/mode) | **I.3 / G.3** | Feature-gated until G.3 reference-image retrieval is validated |
-| `05 — Live Camera Monitoring`, `06 — Single Camera Detail` | `/cameras`, `/cameras/[id]` | **I.4** | Reuses monitor logic; live vs. recorded mode distinct; 1-cam pilot before 2×2 grid |
-| `11 — Camera Sources`, `12 — Add Camera Wizard` | `/admin/sources` | **I.4** | RTSP wizard, connection test, zone editor with revision history |
-| `13 — Storage & Indexing`, `14 — System Health`, `15 — Settings` | `/admin/storage`, `/admin/health`, `/settings` | **I.4** | Real DB/file/coverage stats only; no fabricated charts |
-| `10 — Search History` | `/history` | **I.2 / I.4** | Only if search jobs are persisted and authorized |
-| `07 — Investigations Overview`, `08 — Investigation Detail`, `09 — Saved Evidence` | `/investigations`, `/investigations/[id]`, `/evidence` | **P1 (I.4)** | Hidden from nav when P1 endpoints are not enabled |
-| `16 — Authentication`, `17 — Initial Setup & Onboarding` | `/login`, `/setup` | **J.1 / J.2** | Auth & first-run onboarding |
+- **Project:** `projects/7178819928023188603` (*FrameFlux CCTV Search Platform*)
+- **Design System:** `assets/canvas_node_node_10049526963526643931` (*FrameFlux — Design System*)
 
-### 4.2 Proposed Shared Components
+| # | Stitch Screen Title | Stable Stitch Screen ID (`projects/7178819928023188603/screens/...`) | HTML Resource ID (`.../files/...`) | Target Route | Workflow / Feature | Phase |
+|---|---|---|---|---|---|---|
+| 01 | `01 — Search Home` | `node_7346196943338286862` | `node_7346196943338286862` | `/search` | Query composer, scope chips, coverage summary, suggested/recent searches | **I.2** |
+| 02 | `02 — Search Results` | `node_2083186061004212140` | `node_2083186061004212140` | `/search?job=<id>` | 3-pane ranked results, central player/timeline, evidence panel | **I.2 / I.3** |
+| 03 | `03 — Advanced Search Refinement` | `node_4484897356527743657` | `node_4484897356527743657` | `/search` (refinement panel) | Camera/time/object/zone refinement filters | **I.2 / I.3** |
+| 04 | `04 — Reference Image Search` | `node_16007608962220660889` | `node_16007608962220660889` | `/search` (gated attachment) | Reference image + region crop similarity search | **I.3 / G.3** (gated) |
+| 05 | `05 — Live Camera Monitoring` | `node_10016861099244007497` | `node_10016861099244007497` | `/cameras` | Live grid (1×1 pilot before 2×2), stream & indexing status | **I.4** |
+| 06 | `06 — Single Camera Detail` | `node_38624863594013419` | `node_38624863594013419` | `/cameras/[id]` | Live vs. recorded toggle, 24h coverage bar, recent indexed moments | **I.4** |
+| 07 | `07 — Investigations Overview` | `node_2588550998934710522` | `node_2588550998934710522` | `/investigations` | Case list, status filters (`open`/`review`/`resolved`/`archived`) | **P1 (I.4)** (hidden) |
+| 08 | `08 — Investigation Detail` | `node_3176589765717322647` | `node_3176589765717322647` | `/investigations/[id]` | Chronological evidence timeline, notes, bounded MP4+JSON export | **P1 (I.4)** (hidden) |
+| 09 | `09 — Saved Evidence` | `node_1196388951330254667` | `node_1196388951330254667` | `/evidence` | Saved clips/frames grid, download, delete | **P1 (I.4)** (hidden) |
+| 10 | `10 — Search History` | `node_13721238727257571745` | `node_13721238727257571745` | `/history` | Past search jobs (only if persisted & authorized per principal) | **I.2 / I.4 / J.1** |
+| 11 | `11 — Camera Sources` | `node_13392281070466809044` | `node_13392281070466809044` | `/admin/sources` | Camera inventory, connection test, recording/indexing status | **I.4** |
+| 12 | `12 — Add Camera Wizard` | `node_13791996729601801114` | `node_13791996729601801114` | `/admin/sources/new` | RTSP onboarding, connection test, zone drawing, indexing config | **I.4** |
+| 13 | `13 — Storage & Indexing` | `node_38624863594013855` | `node_38624863594013855` | `/admin/storage` | Real DB/disk utilization, retention, per-camera coverage & reindex | **I.4** |
+| 14 | `14 — System Health` | `node_14520161496240300953` | `node_14520161496240300953` | `/admin/health` | Core service readiness, queue/FPS/latency telemetry | **I.4** |
+| 15 | `15 — Settings` | `node_845927479013634684` | `node_845927479013634684` | `/settings` | Privacy/deployment mode, RBAC/audit policies, inference config | **I.4 / J.1** |
+| 16 | `16 — Authentication` | `node_5869273396796983532` | `node_5869273396796983532` | `/login` | Username/password sign-in (`POST /api/v1/auth/login`) | **J.1** |
+| 17 | `17 — Initial Setup & Onboarding` | `node_7339852696507970549` | `node_7339852696507970549` | `/setup` | First-run bootstrap & initial camera indexing progress | **J.1 / J.2** |
+
+### 4.2 Proposed Shared Components (`components/warehouse/` & `lib/hooks/`)
 
 | Component / Hook | Path | Responsibility |
 |---|---|---|
@@ -111,24 +138,47 @@ In `app/monitor/page.tsx` (`redrawCanvas`, lines 117–218), normalized coordina
 
 ---
 
-## 5. Warehouse Workflow & UI/API Contract Mapping
+## 5. Warehouse Workflow, API Mapping & Dependency Status
 
-### 5.1 End-to-End Flow: Available Today vs. Blocked on F.1 / F.4 / F.5
+### 5.1 End-to-End Flow & Dependency Classification
 
-| Workflow Step | UI Requirement | Available Today (Verified Endpoints) | Depends on F.1 / F.4 / F.5 / G / J |
+Each backend/contract dependency is labeled as:
+- **Available on `dev`** (`origin/dev` @ `46a8d8f`),
+- **Proposed on a review branch** (`origin/work/warehouse-f1` or `origin/work/warehouse-j1`), or
+- **Scheduled for a future milestone** (`F.2`–`F.5`, `G.2`–`G.3`, `I.4`).
+
+| Workflow Step | Available on `dev` (`46a8d8f`) | Proposed on Review Branch (`F.1` / `J.1`) | Scheduled for Future Milestone |
 |---|---|---|---|
-| **1. Query & Scope** | Query text (1–1000 chars), camera multi-select, local/UTC time range, zone filter, resolved-scope chips | `GET /api/v1/sources` (cameras + `config.zones`), `GET /api/v1/sources/{id}/zones` (versioned zones) | **F.1:** `SearchRequest` validation, facility timezone & relative-time resolution (`yesterday`, `morning`, etc.), authorized `source_ids`, clarification reason; **J.1:** principal camera authorization |
-| **2. Search Job Lifecycle** | Async submit, stage indicator (`queued` → `planning` → `retrieving` → `grouping` → `verifying` → `completed`), cancel, coverage preflight | `GET /api/v1/sources/{id}/coverage?start=...&end=...` (per-camera recorded/indexed spans & gaps) | **F.4:** `POST /api/v1/search/jobs` (202, idempotency key, 429 cap), `GET /api/v1/search/jobs/{id}` (stage, counts, scoped coverage, `searchable` flag), `POST .../cancel` |
-| **3. Ranked Results** | Ordered clip cards with camera, capture timestamp, duration, match status, thumbnail, summary | Legacy `POST /api/v1/search` (`TemporalEvent` only) & `POST /api/v1/warehouse/movements` (SKU-only) — **not suitable for general semantic search** | **F.5:** Ranked, deduplicated clip intervals (`recording_id` / multi-part playlist, `start_at`, `end_at`, `offset_us`, `rank`, `match_status`, `evidence_summary`, `supporting_observation_ids`) |
-| **4. Selected Recording & Playback Offset** | Range-capable MP4 playback, seek to `offset_s`, clamp to `duration`, handle multi-segment clips & 410/404 | `GET /api/v1/sources/{id}/playback/resolve?capture_at=...`, `GET /api/v1/recordings/{id}/playback` (200/206 `Accept-Ranges: bytes`), `GET /api/v1/recordings/{id}/frame?offset_us=...` | **F.5:** Multi-segment playlist / split-clip descriptor when a matched interval spans archive files |
-| **5. Timeline** | Recorded vs. indexed bands, gaps, match highlight, playhead, click-to-seek | `GET /api/v1/sources/{id}/recordings` (`recordings[]`, `coverage_intervals[]`), `GET /api/v1/sources/{id}/coverage`, `GET /api/v1/sources/{id}/playback/resolve` | **F.4/F.5:** Scoped coverage & match interval bounds aligned to active `index_version` |
-| **6. Evidence & Uncertainty** | Observed facts vs. inference, bounding boxes (only if localized), keyframes/crops, gap/clock warnings | `GET /api/v1/recordings/{id}/observations` (`bbox_xyxy`, `offset_us`, `crop_url`, `clock_quality`), `GET /api/v1/observations/{id}/crop` | **F.5:** Grounded observation IDs per clip; **G.2:** VLM `VerificationResult` (`supported`/`possible`/`insufficient`, `observed_facts`, `cited_frame_ids`); **G.3:** Reference-image region search; **I.4:** Investigations/exports |
+| **1. Query & Scope** | `GET /api/v1/sources` (`config.zones`), `GET /api/v1/sources/{id}/zones` | **F.1 (`origin/work/warehouse-f1`):** `SearchRequest` (`query`, `camera_ids`, `zone_ids`, `start_at`, `end_at`, `reference_image_id`, `verify`, `limit`, `dst_disambiguation`), `SearchPlan`, `ResolutionDetails`, `ScopeConflict`, `TimeIntervalUTC`, `PlanStatus`<br>**J.1 (`origin/work/warehouse-j1`):** `Principal`, `resolve_permitted_source_ids` | **F.4:** HTTP route wiring `SearchRequest` → `POST /api/v1/search/jobs` |
+| **2. Search Job Lifecycle** | `GET /api/v1/sources/{id}/coverage?start=...&end=...` (distinct recorded/indexed spans & gaps) | **J.1 (`origin/work/warehouse-j1`):** `check_search_job_access` (owner + live camera permission recheck) | **F.4:** `POST /api/v1/search/jobs` (202, idempotency key, 429 cap), `GET /api/v1/search/jobs/{id}` (stages, counts, scoped coverage, `searchable` flag), `POST .../cancel` |
+| **3. Ranked Results** | Legacy `POST /api/v1/search` (`TemporalEvent` `ILIKE`) & `POST /api/v1/warehouse/movements` (SKU-only) — *not for general semantic search* | — | **F.2 / F.3 / F.5:** Ranked, deduplicated clip intervals (`recording_id` / multi-part playlist, `start_at`, `end_at`, `offset_us`, `rank`, `match_status`, `evidence_summary`, `supporting_observation_ids`) |
+| **4. Selected Recording & Offset** | `GET /api/v1/sources/{id}/playback/resolve?capture_at=...`, `GET /api/v1/recordings/{id}/playback` (200/206 `Accept-Ranges: bytes`), `GET /api/v1/recordings/{id}/frame?offset_us=...` | **J.1 (`origin/work/warehouse-j1`):** `require_any_authenticated` + `require_source_access` on all recording/playback/frame routes | **F.3 / F.5:** Multi-segment playlist or split-clip contract for intervals spanning archive files |
+| **5. Timeline** | `GET /api/v1/sources/{id}/recordings`, `GET /api/v1/sources/{id}/coverage`, `GET /api/v1/sources/{id}/playback/resolve` | **J.1 (`origin/work/warehouse-j1`):** `require_source_access` on `/recordings` and `/coverage` | **F.4 / F.5:** Scoped coverage & match bounds aligned to active `index_version` |
+| **6. Evidence & Uncertainty** | `GET /api/v1/recordings/{id}/observations` (`bbox_xyxy`, `offset_us`, `crop_url`, `clock_quality`), `GET /api/v1/observations/{id}/crop` | **J.1 (`origin/work/warehouse-j1`):** `require_source_access` on observations & crops | **F.5:** Grounded observation IDs per clip; **G.2:** VLM `VerificationResult`; **G.3:** Reference-image search; **I.4:** Investigations/exports |
 
 ### 5.2 TypeScript Contract Alignment (`types/contracts.ts` & `lib/api.ts`)
 
 - Existing `types/contracts.ts` covers real-time `PredictionMessage`, `TemporalEventContract`, `StreamHealthContract`, `ZoneConfig`, and `LineConfig`.
-- `lib/api.ts` currently types legacy `ApiEvent`, `ApiEvidenceItem`, `ApiSource`, and `SessionDiagnostics`, but has **no types** for `recordings.py` (`/recordings`, `/coverage`, `/playback/resolve`, `/observations`) or future F.1/F.4/F.5 search contracts.
-- **I.2 Prerequisite:** Add strict TypeScript interfaces (no `any`) for `RecordingItem`, `CoverageResponse`, `PlaybackResolution`, `VisualObservationItem`, `SearchJobCreateRequest`, `SearchJobResponse`, and `SearchResultClip` generated/mirrored from Pydantic schemas in `backend/app/search/contracts.py`.
+- `lib/api.ts` currently types legacy `ApiEvent`, `ApiEvidenceItem`, `ApiSource`, and `SessionDiagnostics`, but has **no types** for `recordings.py` (`/recordings`, `/coverage`, `/playback/resolve`, `/observations`) or F.1/F.4/F.5 search contracts.
+- **I.2 Prerequisite:** Add strict TypeScript interfaces (no `any`) for `RecordingItem`, `CoverageResponse`, `PlaybackResolution`, `VisualObservationItem`, `SearchRequest` (matching F.1 `backend/app/search/contracts.py`), `SearchJobResponse`, and `SearchResultClip`.
+
+### 5.3 Auth Compatibility Matrix for Existing Flows When J.1 Lands
+
+Inspecting `origin/work/warehouse-j1` (`backend/app/auth/dependencies.py`, `backend/app/api/auth.py`, `recordings.py`, `sessions.py`, `sources.py`, `warehouse.py`, `events.py`, `evidence.py`) reveals five compatibility requirements for existing browser flows:
+
+1. **CSRF Header on State-Changing Requests (`lib/api.ts`, `app/warehouse/page.tsx`, `app/monitor/page.tsx`):**
+   - J.1 enforces `x-csrf-token` matching `principal.csrf_token` on all non-safe (`POST`/`PATCH`/`DELETE`) requests authenticated via `HttpOnly` session cookie.
+   - `lib/api.ts` (`request()`) and `app/warehouse/page.tsx` (`post()`) currently do not attach `x-csrf-token` and will receive `403 CSRF token missing or invalid` once J.1 is enabled unless updated to read the CSRF token from `/api/v1/auth/me` or login state.
+2. **Native `<video>` and `<img>` Media Requests:**
+   - `EvidenceClip` (`app/warehouse/page.tsx`), `Review.tsx` (`app/events/Review.tsx`), `app/search/page.tsx`, and future `VideoPlayer` load `/api/v1/recordings/{id}/playback`, `/api/v1/uploads/{id}`, `/api/v1/recordings/{id}/frame`, `/api/v1/observations/{id}/crop`, and `/api/v1/evidence/{id}/file`.
+   - Browser media tags cannot send `Authorization: Bearer` headers; they depend on same-origin `HttpOnly` session cookies flowing through `next.config.ts` `/api/v1/:path*` rewrites. Because `<video>`/`<img>` `onError` does not expose HTTP `401`/`403` vs. `404`/`410`, playback components must distinguish auth/permission failures via API preflight or error state.
+3. **Live Monitor WebSocket (`app/monitor/page.tsx` lines 325–328):**
+   - `app/monitor/page.tsx` rewrites `localhost`/`127.0.0.1` WebSocket URLs directly to `NEXT_PUBLIC_FRAMEFLUX_WS_HOST ?? "127.0.0.1:8123"`.
+   - J.1's `authenticate_websocket` checks `websocket.headers.get("origin") in settings.allowed_origins` and reads the session cookie (or `Authorization` header, which browser `new WebSocket()` cannot set). `settings.allowed_origins` must include the Next.js origin (e.g. `http://127.0.0.1:3000`), and the session cookie must be present for `127.0.0.1` so the WS handshake does not close with `4403`/`4401`.
+4. **Live Monitor Session & LiveKit Grants (`sessions.py`):**
+   - `POST /sources/{id}/sessions`, `DELETE /sessions/{id}`, `POST /sessions/{id}/grant`, `POST /sessions/{id}/media`, and `POST /sessions/{id}/frame` require `admin` or `operator` (`require_operator_or_admin`), `require_source_access`, and `x-csrf-token`. Users with `investigator` role will receive `403` on live monitor controls.
+5. **Global Readiness & Unauthenticated Polling (`AppShell.tsx`, `app/page.tsx`):**
+   - `AppShell.tsx` polls `/api/v1/health/ready` (public), while `app/page.tsx` polls `/api/v1/metrics`, `/api/v1/sources`, and `/api/v1/events` (authenticated under J.1). Frontend fetchers must handle `401` by routing to `/login` rather than displaying `"Backend unavailable"`.
 
 ---
 
@@ -174,13 +224,23 @@ In `app/monitor/page.tsx` (`redrawCanvas`, lines 117–218), normalized coordina
 3. **Fix overlay math before I.3:** Extract `useVideoOverlayRect` from `app/monitor/page.tsx` to enforce `object-contain` content-rect scaling and `requestVideoFrameCallback` synchronization.
 4. **No `any` or fabricated demo data:** All production search/coverage views must use strict TypeScript contracts and never fall back to synthetic mock results.
 
-### 8.2 Unresolved Contract Questions (for F.1 / F.4 / F.5 / G.2 / J.1)
+### 8.2 Unresolved Contract Questions (Assigned to Owning Milestones)
 
-| ID | Question | Target Milestone |
+| ID | Question | Owning Milestone |
 |---|---|---|
 | `Q-I1-01` | Will multi-segment search results (spanning >1 `Recording` file) return a `parts[]` playlist array or split into separate result items? | **F.3 / F.5** |
 | `Q-I1-02` | What exact `match_status` enum values will F.5 emit before G.2 VLM verification is enabled (`candidate` / `unverified` vs. `possible` / `strong`)? | **F.5 / G.2** |
-| `Q-I1-03` | Will F.4 `GET /api/v1/search/jobs/{id}` embed the full `CoverageSummary` per camera inline, or return a summary + link to `/sources/{id}/coverage`? | **F.4** |
-| `Q-I1-04` | How will facility timezone (e.g. `Asia/Karachi`) be exposed to the frontend (`GET /api/v1/health/ready` or `GET /api/v1/settings` / search plan response)? | **F.1** |
-| `Q-I1-05` | Will `SearchRequest` persist recent searches server-side per principal (for Stitch screen `10 — Search History`), or only in I.2+ once J.1 auth exists? | **F.4 / J.1** |
-| `Q-I1-06` | What is the exact frame-sync tolerance (ms) between `VisualObservation.offset_us` and `<video>.currentTime` before hiding stale bounding boxes during playback? | **I.3 / D.4** |
+| `Q-I1-03` | Will `GET /api/v1/search/jobs/{id}` embed the full `CoverageSummary` per camera inline, or return a summary + link to `/sources/{id}/coverage`? | **F.4** |
+| `Q-I1-04` | How will facility timezone (e.g. `Asia/Karachi`) be exposed to the frontend (`GET /api/v1/health/ready`, `/settings`, or search plan response)? | **F.1** |
+| `Q-I1-05` | Will search jobs / recent searches be persisted and scoped per principal (for Stitch screen `10 — Search History`), and what retention applies? | **F.4 / J.1** |
+| `Q-I1-06` | What is the exact frame-sync tolerance (ms) between `VisualObservation.offset_us` and `<video>.currentTime` before hiding stale bounding boxes during playback? | **I.3** |
+
+---
+
+## 9. Verification Results (`frameflux-i1` on `work/warehouse-i1`)
+
+| Check | Command | Result | Notes |
+|---|---|---|---|
+| Lockfile install | `npm ci` | **Passed** (`exit 0`, 369 packages) | Installed in isolated `frameflux-i1` checkout (`node_modules/` gitignored) |
+| ESLint | `npm run lint` (`eslint`) | **Passed** (`exit 0`, 0 errors) | Baseline clean; docs-only change |
+| TypeScript | `npx tsc --noEmit` | **Passed** (`exit 0`, 0 errors) | Baseline clean; docs-only change |
