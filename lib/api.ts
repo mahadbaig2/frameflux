@@ -175,7 +175,10 @@ function readCookie(name: string): string | null {
   return null;
 }
 
+let authEpoch = 0;
+
 export async function authFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const requestEpoch = authEpoch;
   const method = (init?.method ?? "GET").toUpperCase();
   const headers = new Headers(init?.headers);
   if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
@@ -189,7 +192,7 @@ export async function authFetch(input: RequestInfo | URL, init?: RequestInit): P
     ...init,
     headers,
   });
-  if (res.status === 401 && typeof window !== "undefined") {
+  if (res.status === 401 && requestEpoch === authEpoch && typeof window !== "undefined") {
     const urlStr = typeof input === "string" ? input : input.toString();
     if (!urlStr.includes("/auth/login")) {
       window.dispatchEvent(new Event("frameflux:unauthorized"));
@@ -213,13 +216,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   getMe: () => request<ApiPrincipal>("/auth/me"),
-  login: (username: string, password: string) =>
-    request<{ user: ApiPrincipal; expires_at: string }>("/auth/login", {
+  login: async (username: string, password: string) => {
+    const data = await request<{ user: ApiPrincipal; expires_at: string }>("/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),
-    }),
-  logout: () => request<{ status: string }>("/auth/logout", { method: "POST" }),
+    });
+    authEpoch += 1;
+    return data;
+  },
+  logout: async () => {
+    authEpoch += 1;
+    return request<{ status: string }>("/auth/logout", { method: "POST" });
+  },
   getReadiness: () => request<ApiReadiness>("/health/ready"),
   getMetrics: () => request<ApiMetrics>("/metrics"),
   listSources: () => request<ApiSource[]>("/sources"),
