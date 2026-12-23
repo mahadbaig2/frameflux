@@ -202,8 +202,12 @@ async def create_livekit_grant(
         "livekit_enabled": True,
         "url": settings.livekit_url,
         "room": f"frameflux-{session_id}",
-        "token": _grant(session_id, True, identity=f"{principal.username}-{session_id[:8]}"),
+        "token": _grant(session_id, True, identity=_publisher_identity(principal, session_id)),
     }
+
+
+def _publisher_identity(principal: Principal, sid: str) -> str:
+    return f"{principal.username}-{sid[:8]}"
 
 
 def _grant(sid: str, publisher: bool, *, identity: str | None = None) -> str:
@@ -251,7 +255,7 @@ async def attach_media(
             if not media.track_sid or not settings.livekit_url:
                 raise HTTPException(422, "LiveKit video track required")
             args = ("join", managed.target_fps, settings.livekit_url, _grant(session_id, False),
-                    f"browser-{session_id[:8]}", media.track_sid)
+                    _publisher_identity(principal, session_id), media.track_sid)
         else:
             path = "public/demo.mp4"
             if media.kind == "file":
