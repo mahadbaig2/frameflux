@@ -10,7 +10,12 @@ from vision.contracts import (
     PredictionMessage,
     TemporalEventContract,
 )
-from vision.detection import DetectorAdapter, ModelSpecification, create_detector
+from vision.detection import (
+    DetectorAdapter,
+    ModelSpecification,
+    create_detector,
+    resolve_detector_release_id,
+)
 from vision.events import TemporalEventEngine, TemporalRuleConfig
 from vision.processing import FrameInput, normalize_boxes
 from vision.tracking import SessionTracker, TrackerConfig
@@ -38,6 +43,8 @@ class VisionEngine:
         enable_tracking: bool = True,
         tracker_config: TrackerConfig | None = None,
         rule_config: TemporalRuleConfig | None = None,
+        detector_release_id: str | None = None,
+        target_fps: float | None = None,
     ) -> None:
         self.stream_id = stream_id
         self.session_id = session_id
@@ -45,14 +52,29 @@ class VisionEngine:
         self.display_threshold = display_threshold
         self.config_revision = config_revision
         self.enable_tracking = enable_tracking
+        resolved_release_id = (
+            detector_release_id
+            if detector_release_id is not None
+            else resolve_detector_release_id(detector.model_id, detector.model_version)
+        )
+        self.detector_release_id = resolved_release_id
+        self.target_fps = target_fps
         self.tracker = SessionTracker(session_id=session_id, config=tracker_config) if enable_tracking else None
+        self.tracker_config_hash = (
+            self.tracker.config.config_hash(display_threshold=display_threshold, target_fps=target_fps)
+            if self.tracker is not None
+            else None
+        )
         self.event_engine = TemporalEventEngine(
             stream_id=stream_id,
             session_id=session_id,
             model_id=detector.model_id,
             model_version=detector.model_version,
             config=rule_config,
+            tracker_config_hash=self.tracker_config_hash,
+            detector_release_id=resolved_release_id,
         )
+        self.rule_config_hash = self.event_engine.config.config_hash()
 
     @classmethod
     def from_model_id(
@@ -65,6 +87,8 @@ class VisionEngine:
         stream_id: UUID | None = None,
         session_id: UUID | None = None,
         tracker_config: TrackerConfig | None = None,
+        detector_release_id: str | None = None,
+        target_fps: float | None = None,
         extra: dict | None = None,
     ) -> VisionEngine:
         spec = ModelSpecification(
@@ -89,6 +113,8 @@ class VisionEngine:
             display_threshold=display_threshold,
             enable_tracking=enable_tracking,
             tracker_config=tracker_cfg,
+            detector_release_id=detector_release_id,
+            target_fps=target_fps,
         )
 
     def reset_session(self, new_session_id: UUID | None = None) -> list[TemporalEventContract]:
@@ -106,6 +132,8 @@ class VisionEngine:
             config=self.event_engine.config,
             zones=self.event_engine.zones,
             lines=self.event_engine.lines,
+            tracker_config_hash=self.tracker_config_hash,
+            detector_release_id=self.detector_release_id,
         )
         return closed_events
 
@@ -159,6 +187,8 @@ class VisionEngine:
             model_version=raw.model_version,
             device=raw.device,
             config_revision=self.config_revision,
+            tracker_config_hash=self.tracker_config_hash,
+            detector_release_id=self.detector_release_id,
             objects=detections,
         )
         return EngineResult(

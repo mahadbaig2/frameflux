@@ -12,6 +12,7 @@ from .adapters import (
     RFDETRNanoAdapter,
     create_detector,
 )
+from .release import resolve_detector_release_id
 from .roboflow import RoboflowInferenceAdapter
 
 __all__ = [
@@ -27,4 +28,5 @@ __all__ = [
     "RawPredictions",
     "RoboflowInferenceAdapter",
     "create_detector",
+    "resolve_detector_release_id",
 ]

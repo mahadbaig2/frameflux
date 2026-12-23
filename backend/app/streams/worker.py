@@ -74,6 +74,9 @@ class ManagedSession:
     save_evidence: bool
     engine: VisionProcess
     model_version: str
+    tracker_config_hash: str | None = None
+    rule_config_hash: str | None = None
+    detector_release_id: str | None = None
     state: SourceLifecycleState = SourceLifecycleState.STARTING
     pending: PendingFrame | None = None
     in_flight: bool = False
@@ -218,13 +221,32 @@ class SessionManager:
                 raise ValueError("Another session is active. Stop it before starting a new input.")
             self.prewarm()
             engine, self._idle = self._idle, None
-            options = dict(model_id=chosen_model, device=settings.default_device,
-                           display_threshold=display_threshold, stream_id=stream_id, session_id=sid, extra=extra)
+            options = dict(
+                model_id=chosen_model,
+                device=settings.default_device,
+                display_threshold=display_threshold,
+                target_fps=target_fps,
+                detector_release_id=settings.detector_release_id,
+                stream_id=stream_id,
+                session_id=sid,
+                extra=extra,
+            )
             try:
-                version = await asyncio.to_thread(engine.call, "load", options, zones, lines)
+                load_meta = await asyncio.to_thread(engine.call, "load", options, zones, lines)
             except BaseException:
                 await asyncio.to_thread(engine.kill)
                 raise
+
+            if isinstance(load_meta, dict):
+                version = str(load_meta.get("model_version") or "unknown")
+                tracker_config_hash = load_meta.get("tracker_config_hash")
+                rule_config_hash = load_meta.get("rule_config_hash")
+                detector_release_id = load_meta.get("detector_release_id")
+            else:
+                version = str(load_meta)
+                tracker_config_hash = None
+                rule_config_hash = None
+                detector_release_id = settings.detector_release_id
 
             managed = ManagedSession(
                 stream_id=stream_id,
@@ -234,7 +256,11 @@ class SessionManager:
                 display_threshold=display_threshold,
                 target_fps=target_fps,
                 save_evidence=save_evidence,
-                engine=engine, model_version=version,
+                engine=engine,
+                model_version=version,
+                tracker_config_hash=tracker_config_hash,
+                rule_config_hash=rule_config_hash,
+                detector_release_id=detector_release_id,
                 state=SourceLifecycleState.RUNNING,
             )
             managed._task = asyncio.create_task(self._worker_loop(managed), name=f"session-{sid}")
@@ -659,6 +685,8 @@ class SessionManager:
                     rule_revision=ev.rule_revision,
                     model_id=ev.model_id,
                     model_version=ev.model_version,
+                    tracker_config_hash=ev.tracker_config_hash or managed.tracker_config_hash,
+                    detector_release_id=ev.detector_release_id or managed.detector_release_id,
                     geometry_id=ev.geometry_id,
                     geometry_name=ev.geometry_name,
                     geometry_revision=ev.geometry_revision,

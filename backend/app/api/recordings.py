@@ -394,6 +394,10 @@ def _serialize_observation(row: VisualObservation) -> dict[str, Any]:
         "model_id": row.model_id,
         "model_version": row.model_version,
         "pipeline_version": row.pipeline_version,
+        "tracker_config_hash": row.tracker_config_hash,
+        "rule_revision": row.rule_revision,
+        "geometry_revision": row.geometry_revision,
+        "detector_release_id": row.detector_release_id,
     }
 
 

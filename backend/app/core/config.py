@@ -48,6 +48,7 @@ class Settings:
     default_model_id: str = os.getenv("FRAMEFLUX_DEFAULT_MODEL", "mobilenet-ssd")
     default_device: str = os.getenv("FRAMEFLUX_DEFAULT_DEVICE", "cpu")
     detector_backend: str = os.getenv("FRAMEFLUX_DETECTOR_BACKEND", "legacy")
+    detector_release_id: str | None = os.getenv("FRAMEFLUX_DETECTOR_RELEASE_ID") or None
     roboflow_endpoint: str = os.getenv("FRAMEFLUX_ROBOFLOW_ENDPOINT", "http://127.0.0.1:9001")
     roboflow_model_id: str = os.getenv("FRAMEFLUX_ROBOFLOW_MODEL_ID", "rfdetr-nano")
     roboflow_timeout_s: float = float(os.getenv("FRAMEFLUX_ROBOFLOW_TIMEOUT_S", "10.0"))
