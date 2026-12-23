@@ -365,6 +365,24 @@ def _match_cameras_in_query(
     return matches
 
 
+def _has_unresolved_camera_mention(
+    query: str,
+    matched_cameras: list[CameraDescriptor],
+) -> bool:
+    """Return True if query contains an explicit 'camera/cam <X>' mention not covered by matched_cameras."""
+    matched_norms = [
+        normalize_alias(alias)
+        for cam in matched_cameras
+        for alias in (cam.name, cam.camera_id, *cam.aliases)
+        if alias
+    ]
+    for match in _EXPLICIT_CAMERA_MENTION_RE.finditer(query):
+        mention_norm = normalize_alias(match.group(0))
+        if not any(mention_norm in cand or cand in mention_norm for cand in matched_norms):
+            return True
+    return False
+
+
 def resolve_camera_scope(
     request: SearchRequest,
     *,
@@ -407,11 +425,12 @@ def resolve_camera_scope(
             )
         return selected, "explicit_filter", tuple(conflicts)
 
-    # No explicit camera_ids: check query text against authorized cameras, then unauthorized/unknown
+    # No explicit camera_ids: check query text against authorized cameras, then unauthorized/unknown.
+    # Reject mixed authorized + unavailable (inaccessible or unknown) camera references identically.
     auth_matches = _match_cameras_in_query(request.query, authorized_cameras)
     unauth_matches = _match_cameras_in_query(request.query, unauthorized_cameras)
 
-    if unauth_matches:
+    if unauth_matches or _has_unresolved_camera_mention(request.query, auth_matches):
         raise ScopeResolutionError(
             PlanStatus.UNAUTHORIZED,
             "One or more requested cameras are not authorized or unavailable.",
@@ -426,16 +445,6 @@ def resolve_camera_scope(
 
     if len(auth_matches) == 1:
         return auth_matches, "query_text", ()
-
-    # Check if query explicitly asked for a "camera <X>" that didn't match anything.
-    # Use the exact same non-executable outcome and wording as unauthorized camera mentions
-    # so callers cannot distinguish an unknown camera from an inaccessible one.
-    explicit_mention = _EXPLICIT_CAMERA_MENTION_RE.search(request.query)
-    if explicit_mention:
-        raise ScopeResolutionError(
-            PlanStatus.UNAUTHORIZED,
-            "One or more requested cameras are not authorized or unavailable.",
-        )
 
     return authorized_cameras, "all_authorized", ()
 
@@ -459,6 +468,28 @@ def _match_zones_in_query(
         if matched:
             matches.append(zone)
     return matches
+
+
+def _has_unresolved_zone_mention(
+    query: str,
+    matched_zones: list[ZoneDescriptor],
+) -> bool:
+    """Return True if query contains an explicit '<X> zone' mention not covered by matched_zones."""
+    matched_norms = {
+        normalize_alias(alias)
+        for zone in matched_zones
+        for alias in (zone.name, *zone.aliases)
+        if alias
+    }
+    for match in _EXPLICIT_ZONE_MENTION_RE.finditer(query):
+        parts = re.split(r"\b(?:and|or)\b", match.group(1), flags=re.IGNORECASE)
+        for raw_part in parts:
+            part_norm = normalize_alias(re.sub(r"^\s*the\s+", "", raw_part.strip(), flags=re.IGNORECASE))
+            if not part_norm:
+                continue
+            if part_norm not in matched_norms:
+                return True
+    return False
 
 
 def resolve_zone_scope(
@@ -508,6 +539,12 @@ def resolve_zone_scope(
         return selected, "explicit_filter", tuple(conflicts)
 
     query_matches = _match_zones_in_query(request.query, scoped_zones)
+    if _has_unresolved_zone_mention(request.query, query_matches):
+        raise ScopeResolutionError(
+            PlanStatus.NEEDS_CLARIFICATION,
+            "One or more requested zones are unknown or unavailable for the selected cameras.",
+        )
+
     if query_matches:
         # Check if the same normalized alias matched multiple zones across different cameras
         # vs distinct zone names (e.g. "from Pickup aisle to Exit aisle" is 2 distinct zones!)
@@ -526,12 +563,5 @@ def resolve_zone_scope(
                 f"Ambiguous zone alias in query; select a camera or zone_id among: {desc}.",
             )
         return query_matches, "query_text", ()
-
-    explicit_zone_mention = _EXPLICIT_ZONE_MENTION_RE.search(request.query)
-    if explicit_zone_mention:
-        raise ScopeResolutionError(
-            PlanStatus.NEEDS_CLARIFICATION,
-            f"Unknown zone reference {explicit_zone_mention.group(1)!r} for the selected cameras.",
-        )
 
     return [], "none", ()

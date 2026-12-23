@@ -538,6 +538,78 @@ def test_authorization_and_unknown_or_ambiguous_aliases() -> None:
     assert p_unauth_zone_text.resolved_zone_ids == p_unk_zone_text.resolved_zone_ids == ()
 
 
+def test_mixed_authorized_plus_unresolved_vs_inaccessible_camera_and_zone() -> None:
+    now = datetime(2026, 12, 21, 15, 0, tzinfo=UTC)
+    cams = [
+        CameraDescriptor(camera_id="cam-1", name="Loading Bay", aliases=("Bay 1",)),
+        CameraDescriptor(camera_id="cam-2", name="Aisle Alpha", aliases=("Alpha Aisle",)),
+        CameraDescriptor(camera_id="cam-secret", name="Restricted Vault", aliases=("camera 98",)),
+    ]
+    zones = [
+        ZoneDescriptor(zone_id="z-pickup", source_id="cam-2", name="Pickup aisle", kind="entry"),
+        ZoneDescriptor(zone_id="z-secret", source_id="cam-secret", name="Vault Zone", kind="restricted"),
+    ]
+
+    # Paired camera variants differing ONLY in whether the second camera is unknown (camera 99)
+    # vs configured but inaccessible (camera 98).
+    p_unknown = plan_search_query(
+        SearchRequest(query="forklift in Bay 1 and camera 99"),
+        principal=OPERATOR,
+        cameras=cams,
+        zones=zones,
+        now=now,
+    )
+    p_inaccessible = plan_search_query(
+        SearchRequest(query="forklift in Bay 1 and camera 98"),
+        principal=OPERATOR,
+        cameras=cams,
+        zones=zones,
+        now=now,
+    )
+    for p in (p_unknown, p_inaccessible):
+        assert p.executable is False
+        assert p.status == PlanStatus.UNAUTHORIZED
+        assert p.authorized_camera_ids == ()
+        assert p.resolved_zone_ids == ()
+        assert p.time_interval is None
+        assert p.resolution_details is None
+    assert p_unknown.clarification_reason == p_inaccessible.clarification_reason
+
+    # Paired zone variants differing ONLY in whether the second zone is unknown (Mezzanine)
+    # vs configured on an inaccessible camera (Vault Zone).
+    z_unknown = plan_search_query(
+        SearchRequest(query="pallet in Pickup aisle and the Mezzanine zone", camera_ids=["cam-2"]),
+        principal=OPERATOR,
+        cameras=cams,
+        zones=zones,
+        now=now,
+    )
+    z_inaccessible = plan_search_query(
+        SearchRequest(query="pallet in Pickup aisle and the Vault Zone zone", camera_ids=["cam-2"]),
+        principal=OPERATOR,
+        cameras=cams,
+        zones=zones,
+        now=now,
+    )
+    assert z_unknown.executable is False
+    assert z_inaccessible.executable is False
+    assert z_unknown.status == z_inaccessible.status
+    assert z_unknown.resolved_zone_ids == z_inaccessible.resolved_zone_ids == ()
+    assert z_unknown.resolution_details is None
+    assert z_inaccessible.resolution_details is None
+
+    # Explicit authorized filter still takes precedence over unavailable query text
+    p_explicit = plan_search_query(
+        SearchRequest(query="forklift in Bay 1 and camera 99", camera_ids=["cam-1"]),
+        principal=OPERATOR,
+        cameras=cams,
+        zones=zones,
+        now=now,
+    )
+    assert p_explicit.executable is True
+    assert p_explicit.authorized_camera_ids == ("cam-1",)
+
+
 def test_evidence_boundary_unsupported_intents_and_prompt_injection() -> None:
     now = datetime(2026, 12, 21, 15, 0, tzinfo=UTC)
 
