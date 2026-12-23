@@ -26,9 +26,9 @@ Evaluation Date: `2026-12-22`
   - `WS /api/v1/sessions/{session_id}/live` validates `Origin` (`4403`), then **authenticates the principal before looking up `session_manager.get(session_id)`** (`4401` for unauthenticated callers even on nonexistent session IDs, preventing session existence probing), then checks `require_source_access` (`4403`) before `accept()`.
   - During an active subscription, the receive loop re-validates session state (not expired, not revoked, `user.is_active`) and live `camera_permissions` at least every `FRAMEFLUX_WS_REAUTH_INTERVAL_S` (default `5.0`s). Revoked camera grants close the subscriber with `4403`; expired/revoked sessions close with `4401`.
   - Disconnecting or revoking one subscriber removes only that socket from `managed.subscribers`, preserving other authorized viewers.
-- **Minimal Frontend Auth Compatibility (`lib/api.ts`, `lib/livekit.ts`, `components/layout/AppShell.tsx`, `app/page.tsx`, `app/monitor/page.tsx`, `app/warehouse/page.tsx`):**
-  - Added `authFetch()` with `credentials: "include"`, automatic `X-CSRF-Token` from `ff_csrf` on `POST`/`PUT`/`PATCH`/`DELETE`, and `frameflux:unauthorized` event dispatch on `401`.
-  - Added a minimal Sign-In gate and sidebar Sign-Out control in `AppShell`, and guarded `api.getMetrics().catch(() => null)` on `app/page.tsx` for non-admin roles.
+- **Minimal Frontend Auth Compatibility (`components/auth/AuthGate.tsx`, `app/layout.tsx`, `lib/api.ts`, `lib/livekit.ts`, `components/layout/AppShell.tsx`, `app/page.tsx`, `app/monitor/page.tsx`, `app/warehouse/page.tsx`):**
+  - Added `authFetch()` with `credentials: "include"`, automatic `X-CSRF-Token` from `ff_csrf` on `POST`/`PUT`/`PATCH`/`DELETE`, and an `authEpoch` guard so stale pre-login `401` responses cannot clear a newly established session.
+  - Added `AuthGate` in `app/layout.tsx` (wrapping `{children}` so page `useEffect`s and `<header>` titles do not mount or fire unauthenticated `/metrics`/`/sources`/`/models` requests behind the Sign-In gate), Sign-Out in `AppShell`, and a non-admin `403` guard on `api.getMetrics()` in `app/page.tsx`.
 
 ---
 
@@ -93,15 +93,20 @@ All API tests ran against isolated disposable databases (`tmp_path` / `.models/w
 | PostgreSQL 17 clean + populated migration (`e4a2b9d1c603` -> `j1a2b3c4d5e6`) | Disposable `pgvector/pgvector:pg17` (`j1_clean`, `j1_populated` + `bootstrap_admin` + `resolve_permitted_source_ids`) | `0` | `PG_CLEAN_UPGRADE_OK: j1a2b3c4d5e6`, `PG_POPULATED_UPGRADE_AND_AUTH_OK: j1a2b3c4d5e6` |
 | Ruff & Frontend static checks | `ruff.exe check backend/ vision/ benchmarks/`, `npm.cmd run lint`, `npx.cmd tsc --noEmit`, `npm.cmd run build` | `0` | All passed (`next build` 12/12 pages) |
 | J.1 Auth, Camera Isolation & Active WS Revocation (`real_auth`) | `pytest.exe backend/tests/test_j1_auth.py -v` | `0` | `2 passed` (bootstrap, rate-limit, CSRF, 2-cam A/B isolation, Range `206`/`403`, frames, crops, events, evidence, legacy search, WS `4401` before lookup / `4403` / active revocation + second-viewer continuity, LiveKit grant, logout `401`, expired session `401`, audit log redaction) |
-| Backend Regression Suite | `pytest.exe backend/tests/test_j1_auth.py backend/tests/test_api.py backend/tests/test_b4_playback.py backend/tests/test_d2_zones.py backend/tests/test_warehouse.py -q` | `0` | `14 passed, 4 warnings` (`test_j1_auth.py` used real auth; legacy suites used `conftest.py` test override) |
+| Backend Regression Suite | `pytest.exe backend/tests/test_j1_auth.py backend/tests/test_api.py backend/tests/test_b4_playback.py backend/tests/test_d2_zones.py backend/tests/test_warehouse.py backend/tests/test_archive_recorder.py backend/tests/test_d3_events.py backend/tests/test_d4_observations.py -q` | `0` | `29 passed, 17 warnings` (`test_j1_auth.py` used real auth; legacy suites used `conftest.py` test override) |
 
 ### 4.2 Browser Verification (Loopback `127.0.0.1:3129` -> `127.0.0.1:8123`)
 
-- **Passed (Minimum Browser Checks 1–5):**
+- **Root Cause & Fix for Re-Login `/monitor` Failure:** Previously, `AppShell` rendered `<header><h1>{title}</h1></header>` and allowed page `useEffect`s to mount behind the Sign-In gate, firing unauthenticated `/metrics`/`/sources`/`/models` `401`s and letting the smoke test match `Platform Overview` before `POST /api/v1/auth/login` completed (aborting login with `net::ERR_ABORTED`). Moving the Sign-In gate into `AuthGate` (`app/layout.tsx`) and adding `authEpoch` in `lib/api.ts` resolved both issues.
+- **Passed (Full Loopback Smoke):**
   1. Unauthenticated `/` renders `Sign in to FrameFlux` and `GET /api/v1/sources` returns `401`.
   2. UI sign-in (`POST /api/v1/auth/login` -> `200`) loads `Platform Overview`, `smokeadmin (admin)`, and survives `page.reload()`.
   3. Cookie-backed mutation CSRF enforcement: `POST /api/v1/sources` without `X-CSRF-Token` returns `403 Forbidden`; with `X-CSRF-Token` returns `201 Created`; `DELETE` returns `204 No Content`.
-  4. Real `<video src="/api/v1/recordings/{id}/playback">` loads metadata and plays via `206 Partial Content`.
+  4. Real `<video src="/api/v1/recordings/{id}/playback">` loads metadata and plays via `206 Partial Content` (`VIDEO_PLAYBACK_OK: status=206`).
   5. UI `Sign out` (`POST /api/v1/auth/logout` -> `200`) returns to the Sign-In gate and subsequent `GET /api/v1/sources` returns `401 Unauthorized`.
-- **Blocked / Open Smoke Item (Step 6):**
-  - `/monitor` live-session WebSocket check timed out at `15000ms` (`Error: Timed out waiting for live WebSocket` at `smoke_browser.mjs:129`) after re-login; last API log lines showed `GET /api/v1/models` `401` and `GET /api/v1/sources` `401` during the transition before `/monitor` started a session. LiveKit server was not exercised in the browser smoke (`livekit_enabled` not tested end-to-end in browser).
+  6. Second login in same browser context (`POST /api/v1/auth/login` `200`, `GET /api/v1/auth/me` `200`) -> `/monitor` -> `POST /api/v1/sources/*/sessions` `202` -> `WS /api/v1/sessions/*/live` receives `status` (`ws_first_msg=status`) -> `POST /api/v1/sessions/*/media` `200` (`LIVE_SESSION_OK`).
+
+### 4.3 LiveKit Verification
+
+- `POST /api/v1/sessions/{id}/grant` returned `200 OK` with `grant_enabled=true` and principal-bound identity.
+- **Outstanding / Unexercised Check:** Live WebRTC SFU room publish/subscribe in the browser was not exercised because `frameflux-livekit-1` is `Exited (255)` and `http://127.0.0.1:7880` timed out. PR #15 remains in **draft** status while this live SFU smoke check is open.
