@@ -347,7 +347,7 @@ def test_authorization_and_unknown_or_ambiguous_aliases() -> None:
     assert p_empty.executable is False
     assert p_empty.status == PlanStatus.NO_AUTHORIZED_CAMERAS
 
-    # Unauthorized explicit camera_ids: must not leak inaccessible camera details
+    # Unauthorized vs unknown explicit camera_ids must be externally indistinguishable
     p_unauth = plan_search_query(
         SearchRequest(query="forklift", camera_ids=["cam-secret"]),
         principal=OPERATOR,
@@ -355,13 +355,25 @@ def test_authorization_and_unknown_or_ambiguous_aliases() -> None:
         zones=ZONES,
         now=now,
     )
-    assert p_unauth.executable is False
-    assert p_unauth.status == PlanStatus.UNAUTHORIZED
-    assert p_unauth.authorized_camera_ids == ()
+    p_unknown_id = plan_search_query(
+        SearchRequest(query="forklift", camera_ids=["cam-nonexistent"]),
+        principal=OPERATOR,
+        cameras=CAMERAS,
+        zones=ZONES,
+        now=now,
+    )
+    for p in (p_unauth, p_unknown_id):
+        assert p.executable is False
+        assert p.status == PlanStatus.UNAUTHORIZED
+        assert p.authorized_camera_ids == ()
+        assert p.resolved_zone_ids == ()
+        assert p.time_interval is None
+        assert p.resolution_details is None
+    assert p_unauth.clarification_reason == p_unknown_id.clarification_reason
     assert "cam-secret" not in (p_unauth.clarification_reason or "")
     assert "Restricted Vault" not in (p_unauth.clarification_reason or "")
 
-    # Query mentioning both authorized and unauthorized camera fails closed without leaking
+    # Query mentioning both authorized and unauthorized camera fails closed without broadening or leaking
     p_mixed_unauth = plan_search_query(
         SearchRequest(query="forklift in Bay 1 or Vault Cam"),
         principal=OPERATOR,
@@ -372,9 +384,34 @@ def test_authorization_and_unknown_or_ambiguous_aliases() -> None:
     assert p_mixed_unauth.executable is False
     assert p_mixed_unauth.status == PlanStatus.UNAUTHORIZED
     assert p_mixed_unauth.authorized_camera_ids == ()
+    assert p_mixed_unauth.resolution_details is None
     assert "Vault" not in (p_mixed_unauth.clarification_reason or "")
 
-    # Unauthorized explicit zone_id: must not leak zone or camera details
+    # Query-text inaccessible camera alias vs unknown camera reference must match identically
+    p_query_unauth = plan_search_query(
+        SearchRequest(query="forklift in Vault Cam"),
+        principal=OPERATOR,
+        cameras=CAMERAS,
+        zones=ZONES,
+        now=now,
+    )
+    p_query_unknown = plan_search_query(
+        SearchRequest(query="forklift on camera 99"),
+        principal=OPERATOR,
+        cameras=CAMERAS,
+        zones=ZONES,
+        now=now,
+    )
+    assert p_query_unauth.status == p_query_unknown.status == PlanStatus.UNAUTHORIZED
+    assert p_query_unauth.executable is False
+    assert p_query_unknown.executable is False
+    assert p_query_unauth.clarification_reason == p_query_unknown.clarification_reason
+    assert p_query_unauth.authorized_camera_ids == p_query_unknown.authorized_camera_ids == ()
+    assert p_query_unauth.resolved_zone_ids == p_query_unknown.resolved_zone_ids == ()
+    assert p_query_unauth.resolution_details is None
+    assert p_query_unknown.resolution_details is None
+
+    # Unauthorized vs unknown explicit zone_ids must be externally indistinguishable
     p_unauth_zone = plan_search_query(
         SearchRequest(query="forklift", zone_ids=["z-secret"]),
         principal=OPERATOR,
@@ -382,13 +419,24 @@ def test_authorization_and_unknown_or_ambiguous_aliases() -> None:
         zones=ZONES,
         now=now,
     )
+    p_unknown_zone_id = plan_search_query(
+        SearchRequest(query="forklift", zone_ids=["z-nonexistent"]),
+        principal=OPERATOR,
+        cameras=CAMERAS,
+        zones=ZONES,
+        now=now,
+    )
+    assert p_unauth_zone.status == p_unknown_zone_id.status == PlanStatus.UNAUTHORIZED
     assert p_unauth_zone.executable is False
-    assert p_unauth_zone.status == PlanStatus.UNAUTHORIZED
-    assert p_unauth_zone.authorized_camera_ids == ()
+    assert p_unknown_zone_id.executable is False
+    assert p_unauth_zone.clarification_reason == p_unknown_zone_id.clarification_reason
+    assert p_unauth_zone.authorized_camera_ids == p_unknown_zone_id.authorized_camera_ids == ()
+    assert p_unauth_zone.resolved_zone_ids == p_unknown_zone_id.resolved_zone_ids == ()
+    assert p_unauth_zone.resolution_details is None
     assert "z-secret" not in (p_unauth_zone.clarification_reason or "")
     assert "Vault" not in (p_unauth_zone.clarification_reason or "")
 
-    # Camera/zone mismatch (z-pickup belongs to cam-2, not cam-1)
+    # Camera/zone mismatch among authorized resources preserves clarification
     p_mismatch = plan_search_query(
         SearchRequest(query="forklift", camera_ids=["cam-1"], zone_ids=["z-pickup"]),
         principal=OPERATOR,
@@ -398,6 +446,48 @@ def test_authorization_and_unknown_or_ambiguous_aliases() -> None:
     )
     assert p_mismatch.executable is False
     assert p_mismatch.status == PlanStatus.NEEDS_CLARIFICATION
+
+    # Explicit scope combined with unavailable query text preserves explicit precedence without leaking
+    p_explicit_over_unavail_cam = plan_search_query(
+        SearchRequest(query="forklift in Vault Cam", camera_ids=["cam-1"]),
+        principal=OPERATOR,
+        cameras=CAMERAS,
+        zones=ZONES,
+        now=now,
+    )
+    assert p_explicit_over_unavail_cam.executable is True
+    assert p_explicit_over_unavail_cam.authorized_camera_ids == ("cam-1",)
+    assert p_explicit_over_unavail_cam.resolution_details is not None
+    assert p_explicit_over_unavail_cam.resolution_details.camera_source == "explicit_filter"
+    assert p_explicit_over_unavail_cam.resolution_details.conflicts == ()
+
+    p_explicit_over_unavail_zone = plan_search_query(
+        SearchRequest(query="pallet in the Vault Zone zone", camera_ids=["cam-2"], zone_ids=["z-pickup"]),
+        principal=OPERATOR,
+        cameras=CAMERAS,
+        zones=ZONES,
+        now=now,
+    )
+    assert p_explicit_over_unavail_zone.executable is True
+    assert p_explicit_over_unavail_zone.authorized_camera_ids == ("cam-2",)
+    assert p_explicit_over_unavail_zone.resolved_zone_ids == ("z-pickup",)
+    assert p_explicit_over_unavail_zone.resolution_details is not None
+    assert p_explicit_over_unavail_zone.resolution_details.zone_source == "explicit_filter"
+    assert p_explicit_over_unavail_zone.resolution_details.conflicts == ()
+
+    # Valid authorized alias resolution
+    p_alias = plan_search_query(
+        SearchRequest(query="forklift in North Dock"),
+        principal=OPERATOR,
+        cameras=CAMERAS,
+        zones=ZONES,
+        now=now,
+    )
+    assert p_alias.executable is True
+    assert p_alias.authorized_camera_ids == ("cam-1",)
+    assert p_alias.resolution_details is not None
+    assert p_alias.resolution_details.camera_source == "query_text"
+    assert p_alias.resolution_details.applied_camera_names == ("Loading Bay",)
 
     # Ambiguous camera alias across two authorized cameras
     shared_alias_cams = [
@@ -415,17 +505,6 @@ def test_authorization_and_unknown_or_ambiguous_aliases() -> None:
     assert p_ambig_cam.status == PlanStatus.NEEDS_CLARIFICATION
     assert "Ambiguous camera" in (p_ambig_cam.clarification_reason or "")
 
-    # Unknown camera mention
-    p_unk_cam = plan_search_query(
-        SearchRequest(query="forklift on camera 99"),
-        principal=OPERATOR,
-        cameras=CAMERAS,
-        zones=ZONES,
-        now=now,
-    )
-    assert p_unk_cam.executable is False
-    assert p_unk_cam.status == PlanStatus.NEEDS_CLARIFICATION
-
     # Ambiguous zone alias across two authorized cameras
     p_ambig_zone = plan_search_query(
         SearchRequest(query="pallet in Staging"),
@@ -438,16 +517,25 @@ def test_authorization_and_unknown_or_ambiguous_aliases() -> None:
     assert p_ambig_zone.status == PlanStatus.NEEDS_CLARIFICATION
     assert "Ambiguous zone alias" in (p_ambig_zone.clarification_reason or "")
 
-    # Unknown zone mention
-    p_unk_zone = plan_search_query(
+    # Query-text inaccessible zone vs unknown zone both return NEEDS_CLARIFICATION without disclosing existence
+    p_unauth_zone_text = plan_search_query(
+        SearchRequest(query="pallet in the Vault Zone zone"),
+        principal=OPERATOR,
+        cameras=CAMERAS,
+        zones=ZONES,
+        now=now,
+    )
+    p_unk_zone_text = plan_search_query(
         SearchRequest(query="pallet in the Mezzanine zone"),
         principal=OPERATOR,
         cameras=CAMERAS,
         zones=ZONES,
         now=now,
     )
-    assert p_unk_zone.executable is False
-    assert p_unk_zone.status == PlanStatus.NEEDS_CLARIFICATION
+    assert p_unauth_zone_text.executable is False
+    assert p_unk_zone_text.executable is False
+    assert p_unauth_zone_text.status == p_unk_zone_text.status == PlanStatus.NEEDS_CLARIFICATION
+    assert p_unauth_zone_text.resolved_zone_ids == p_unk_zone_text.resolved_zone_ids == ()
 
 
 def test_evidence_boundary_unsupported_intents_and_prompt_injection() -> None:

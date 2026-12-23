@@ -427,12 +427,14 @@ def resolve_camera_scope(
     if len(auth_matches) == 1:
         return auth_matches, "query_text", ()
 
-    # Check if query explicitly asked for a "camera <X>" that didn't match anything
+    # Check if query explicitly asked for a "camera <X>" that didn't match anything.
+    # Use the exact same non-executable outcome and wording as unauthorized camera mentions
+    # so callers cannot distinguish an unknown camera from an inaccessible one.
     explicit_mention = _EXPLICIT_CAMERA_MENTION_RE.search(request.query)
     if explicit_mention:
         raise ScopeResolutionError(
-            PlanStatus.NEEDS_CLARIFICATION,
-            f"Unknown camera reference {explicit_mention.group(0)!r}; select an authorized camera.",
+            PlanStatus.UNAUTHORIZED,
+            "One or more requested cameras are not authorized or unavailable.",
         )
 
     return authorized_cameras, "all_authorized", ()
@@ -478,15 +480,17 @@ def resolve_zone_scope(
         for zid in request.zone_ids:
             if zid in scoped_by_id:
                 selected.append(scoped_by_id[zid])
-            elif zid in all_zone_by_id and all_zone_by_id[zid].source_id not in all_authorized_camera_ids:
+            elif zid in all_zone_by_id and all_zone_by_id[zid].source_id in all_authorized_camera_ids:
+                raise ScopeResolutionError(
+                    PlanStatus.NEEDS_CLARIFICATION,
+                    "One or more requested zones do not belong to the selected cameras.",
+                )
+            else:
+                # Treat unknown zones and zones on unauthorized cameras identically
+                # so callers cannot probe inaccessible zone IDs.
                 raise ScopeResolutionError(
                     PlanStatus.UNAUTHORIZED,
                     "One or more requested zones are not authorized or unavailable.",
-                )
-            else:
-                raise ScopeResolutionError(
-                    PlanStatus.NEEDS_CLARIFICATION,
-                    "One or more requested zone_ids are unknown or out of scope for the selected cameras.",
                 )
 
         query_matches = _match_zones_in_query(request.query, scoped_zones)

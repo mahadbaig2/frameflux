@@ -80,4 +80,15 @@ Implemented distinct from legacy `backend/app/api/evidence.py::SearchRequest` (w
 
 - **Reproducer:** `today between 27:00 and 29:00` and `today between 09:65 and 10:00` previously passed regex-captured digit pairs straight to `datetime.time()`, raising uncaught `ValueError`.
 - **Fix:** Added `_parse_local_time_component()` in `backend/app/search/scope.py` to validate `0 <= hour <= 23`, `0 <= minute <= 59`, and `0 <= second <= 59`, raising `ScopeResolutionError(PlanStatus.NEEDS_CLARIFICATION, ...)` so `plan_search_query()` returns a typed, non-executable `SearchPlan`.
-- **CI Baseline Note:** `origin/dev` (`46a8d8f0e138d335f11f0d015a91232ddd740e4a`) has pre-existing `python-backend-and-vision` CI failures (`test_alembic_bigint_migration_beyond_32bit` `temporal_events.clock_quality` NOT NULL constraint and 5 tests expecting gitignored `.models/warehouse/timestamp_marker.mp4`). Fixture/baseline repair is kept out of PR #11.
+- **CI Baseline Note:** `origin/dev` (`0aa54bcf83417ab68e48a26625926070f7ae4131`) merged the CI fixture repair (PR #13); `work/warehouse-f1` is updated from that baseline.
+
+---
+
+## 7. Non-Disclosure Semantics for Unavailable Camera & Zone References
+
+- **Uniform non-executable response:**
+  - Any unavailable explicit `camera_ids` or query-text camera reference (whether an unauthorized configured camera or an unknown camera/alias) returns `PlanStatus.UNAUTHORIZED`, `executable=False`, `authorized_camera_ids=()`, `resolved_zone_ids=()`, `time_interval=None`, `resolution_details=None`, and `"One or more requested cameras are not authorized or unavailable."`.
+  - Any unavailable explicit `zone_ids` entry (whether unknown or belonging to an unauthorized camera) returns `PlanStatus.UNAUTHORIZED`, `executable=False`, `authorized_camera_ids=()`, `resolved_zone_ids=()`, `time_interval=None`, `resolution_details=None`, and `"One or more requested zones are not authorized or unavailable."`.
+  - Camera/zone mismatches among **authorized** resources preserve `PlanStatus.NEEDS_CLARIFICATION` (`"One or more requested zones do not belong to the selected cameras."`), and genuine ambiguity among authorized camera/zone aliases preserves `PlanStatus.NEEDS_CLARIFICATION`.
+  - Mixed authorized + unavailable camera queries fail closed (`PlanStatus.UNAUTHORIZED`) and never broaden to authorized or all-authorized cameras.
+  - Explicit `camera_ids` / `zone_ids` take precedence over unavailable query-text references without leaking inaccessible names into `resolution_details.conflicts`.
