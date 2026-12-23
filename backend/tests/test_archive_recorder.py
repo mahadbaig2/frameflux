@@ -228,7 +228,7 @@ def test_alembic_bigint_migration_beyond_32bit(tmp_path: Path) -> None:
             {"id": sess_id, "sid": src_id},
         )
         conn.execute(
-            text("INSERT INTO temporal_events (id, stream_id, session_id, source_name, event_type, object_class, first_observed_us, last_observed_us, confirmation_us, committed_at, hit_count, confidence_mean, confidence_max, rule_revision, model_id, model_version, coverage_status, gap_flag, reason, idempotency_key) VALUES (:id, :sid, :sess, 'cam', 'object_appeared', 'forklift', :u1, :u2, :u3, CURRENT_TIMESTAMP, 1, 0.9, 0.9, 1, 'm', 'v', 'covered', 0, '', :ikey)"),
+            text("INSERT INTO temporal_events (id, stream_id, session_id, source_name, event_type, object_class, first_observed_us, last_observed_us, confirmation_us, committed_at, hit_count, confidence_mean, confidence_max, rule_revision, model_id, model_version, coverage_status, gap_flag, clock_quality, reason, idempotency_key) VALUES (:id, :sid, :sess, 'cam', 'object_appeared', 'forklift', :u1, :u2, :u3, CURRENT_TIMESTAMP, 1, 0.9, 0.9, 1, 'm', 'v', 'covered', 0, 'unknown', '', :ikey)"),
             {"id": ev_id, "sid": src_id, "sess": sess_id, "u1": big_us, "u2": big_us + 1000, "u3": big_us + 1000, "ikey": f"k-{ev_id}"},
         )
         conn.execute(

@@ -4,11 +4,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
+from fractions import Fraction
 from pathlib import Path
 
 import av
+import cv2
 import numpy as np
 
 MARKERS = (
@@ -77,6 +80,80 @@ def generate_via_ffmpeg(output_path: Path, use_docker: bool) -> tuple[str, dict]
     return ver, probe
 
 
+def generate_via_pyav(output_path: Path) -> tuple[str, dict]:
+    """Generate the deterministic synthetic marker MP4 using PyAV without requiring ffmpeg binary."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    target = output_path.with_suffix(".partial.mp4")
+    try:
+        with av.open(str(target), "w", options={"movflags": "+faststart"}) as output:
+            stream = output.add_stream(
+                "libx264",
+                rate=FPS,
+                options={
+                    "preset": "medium",
+                    "crf": "18",
+                    "x264-params": f"keyint={FPS}:min-keyint={FPS}:scenecut=0",
+                },
+            )
+            stream.codec_context.width = WIDTH
+            stream.codec_context.height = HEIGHT
+            stream.codec_context.pix_fmt = "yuv420p"
+            stream.codec_context.gop_size = FPS
+            total_frames = int(DURATION_S * FPS)
+            for idx in range(total_frames):
+                t_s = idx / FPS
+                marker = next(m for m in MARKERS if m["start_s"] - 1e-6 <= t_s < m["end_s"])
+                frame_rgb = np.empty((HEIGHT, WIDTH, 3), dtype=np.uint8)
+                frame_rgb[:, :] = marker["rgb"]
+                frame_rgb[20:92, 20:620] = (frame_rgb[20:92, 20:620].astype(np.float32) * 0.35).astype(np.uint8)
+                cv2.putText(
+                    frame_rgb,
+                    f"t={t_s:.6f}s  frame={idx}",
+                    (36, 68),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.85,
+                    (255, 255, 255),
+                    2,
+                    cv2.LINE_AA,
+                )
+                vf = av.VideoFrame.from_ndarray(frame_rgb, format="rgb24")
+                vf.pts = idx
+                vf.time_base = Fraction(1, FPS)
+                for pkt in stream.encode(vf):
+                    output.mux(pkt)
+            for pkt in stream.encode():
+                output.mux(pkt)
+        os.replace(target, output_path)
+    finally:
+        target.unlink(missing_ok=True)
+
+    with av.open(str(output_path)) as probed:
+        vs = probed.streams.video[0]
+        duration_s = float(probed.duration / av.time_base) if probed.duration else DURATION_S
+        probe = {
+            "streams": [
+                {
+                    "codec_type": "video",
+                    "codec_name": vs.codec_context.name,
+                    "pix_fmt": vs.codec_context.pix_fmt,
+                    "width": vs.codec_context.width,
+                    "height": vs.codec_context.height,
+                    "r_frame_rate": str(vs.average_rate or Fraction(FPS, 1)),
+                }
+            ],
+            "format": {"duration": str(round(duration_s, 6))},
+        }
+    return f"PyAV {av.__version__} (libx264)", probe
+
+
+def ensure_timestamp_marker(output_path: Path = Path(".models/warehouse/timestamp_marker.mp4")) -> Path:
+    """Ensure the synthetic timestamp marker fixture exists and passes boundary checks."""
+    if not output_path.is_file():
+        generate_via_pyav(output_path)
+        verify_marker_boundaries(output_path)
+    return output_path
+
+
 def verify_marker_boundaries(video_path: Path) -> list[dict]:
     check_targets_s = [0.0, 1.958, 2.0, 3.958, 4.0, 5.958, 6.0, 7.958, 8.0, 9.958]
     results = []
@@ -113,9 +190,13 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=Path(".models/warehouse/timestamp_marker.mp4"))
     parser.add_argument("--report", type=Path, default=Path(".models/warehouse/timestamp_marker_report.json"))
     parser.add_argument("--docker", action="store_true", help="Force Docker alpine:3.20 FFmpeg")
+    parser.add_argument("--pyav", action="store_true", help="Generate deterministically via PyAV (no external ffmpeg)")
     args = parser.parse_args()
 
-    ffmpeg_ver, probe = generate_via_ffmpeg(args.output, use_docker=args.docker)
+    if args.pyav or (not args.docker and not (shutil.which("ffmpeg") and shutil.which("ffprobe"))):
+        ffmpeg_ver, probe = generate_via_pyav(args.output)
+    else:
+        ffmpeg_ver, probe = generate_via_ffmpeg(args.output, use_docker=args.docker)
     sha256 = hashlib.file_digest(args.output.open("rb"), "sha256").hexdigest()
     boundary_checks = verify_marker_boundaries(args.output)
     vstream = next(s for s in probe["streams"] if s["codec_type"] == "video")
