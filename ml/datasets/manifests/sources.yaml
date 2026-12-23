@@ -137,12 +137,27 @@ potential_upstream_candidates:
     sha256: null
     local_available: false
     license_dataset: "CC BY 4.0"
+    attribution: "NVIDIA PhysicalAI-SmartSpaces"
     permissions:
       retrieve: true
       evaluate: false
       redistribute: false
       train: false
-    restrictions: "Pending selection of held-out cameras/rooms distinct from Warehouse_026/Camera_0000 for K.1 test split."
+    class_coverage: "humans, forklifts, pallet trucks, AMRs (per README.md); static pallet coverage unverified in upstream ground_truth.json"
+    candidate_rooms:
+      disjoint_with_gt_proposed_train_or_val:
+        - "MTMC_Tracking_2026/val/Warehouse_020 (16 cameras, ground_truth.json present)"
+        - "MTMC_Tracking_2026/val/Warehouse_021 (16 cameras, ground_truth.json present)"
+        - "MTMC_Tracking_2026/val/Warehouse_022 (4 cameras, ground_truth.json present)"
+        - "MTMC_Tracking_2026/train/Warehouse_000..019 (20 rooms, ground_truth.json present)"
+      disjoint_unlabeled_proposed_test:
+        - "MTMC_Tracking_2026/test/Warehouse_023 (20 cameras, no ground_truth.json)"
+        - "MTMC_Tracking_2026/test/Warehouse_024 (20 cameras, no ground_truth.json)"
+        - "MTMC_Tracking_2026/test/Warehouse_025 (10 cameras, no ground_truth.json)"
+        - "MTMC_Tracking_2026/test/Warehouse_027 (7 cameras, no ground_truth.json)"
+      non_independent_excluded_from_test:
+        - "MTMC_Tracking_2026/test/Warehouse_026/videos/Camera_0001..0003.mp4 (same facility as grp_smartspaces_026_cam0 in val)"
+    restrictions: "Proposed candidates only (not yet acquired/frozen); Omniverse/Cosmos Transfer synthetic generation with IsaacSim auto-labels; pending lead approval, SHA-256 freeze, and human pallet/zone labeling before K.1 test split or ML.5 training."
     review_status: "pending_ml1_2_review"
 
   - id: "roboflow-universe-logistics"
