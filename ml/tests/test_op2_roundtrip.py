@@ -9,6 +9,7 @@ from uuid import uuid4
 
 import av
 import numpy as np
+import pytest
 
 from backend.app.database.models import Recording
 from backend.app.media.archive import compute_sha256, probe_segment
@@ -18,24 +19,87 @@ from ml.datasets.validation.roundtrip import export_coco_cvat_roundtrip
 from vision.contracts import EventType
 
 
+def _approved_fixtures_provisioned(manifest: dict) -> bool:
+    for f in manifest["fixtures"]:
+        p = Path(f["local_path"])
+        if not p.is_file():
+            return False
+        if f.get("sha256") and compute_sha256(p) != f["sha256"]:
+            return False
+    return True
+
+
 def test_op2_deterministic_manifest_and_roundtrip(tmp_path: Path) -> None:
     manifest_path = Path("tests/fixtures/warehouse/manifest.json")
+    raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not _approved_fixtures_provisioned(raw):
+        pytest.skip("Separately provisioned approved A.3 fixtures with pinned manifest digests not present")
     entries1, sha1 = build_deterministic_corpus_manifest(manifest_path)
     _entries2, sha2 = build_deterministic_corpus_manifest(manifest_path)
     assert sha1 == sha2
     assert len(entries1) >= 2
 
-    raw = json.loads(manifest_path.read_text(encoding="utf-8"))
     samples = []
     for f in raw["fixtures"]:
-        if Path(f["local_path"]).is_file():
-            samples.extend(extract_samples_from_fixture(f, num_samples=5))
+        samples.extend(extract_samples_from_fixture(f, num_samples=5))
 
     report = run_op2_roundtrip(manifest_path, samples, tmp_path / "op2_work")
     assert report.passed is True
     assert report.pushed_objects == report.restored_objects == report.corpus_count
     assert report.checksum_mismatches == 0
     assert report.annotation_samples_exported == report.annotation_samples_reimported == len(samples)
+    assert report.revision_preserved is True
+    assert report.pts_lineage_preserved is True
+
+
+def test_op2_deterministic_manifest_and_roundtrip_generated_corpus(tmp_path: Path) -> None:
+    clips = []
+    samples = []
+    for idx, split in enumerate(("dev", "val")):
+        mp4_path = tmp_path / f"gen_{split}.mp4"
+        with av.open(str(mp4_path), mode="w") as container:
+            stream = container.add_stream("libx264", rate=10)
+            stream.width = 64
+            stream.height = 64
+            stream.pix_fmt = "yuv420p"
+            stream.time_base = Fraction(1, 90000)
+            for i in range(6):
+                arr = np.full((64, 64, 3), fill_value=(20 + idx * 50 + i * 10) % 255, dtype=np.uint8)
+                frame = av.VideoFrame.from_ndarray(arr, format="rgb24")
+                frame.pts = i * 9_000
+                frame.time_base = Fraction(1, 90000)
+                for pkt in stream.encode(frame):
+                    container.mux(pkt)
+            for pkt in stream.encode():
+                container.mux(pkt)
+        sha = compute_sha256(mp4_path)
+        clips.append(
+            {
+                "id": f"gen-fixture-{split}",
+                "recording_group": f"grp_gen_{split}",
+                "footage_kind": "synthetic_timestamp_mechanics",
+                "local_path": mp4_path.as_posix(),
+                "sha256": sha,
+                "split": split,
+                "source_time_origin_utc": "2026-12-18T00:00:00Z",
+            }
+        )
+
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(json.dumps({"fixtures": clips}, indent=2), encoding="utf-8")
+    entries1, sha1 = build_deterministic_corpus_manifest(manifest_path)
+    _entries2, sha2 = build_deterministic_corpus_manifest(manifest_path)
+    assert sha1 == sha2
+    assert len(entries1) == 2
+
+    for f in clips:
+        samples.extend(extract_samples_from_fixture(f, num_samples=4))
+
+    report = run_op2_roundtrip(manifest_path, samples, tmp_path / "op2_work")
+    assert report.passed is True
+    assert report.pushed_objects == report.restored_objects == 2
+    assert report.checksum_mismatches == 0
+    assert report.annotation_samples_exported == report.annotation_samples_reimported == 8
     assert report.revision_preserved is True
     assert report.pts_lineage_preserved is True
 

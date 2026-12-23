@@ -900,9 +900,9 @@ records:
     acceptance: ["DVC pipeline and checksum verification; B.1 fixture provenance"]
     artifacts: ["docs/warehouse/milestones/B.1.md", "docs/warehouse/milestones/B.4.md", "docs/warehouse/milestones/OP.2.md", "ml/datasets/validation/roundtrip.py", "ml/tests/test_op2_roundtrip.py"]
     evidence_commit: "30106b5c3cf1e99e95e88bc26e8105f23e680238"
-    decision_ref: "Spec §19.8, §20.3 (B.1 provenance, B.4 lineage, and local content-addressed DVC-layout + COCO/CVAT roundtrip complete; external DVC remote & live FiftyOne/CVAT tools remain due)"
-    blocker: "dvc CLI/package, fiftyone, and cvat_sdk are not installed in the core .venv and no live DVC remote/FiftyOne/CVAT server is configured on this host"
-    next_action: "Install dvc, fiftyone, and cvat_sdk in an isolated ops environment, configure the DVC remote and FiftyOne/CVAT endpoints, and execute remote push/pull and live annotation roundtrip."
+    decision_ref: "Spec §19.8, §20.3 (B.1 provenance, B.4 lineage, real dvc 3.67.1 push/pull/restore on isolated remote, and nonzero-origin COCO/CVAT JSON roundtrip complete; live FiftyOne/CVAT service & shared remote remain due)"
+    blocker: "fiftyone and cvat_sdk packages and live FiftyOne/CVAT server endpoints are not provisioned on this host"
+    next_action: "Provision FiftyOne/CVAT endpoints (and shared S3/MinIO DVC remote if multi-host) and run live FiftyOne/CVAT import/export."
 
   - id: OP.3
     track: OPS
@@ -1055,9 +1055,9 @@ records:
     acceptance: ["Playable timestamped archive, queue recovery, dataset roundtrip"]
     artifacts: ["docs/warehouse/milestones/ML.3.md", "docs/warehouse/milestones/OP.2.md", "docs/warehouse/milestones/VL.2.md"]
     evidence_commit: null
-    decision_ref: "Spec §20.5 (local evidence complete: B.1-B.5, ML.3 50-sample fixture audit, OP.2 local content-addressed checksum restore & JSON roundtrip, VL.2 bounded sampler; open: actual DVC remote restore, live FiftyOne/CVAT roundtrip, VL.1.2 runtime smoke; 0 independent real cameras in held-out test split)"
-    blocker: "Actual DVC remote restore, live FiftyOne/CVAT roundtrip, and VL.1.2 Qwen3-VL runtime smoke remain open"
-    next_action: "1) Run VL.1.2 Qwen3-VL isolated Linux/WSL2 smoke and close VL.2; 2) Run actual DVC remote restore and live FiftyOne/CVAT roundtrip to close OP.2; then close S1."
+    decision_ref: "Spec §20.5 (local evidence complete: B.1-B.5, ML.3 50-sample audit, real dvc 3.67.1 isolated push/pull/restore & JSON roundtrip, VL.2 bounded sampler, clean-CI ml/tests enabled; open: live FiftyOne/CVAT roundtrip & VL.1.2 Linux/WSL2 GPU smoke; 0 independent real cameras in held-out test split)"
+    blocker: "Live FiftyOne/CVAT service roundtrip and VL.1.2 Qwen3-VL isolated Linux/WSL2 GPU smoke remain open"
+    next_action: "1) Provision Linux/WSL2 GPU + Qwen3-VL weights for VL.1.2 smoke and close VL.2; 2) Provision live FiftyOne/CVAT endpoints for OP.2 roundtrip; then close S1."
 
   - id: S2
     track: GATE
