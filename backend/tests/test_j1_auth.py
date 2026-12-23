@@ -515,6 +515,8 @@ def test_j1_bootstrap_login_csrf_rate_limit_and_camera_isolation(
             op_client.cookies.clear()
 
             assert op_client.post(f"/api/v1/sources/{ids['cam_b_id']}/sessions", json={}, headers=inv_headers).status_code == 403
+            assert op_client.post(f"/api/v1/sessions/{live_sid}/grant", headers=inv_headers).status_code == 403
+            assert op_client.post(f"/api/v1/sessions/{live_sid}/grant").status_code == 401
             assert op_client.get(f"/api/v1/evidence/{ids['evid_b_id']}/file", headers=inv_headers).status_code == 200
             assert op_client.get(f"/api/v1/evidence/{ids['evid_a_id']}/file", headers=inv_headers).status_code == 403
 

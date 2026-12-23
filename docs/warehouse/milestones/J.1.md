@@ -106,7 +106,15 @@ All API tests ran against isolated disposable databases (`tmp_path` / `.models/w
   5. UI `Sign out` (`POST /api/v1/auth/logout` -> `200`) returns to the Sign-In gate and subsequent `GET /api/v1/sources` returns `401 Unauthorized`.
   6. Second login in same browser context (`POST /api/v1/auth/login` `200`, `GET /api/v1/auth/me` `200`) -> `/monitor` -> `POST /api/v1/sources/*/sessions` `202` -> `WS /api/v1/sessions/*/live` receives `status` (`ws_first_msg=status`) -> `POST /api/v1/sessions/*/media` `200` (`LIVE_SESSION_OK`).
 
-### 4.3 LiveKit Verification
+### 4.3 WebSocket & WebRTC / LiveKit Verification
 
-- `POST /api/v1/sessions/{id}/grant` returned `200 OK` with `grant_enabled=true` and principal-bound identity.
-- **Outstanding / Unexercised Check:** Live WebRTC SFU room publish/subscribe in the browser was not exercised because `frameflux-livekit-1` is `Exited (255)` and `http://127.0.0.1:7880` timed out. PR #15 remains in **draft** status while this live SFU smoke check is open.
+- **WebSocket (`WS /api/v1/sessions/{session_id}/live`):**
+  - **API (`test_j1_auth.py`):** Verified `4401` before session lookup for unauthenticated callers, `4403` for unauthorized cross-camera callers, active camera-grant revocation (`4403`) and active session revocation (`4401`) within `ws_reauth_interval_s`, and uninterrupted second-viewer continuity.
+  - **Browser (`smoke_browser.mjs`):** Verified `WS /api/v1/sessions/*/live` handshake + first `status` message after logout → re-login in the same browser context (`LIVE_SESSION_OK: ws_first_msg=status media=200`).
+- **WebRTC / LiveKit (`frameflux-livekit-1`, `livekit/livekit-server:v1.8`):**
+  - **Grant & Permission Boundary:** `POST /api/v1/sessions/{id}/grant` returned `200 OK` (`grant_enabled=true`, principal-bound identity) for authorized admin/operator, `403 Forbidden` for `investigator`, and `401 Unauthorized` for anonymous callers (`test_j1_auth.py`).
+  - **SFU Room & Publish Observed:** With `frameflux-livekit-1` running (`127.0.0.1:7880` HTTP `200`, `LIVEKIT_NODE_IP=172.25.128.1`), browser `livekit-client@2.26.3` connected (`connectionType: "udp"`) and published a `1280x720` `video/VP8` track (`mediaTrack published`).
+  - **Subscriber Media Block (Draft PR):** Python `livekit==1.3.0` worker joined the room (`CanSubscribe: true`), but `libwebrtc` failed to send UDP STUN/media packets to the Docker Desktop WSL2 endpoint (`UDP send of 332 bytes to host 172.25.128.x:7882 failed with error 10051` / `Failed to send STUN ping err=-1`), leaving `received_frames=0` and `completed_frames=0`. On `LIVEKIT_NODE_IP=127.0.0.1`, Docker Desktop NAT dropped ICE (`connectionType: "unknown"` -> `removing participant without connection`). PR #15 remains in **draft** status until subscriber WebRTC media receipt is verified on a Linux/Compose host or reachable ICE network.
+
+### 4.4 Schema Merge Order
+- Single Alembic head `j1a2b3c4d5e6` sits cleanly on `e4a2b9d1c603` (`E.4`), with `origin/dev` (`0aa54bc`, including `D.1–D.4` and `I.1`) already merged into `work/warehouse-j1`. Any subsequent `E`/`F`/`I` migrations should branch from `j1a2b3c4d5e6` (or merge cleanly via `alembic merge heads` if developed concurrently).
