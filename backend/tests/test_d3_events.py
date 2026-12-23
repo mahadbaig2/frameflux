@@ -319,8 +319,9 @@ def test_event_to_recording_segment_bounds_gaps_and_live_epoch_mismatch(tmp_path
 
     from backend.app.media import playback as playback_mod
     from backend.app.media.archive import probe_segment
+    from scripts.generate_timestamp_marker import ensure_timestamp_marker
 
-    marker_path = Path(".models/warehouse/timestamp_marker.mp4")
+    marker_path = ensure_timestamp_marker(Path(".models/warehouse/timestamp_marker.mp4"))
     assert marker_path.exists(), "timestamp_marker.mp4 fixture required"
 
     stream_id = uuid4()
