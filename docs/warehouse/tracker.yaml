@@ -431,7 +431,7 @@ records:
     depends_on: [A.3, OP.9]
     optional_depends_on: []
     owner: engineering
-    status: passed
+    status: in_progress
     acceptance: ["Workstation component inventory and API contract alignment"]
     artifacts: ["docs/warehouse/milestones/I.1.md"]
     evidence_commit: "0aa54bcf83417ab68e48a26625926070f7ae4131"
