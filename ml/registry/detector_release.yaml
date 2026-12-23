@@ -1,0 +1,65 @@
+schema_version: 1
+milestone: "OP.3"
+release_id: "frameflux-detector-baseline-v1"
+updated_at: "2026-12-23T17:10:00+05:00"
+evidence_scope: "dev_and_val_only_no_held_out_test_cameras"
+
+champion:
+  model_id: "mobilenet-ssd"
+  version: "caffe-52eed8be8052"
+  adapter: "vision.detection.adapters:MobileNetSSDAdapter"
+  runtime: "opencv-python==4.12.0.88 (DNN Caffe CPU)"
+  license: "MIT (chuanqi305/MobileNet-SSD)"
+  artifacts:
+    config:
+      path: ".models/deploy.prototxt"
+      sha256: "2d180f723b3109e21f8287f6b3c691390d07b60eed998327cd3259ffa0e50608"
+    weights:
+      path: ".models/mobilenet_iter_73000.caffemodel"
+      sha256: "52eed8be80522c152a17fb56740de705b79881bde1a167e0e747310523685fc7"
+  preprocessing: "BGR 300x300 resize, scale=1/127.5, mean=(127.5, 127.5, 127.5)"
+  supported_classes: ["person", "car", "bus", "motorbike", "bicycle", "aeroplane", "bird", "boat", "bottle", "cat", "chair", "cow", "diningtable", "dog", "horse", "pottedplant", "sheep", "sofa", "train", "tvmonitor"]
+  unsupported_warehouse_classes: ["forklift", "pallet", "pallet_truck", "box", "container", "stillage", "truck", "van", "trolley"]
+  metrics_ref: "reports/C.3/c3_detector_compare.json"
+  metrics_summary:
+    input_dimensions: "1920x1080"
+    detector_p50_ms: 86.71
+    detector_p95_ms: 125.219
+    vision_process_10frame_fps: 8.471
+  approval_status: "approved_cpu_baseline_non_warehouse_classes_only"
+  rollback_target: "mobilenet-ssd@caffe-52eed8be8052"
+
+opt_in_candidate:
+  model_id: "roboflow:rfdetr-nano"
+  version: "roboflow-1.10.2:coco/38:5362b72bfb9f"
+  adapter: "vision.detection.roboflow:RoboflowInferenceAdapter"
+  runtime: "roboflow/roboflow-inference-server-cpu:1.10.2@sha256:e39d2f1bc5d155a63cf1f4cdd7d2a201b11276bbe7ddc88510c9d861bc708684"
+  license: "Apache-2.0 (roboflow/inference core + roboflow/rf-detr Nano)"
+  artifacts:
+    weights_cache_blob:
+      model_package_id: "5362b72bfb9f01d2e0b8cba2048d932c"
+      sha256: "479d018567c73d71db16690379d68567b0a70428769020a05481ef96fb595f8d"
+  preprocessing: "Full-frame JPEG (1920x1080) -> server-side 384x384 resize; center-xywh -> xyxy_px"
+  supported_classes: ["COCO 80 classes mapped via ml/configs/taxonomy.yaml (person, truck, etc.)"]
+  unsupported_warehouse_classes: ["forklift", "pallet", "pallet_truck", "container", "stillage"]
+  metrics_ref: "reports/C.3/c3_detector_compare.json"
+  metrics_summary:
+    input_dimensions: "1920x1080"
+    detector_p50_ms: 268.3
+    detector_p95_ms: 356.563
+    server_p50_ms: 233.441
+    vision_process_10frame_fps: 3.269
+  approval_status: "opt_in_service_candidate_pending_ml5_warehouse_finetune"
+  rollback_target: "mobilenet-ssd@caffe-52eed8be8052"
+
+quarantined_benchmark_only:
+  model_id: "warehouse-loco"
+  version: "loco-3760e6c7dac8"
+  adapter: "vision.detection.warehouse:WarehouseDetector"
+  runtime: "onnxruntime==1.32.0 (CPUExecutionProvider)"
+  license: "AGPL-3.0"
+  artifacts:
+    weights:
+      path: ".models/warehouse/loco.onnx"
+      sha256: "3760e6c7dac8016e6bbf3038487281282380d72f22660fc58a5b42329d4370f8"
+  approval_status: "benchmark_only_quarantined_for_commercial_distribution"

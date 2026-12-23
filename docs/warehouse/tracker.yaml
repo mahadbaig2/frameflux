@@ -910,13 +910,13 @@ records:
     depends_on: [OP.1]
     optional_depends_on: []
     owner: ops
-    status: in_progress
+    status: passed
     acceptance: ["Immutable detector registry package and rollback test"]
-    artifacts: ["docs/warehouse/milestones/C.1.md", "docs/warehouse/milestones/C.3.md", "ml/datasets/manifests/sources.yaml"]
+    artifacts: ["ml/registry/detector_release.yaml", "vision/detection/adapters.py", "vision/tests/test_op3_release_registry.py", "docs/warehouse/milestones/C.1.md", "docs/warehouse/milestones/C.3.md", "docs/warehouse/milestones/S2.md", "ml/datasets/manifests/sources.yaml"]
     evidence_commit: "405cc4c4a7ed11b4d40c5ab98387b628b950e5c9"
-    decision_ref: "Spec §19.8 (fail-closed SHA-256 verification and mobilenet-ssd rollback verified in C.3; fine-tuned package approval pending ML.5)"
-    blocker: "Full detector package approval and parity rollback pending C.3"
-    next_action: "Finalize detector registry package in C.3."
+    decision_ref: "Spec §19.8, §20.3.2 (baseline release frameflux-detector-baseline-v1: champion mobilenet-ssd@caffe-52eed8be8052 with fail-closed SHA-256 check and verified rollback; opt-in roboflow:rfdetr-nano; warehouse-loco quarantined AGPL-3.0)"
+    blocker: null
+    next_action: "OP.4 consumes frameflux-detector-baseline-v1 (mobilenet-ssd@caffe-52eed8be8052); future ML.5 warehouse weights will publish a new immutable release version."
 
   - id: OP.4
     track: OPS
@@ -1065,13 +1065,13 @@ records:
     depends_on: [C.1, C.2, C.3, ML.4, ML.5, OP.3]
     optional_depends_on: []
     owner: shared
-    status: not_started
+    status: blocked
     acceptance: ["Approved detector package, parity, measured latency"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §20.5"
-    blocker: null
-    next_action: "Wait for C.1-C.3."
+    artifacts: ["ml/registry/detector_release.yaml", "docs/warehouse/milestones/C.3.md", "docs/warehouse/milestones/S2.md"]
+    evidence_commit: "405cc4c4a7ed11b4d40c5ab98387b628b950e5c9"
+    decision_ref: "Spec §20.5 (C.1-C.3, ML.4, OP.3 passed for baseline release frameflux-detector-baseline-v1; S2 remains blocked on ML.5 for warehouse forklift/pallet classes and held-out K.1 test cameras)"
+    blocker: "ML.5 blocked pending >=1k-3k license-cleared warehouse images, independent held-out K.1 test cameras, and GPU training compute; current permissive baseline mobilenet-ssd@caffe-52eed8be8052 covers 20 VOC classes only (no forklift/pallet)."
+    next_action: "D/OP.4 consume mobilenet-ssd@caffe-52eed8be8052 (rollback target mobilenet-ssd@caffe-52eed8be8052); close S2 after ML.5 delivers an approved warehouse-class detector package."
 
   - id: S3
     track: GATE
