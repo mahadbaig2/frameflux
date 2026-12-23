@@ -431,13 +431,13 @@ records:
     depends_on: [A.3, OP.9]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: in_progress
     acceptance: ["Workstation component inventory and API contract alignment"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §20.1"
-    blocker: null
-    next_action: "Wait for S0."
+    artifacts: ["docs/warehouse/milestones/I.1.md"]
+    evidence_commit: "0aa54bcf83417ab68e48a26625926070f7ae4131"
+    decision_ref: "Spec §13, §20.1 (PR #12 merge 0aa54bc; docs-only workstation inventory, Stitch projects/7178819928023188603 17-screen mapping, API/J.1 contract audit, and Q-I1-01..06 recorded; OP.9 feedback queue remains not_started)"
+    blocker: "Linked OP.9 (access-controlled feedback annotation queue) remains not_started; 6 contract questions (Q-I1-01..06) deferred to F.1/F.3/F.4/F.5/G.2/J.1/I.3"
+    next_action: "Keep Stitch MCP references and Q-I1-01..06 current; start I.2 only after F.5 delivers real-footage search and playable evidence."
 
   - id: I.2
     track: SYS
