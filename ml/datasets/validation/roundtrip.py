@@ -11,6 +11,19 @@ from typing import Any
 
 from backend.app.media.archive import compute_sha256
 from ml.datasets.preprocessing.extract import ExtractedSample
+from vision.contracts import EventType
+
+ML6_TRAJECTORY_EVENT_LABELS: tuple[str, ...] = (
+    EventType.OBJECT_APPEARED.value,
+    EventType.OBJECT_VISIBILITY_LOST.value,
+    EventType.OBJECT_ENTERED_ZONE.value,
+    EventType.OBJECT_EXITED_ZONE.value,
+    EventType.OBJECT_CROSSED_LINE.value,
+    EventType.OBJECT_COUNT_CHANGED.value,
+    EventType.OBJECT_STATIONARY.value,
+    EventType.OBJECT_MOVEMENT_RESUMED.value,
+    EventType.SCENE_ACTIVITY_CHANGED.value,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +51,7 @@ class RoundtripReport:
     annotation_samples_exported: int
     annotation_samples_reimported: int
     revision_preserved: bool
+    pts_lineage_preserved: bool
     passed: bool
 
 
@@ -131,6 +145,9 @@ def export_coco_cvat_roundtrip(
                     "recording_id": s.recording_id,
                     "source_sha256": s.source_sha256,
                     "source_pts_us": s.source_pts_us,
+                    "recording_offset_us": s.recording_offset_us,
+                    "origin_pts_us": s.origin_pts_us,
+                    "playback_ref": s.playback_ref,
                     "capture_at_utc": s.capture_at_utc,
                     "clock_quality": s.clock_quality,
                     "clock_basis": s.clock_basis,
@@ -148,21 +165,45 @@ def export_coco_cvat_roundtrip(
             annotations.append({"id": len(annotations) + 1, "image_id": idx, **ann})
 
     coco_payload: dict[str, Any] = {
-        "info": {"description": "FrameFlux OP.2 / ML.3 COCO + CVAT Roundtrip", "version": "1.0"},
+        "info": {
+            "description": "FrameFlux OP.2 / ML.3 COCO + CVAT Roundtrip",
+            "version": "1.1",
+            "ml6_event_labels": list(ML6_TRAJECTORY_EVENT_LABELS),
+        },
         "images": images,
         "annotations": annotations,
-        "categories": [{"id": 0, "name": "forklift"}, {"id": 1, "name": "pallet"}],
+        "categories": [
+            {"id": 0, "name": "forklift"},
+            {"id": 1, "name": "pallet"},
+            {"id": 2, "name": "pallet_truck"},
+            {"id": 3, "name": "box"},
+            {"id": 4, "name": "container"},
+            {"id": 5, "name": "stillage"},
+            {"id": 6, "name": "person"},
+            {"id": 7, "name": "truck"},
+            {"id": 8, "name": "van"},
+            {"id": 9, "name": "trolley"},
+        ],
     }
     coco_file = export_dir / "annotations_coco_cvat.json"
     coco_file.write_text(json.dumps(coco_payload, sort_keys=True, indent=2), encoding="utf-8")
 
     reimported = json.loads(coco_file.read_text(encoding="utf-8"))
-    orig_revs = [s.revision_id for s in samples]
-    reimp_revs = [img["frameflux_lineage"]["revision_id"] for img in reimported["images"]]
-    orig_pts = [s.source_pts_us for s in samples]
-    reimp_pts = [img["frameflux_lineage"]["source_pts_us"] for img in reimported["images"]]
-    rev_ok = (orig_revs == reimp_revs) and (orig_pts == reimp_pts)
-    return len(images), len(reimported["images"]), rev_ok
+    reimp_lins = [img["frameflux_lineage"] for img in reimported["images"]]
+    rev_and_id_ok = (
+        [s.revision_id for s in samples] == [lin["revision_id"] for lin in reimp_lins]
+        and [s.recording_id for s in samples] == [lin["recording_id"] for lin in reimp_lins]
+    )
+    pts_ok = (
+        [s.source_pts_us for s in samples] == [lin["source_pts_us"] for lin in reimp_lins]
+        and [s.recording_offset_us for s in samples] == [lin["recording_offset_us"] for lin in reimp_lins]
+        and [s.origin_pts_us for s in samples] == [lin["origin_pts_us"] for lin in reimp_lins]
+        and all(
+            lin["source_pts_us"] == lin["origin_pts_us"] + lin["recording_offset_us"]
+            for lin in reimp_lins
+        )
+    )
+    return len(images), len(reimported["images"]), (rev_and_id_ok and pts_ok)
 
 
 def run_op2_roundtrip(
@@ -189,5 +230,6 @@ def run_op2_roundtrip(
         annotation_samples_exported=exp_n,
         annotation_samples_reimported=reimp_n,
         revision_preserved=rev_ok,
+        pts_lineage_preserved=rev_ok,
         passed=(len(entries) > 0 and mismatches == 0 and exp_n == reimp_n and rev_ok),
     )
