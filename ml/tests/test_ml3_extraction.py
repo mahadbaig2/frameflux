@@ -2,11 +2,22 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
+from fractions import Fraction
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+from uuid import uuid4
 
+import av
+import numpy as np
+
+from backend.app.database.models import Recording
+from backend.app.media.archive import compute_sha256, probe_segment
+from backend.app.media.timestamps import decode_frame_at_offset
 from ml.datasets.preprocessing import (
     audit_extracted_samples,
     extract_samples_from_fixture,
+    extract_samples_from_recording,
 )
 
 
@@ -49,3 +60,60 @@ def test_ml3_audit_flags_invalid_records() -> None:
     assert audit.passed is False
     assert audit.invalid_count == 1
     assert audit.invalid_samples[0]["sample_id"] == "bad-001"
+
+
+def test_ml3_nonzero_origin_pts_distinct_offset_and_playback_ref(tmp_path: Path) -> None:
+    mp4_path = tmp_path / "nonzero_ml3.mp4"
+    origin_ticks = 450_000  # 5.0s at 90kHz -> origin_pts_us = 5_000_000
+    step_ticks = 9_000
+    with av.open(str(mp4_path), mode="w") as container:
+        stream = container.add_stream("libx264", rate=10)
+        stream.width = 64
+        stream.height = 64
+        stream.pix_fmt = "yuv420p"
+        stream.time_base = Fraction(1, 90000)
+        for i in range(12):
+            arr = np.full((64, 64, 3), fill_value=15 + i * 15, dtype=np.uint8)
+            frame = av.VideoFrame.from_ndarray(arr, format="rgb24")
+            frame.pts = origin_ticks + i * step_ticks
+            frame.time_base = Fraction(1, 90000)
+            for pkt in stream.encode(frame):
+                container.mux(pkt)
+        for pkt in stream.encode():
+            container.mux(pkt)
+
+    probe = probe_segment(mp4_path)
+    assert probe.origin_pts_us > 0
+    t0 = datetime(2026, 12, 18, 0, 0, 0, tzinfo=UTC)
+    rec = Recording(
+        id=str(uuid4()),
+        source_id="src-ml3-nonzero",
+        epoch_id="ep-ml3-nonzero",
+        storage_key=mp4_path.as_posix(),
+        capture_start=t0,
+        capture_end=t0 + timedelta(microseconds=probe.duration_us),
+        origin_pts_us=probe.origin_pts_us,
+        duration_us=probe.duration_us,
+        clock_quality="declared_file_origin",
+        codec=probe.codec,
+        width=probe.width,
+        height=probe.height,
+        fps=probe.fps,
+        byte_size=probe.byte_size,
+        sha256=compute_sha256(mp4_path),
+        status="ready",
+    )
+    samples = extract_samples_from_recording(rec, mp4_path, num_samples=6)
+    assert len(samples) == 6
+    for s in samples:
+        assert s.origin_pts_us == rec.origin_pts_us
+        assert s.source_pts_us == s.origin_pts_us + s.recording_offset_us
+        assert s.source_pts_us != s.recording_offset_us
+        assert s.playback_ref == f"/api/v1/recordings/{rec.id}/frame?offset_us={s.recording_offset_us}"
+        parsed_offset = int(parse_qs(urlparse(s.playback_ref).query)["offset_us"][0])
+        match = decode_frame_at_offset(mp4_path, parsed_offset, origin_pts_us=s.origin_pts_us)
+        assert match.actual_offset_us == s.recording_offset_us
+
+    audit = audit_extracted_samples(samples, sample_size=6)
+    assert audit.passed is True
+    assert audit.max_timestamp_error_us == 0

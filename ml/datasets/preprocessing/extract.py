@@ -35,6 +35,9 @@ class ExtractedSample:
     recording_id: str
     source_sha256: str
     source_pts_us: int
+    recording_offset_us: int
+    origin_pts_us: int
+    playback_ref: str
     capture_at_utc: str
     clock_quality: str
     clock_basis: str
@@ -106,6 +109,7 @@ def extract_samples_from_recording(
         target_us = min(dur_us - 1, round(i * step_us))
         match = decode_frame_at_offset(media_path, target_us, origin_pts_us=recording.origin_pts_us)
         actual_us = max(0, min(dur_us, match.actual_offset_us))
+        raw_pts_us = recording.origin_pts_us + actual_us
         cap_res = recording_offset_to_capture_at(recording, actual_us)
         half_win = clip_window_us // 2
         clip_start = max(0, actual_us - half_win)
@@ -118,7 +122,10 @@ def extract_samples_from_recording(
                 source_id=recording.source_id,
                 recording_id=recording.id,
                 source_sha256=sha256,
-                source_pts_us=actual_us,
+                source_pts_us=raw_pts_us,
+                recording_offset_us=actual_us,
+                origin_pts_us=recording.origin_pts_us,
+                playback_ref=f"/api/v1/recordings/{recording.id}/frame?offset_us={actual_us}",
                 capture_at_utc=cap_res.capture_at.isoformat(),
                 clock_quality=cap_res.clock_quality,
                 clock_basis=cap_res.clock_basis,
@@ -241,12 +248,14 @@ def audit_extracted_samples(
             reason = "missing_lineage_or_revision"
         elif s.clock_basis != clock_basis_label(s.clock_quality):
             reason = "clock_basis_mismatch"
+        elif s.source_pts_us != s.origin_pts_us + s.recording_offset_us:
+            reason = "pts_origin_offset_mismatch"
         else:
             p = Path(s.media_path)
             if not p.is_file():
                 reason = f"missing_media:{s.media_path}"
             else:
-                match = decode_frame_at_offset(p, s.source_pts_us)
+                match = decode_frame_at_offset(p, s.recording_offset_us, origin_pts_us=s.origin_pts_us)
                 err_us = abs(match.offset_error_us)
                 max_err = max(max_err, err_us)
                 if err_us > frame_tolerance_us:

@@ -797,13 +797,13 @@ records:
     depends_on: [VL.1, B.3]
     optional_depends_on: []
     owner: vlm
-    status: passed
+    status: in_progress
     acceptance: ["4-16 frame sampler with PTS/UTC mapping and discontinuity tests"]
     artifacts: ["docs/warehouse/milestones/VL.2.md", "vision/sampling/clip_sampler.py", "vision/tests/test_vl2_sampler.py"]
     evidence_commit: null
-    decision_ref: "Spec §19.6 (sampler implementation & discontinuity tests passed; VL.1.2 Qwen3-VL isolated Linux/WSL2 runtime smoke remains in_progress)"
-    blocker: null
-    next_action: "Integrate with VL.1.2 Qwen3-VL runtime smoke when Linux/WSL2 GPU environment is run."
+    decision_ref: "Spec §19.6 (bounded two-pass sampler, distinct source_pts_us/recording_offset_us, playback_ref, and discontinuity/missing-PTS tests complete locally; reconciled in_progress until VL.1.2 runtime smoke completes)"
+    blocker: "Upstream dependency VL.1 (VL.1.2 Qwen3-VL isolated Linux/WSL2 runtime smoke) remains in_progress"
+    next_action: "Complete VL.1.2 isolated Linux/WSL2 smoke and integrate with VL.2 sampler to close VL.2."
 
   - id: VL.3
     track: VL
@@ -1055,9 +1055,9 @@ records:
     acceptance: ["Playable timestamped archive, queue recovery, dataset roundtrip"]
     artifacts: ["docs/warehouse/milestones/ML.3.md", "docs/warehouse/milestones/OP.2.md", "docs/warehouse/milestones/VL.2.md"]
     evidence_commit: null
-    decision_ref: "Spec §20.5 (B.1-B.5, ML.3, VL.2, and local OP.2 roundtrip passed; remains open for VL.1.2 runtime smoke and external OP.2 DVC/FiftyOne/CVAT verification; 0 independent real cameras in held-out test split)"
-    blocker: "VL.1.2 Qwen3-VL isolated Linux/WSL2 smoke and external OP.2 DVC/FiftyOne/CVAT roundtrip remain in_progress"
-    next_action: "1) Run VL.1.2 Qwen3-VL isolated Linux/WSL2 smoke; 2) Run external DVC remote push/pull and live FiftyOne/CVAT roundtrip for OP.2; then close S1."
+    decision_ref: "Spec §20.5 (local evidence complete: B.1-B.5, ML.3 50-sample fixture audit, OP.2 local content-addressed checksum restore & JSON roundtrip, VL.2 bounded sampler; open: actual DVC remote restore, live FiftyOne/CVAT roundtrip, VL.1.2 runtime smoke; 0 independent real cameras in held-out test split)"
+    blocker: "Actual DVC remote restore, live FiftyOne/CVAT roundtrip, and VL.1.2 Qwen3-VL runtime smoke remain open"
+    next_action: "1) Run VL.1.2 Qwen3-VL isolated Linux/WSL2 smoke and close VL.2; 2) Run actual DVC remote restore and live FiftyOne/CVAT roundtrip to close OP.2; then close S1."
 
   - id: S2
     track: GATE

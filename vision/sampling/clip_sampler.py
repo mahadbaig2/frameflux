@@ -58,6 +58,7 @@ class SampledFrame:
     width: int
     height: int
     source_pts_us: int | None
+    recording_offset_us: int | None
     capture_at_utc: datetime | None
     clock_quality: str
     clock_basis: str
@@ -65,7 +66,7 @@ class SampledFrame:
     rotation_applied_deg: Literal[0, 90, 180, 270]
     crop_transform: tuple[float, float, float, float] | None
     recording_id: str
-    playback_ref: str
+    playback_ref: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,10 +157,12 @@ def sample_clip_frames(
     cq = recording.clock_quality or "unknown"
     cb = clock_basis_label(cq)
 
-    raw_items: list[tuple[int, int | None, np.ndarray, Literal[0, 90, 180, 270]]] = []
+    # Pass 1: Lightweight metadata & discontinuity scan without materializing RGB arrays.
+    # Tuple fields: (orig_frame_idx, recording_offset_us, source_pts_us, rotation_deg)
+    candidates: list[tuple[int, int | None, int | None, Literal[0, 90, 180, 270]]] = []
     discontinuities: list[DiscontinuityRecord] = []
     missing_frames = 0
-    prev_pts_us: int | None = None
+    prev_offset_us: int | None = None
 
     with open_fn(str(media_path)) as container:
         streams = getattr(container.streams, "video", [])
@@ -175,32 +178,30 @@ def sample_clip_frames(
                 continue
             tb = getattr(frame, "time_base", None) or stream_tb
             if frame.pts is not None and tb is not None:
-                pts_us = round(Fraction(frame.pts) * Fraction(tb) * 1_000_000) - recording.origin_pts_us
-                if pts_us < request.start_offset_us:
+                raw_pts_us = round(Fraction(frame.pts) * Fraction(tb) * 1_000_000)
+                offset_us = raw_pts_us - recording.origin_pts_us
+                if offset_us < request.start_offset_us:
                     continue
-                if pts_us >= request.end_offset_us:
+                if offset_us >= request.end_offset_us:
                     break
-                if prev_pts_us is not None:
-                    if pts_us < prev_pts_us:
+                if prev_offset_us is not None:
+                    if offset_us < prev_offset_us:
                         discontinuities.append(
-                            DiscontinuityRecord(idx, prev_pts_us, pts_us, "backward_pts")
+                            DiscontinuityRecord(idx, prev_offset_us, offset_us, "backward_pts")
                         )
-                    elif (pts_us - prev_pts_us) > discontinuity_gap_us:
+                    elif (offset_us - prev_offset_us) > discontinuity_gap_us:
                         discontinuities.append(
-                            DiscontinuityRecord(idx, prev_pts_us, pts_us, "pts_jump")
+                            DiscontinuityRecord(idx, prev_offset_us, offset_us, "pts_jump")
                         )
-                prev_pts_us = pts_us
+                prev_offset_us = offset_us
             else:
-                pts_us = None  # Preserve unresolved timestamp explicitly!
+                raw_pts_us = None
+                offset_us = None  # Preserve unresolved timestamp explicitly!
 
             rot = _norm_rot(getattr(frame, "rotation", None)) or stream_rot
-            rgb = frame.to_ndarray(format="rgb24")
-            if rot != 0:
-                rgb = rotate_frame(rgb, rot)
-            rgb = _apply_norm_crop(rgb, request.crop_transform)
-            raw_items.append((idx, pts_us, rgb, rot))
+            candidates.append((idx, offset_us, raw_pts_us, rot))
 
-    if not raw_items:
+    if not candidates:
         return ClipSampleResult(
             recording_id=recording.id,
             frames=[],
@@ -211,53 +212,78 @@ def sample_clip_frames(
         )
 
     chosen_indices = _select_indices(
-        [(i, p) for i, p, _, _ in raw_items],
+        [(i, off) for i, off, _, _ in candidates],
         request.max_frames,
         request.sampling_policy,
         request.event_offsets_us,
     )
+    chosen_meta_by_orig_idx = {candidates[pos][0]: candidates[pos] for pos in chosen_indices}
+    max_target_idx = max(chosen_meta_by_orig_idx)
 
     per_frame_budget = max(1, request.max_pixels // max(1, len(chosen_indices)))
     sampled: list[SampledFrame] = []
     total_pixels = 0
-    truncated_by_budget = len(raw_items) > len(chosen_indices)
+    truncated_by_budget = len(candidates) > len(chosen_indices)
 
-    for pos in chosen_indices:
-        orig_idx, pts_us, rgb, rot = raw_items[pos]
-        h, w = rgb.shape[:2]
-        if w * h > per_frame_budget:
-            scale = (per_frame_budget / float(w * h)) ** 0.5
-            nw = max(1, int(w * scale))
-            nh = max(1, int(h * scale))
-            rgb = cv2.resize(rgb, (nw, nh), interpolation=cv2.INTER_AREA)
+    # Pass 2: Materialize RGB arrays ONLY for the selected frame indices within budget.
+    with open_fn(str(media_path)) as container:
+        streams = getattr(container.streams, "video", [])
+        if not streams:
+            raise ValueError(f"No video stream in {media_path}")
+        stream = streams[0]
+
+        for idx, frame in enumerate(container.decode(stream)):
+            if idx > max_target_idx:
+                break
+            meta = chosen_meta_by_orig_idx.get(idx)
+            if meta is None or frame is None:
+                continue
+
+            orig_idx, offset_us, raw_pts_us, rot = meta
+            rgb = frame.to_ndarray(format="rgb24")
+            if rot != 0:
+                rgb = rotate_frame(rgb, rot)
+            rgb = _apply_norm_crop(rgb, request.crop_transform)
+
             h, w = rgb.shape[:2]
-            truncated_by_budget = True
+            if w * h > per_frame_budget:
+                scale = (per_frame_budget / float(w * h)) ** 0.5
+                nw = max(1, int(w * scale))
+                nh = max(1, int(h * scale))
+                rgb = cv2.resize(rgb, (nw, nh), interpolation=cv2.INTER_AREA)
+                h, w = rgb.shape[:2]
+                truncated_by_budget = True
 
-        if total_pixels + (w * h) > request.max_pixels and sampled:
-            truncated_by_budget = True
-            break
+            if total_pixels + (w * h) > request.max_pixels and sampled:
+                truncated_by_budget = True
+                break
 
-        total_pixels += w * h
-        unresolved = pts_us is None
-        cap_utc = None if unresolved else (start_utc + timedelta(microseconds=max(0, pts_us)))
-        offset_q = f"?offset_us={pts_us}" if pts_us is not None else ""
-        sampled.append(
-            SampledFrame(
-                frame_index=orig_idx,
-                rgb=rgb,
-                width=w,
-                height=h,
-                source_pts_us=pts_us,
-                capture_at_utc=cap_utc,
-                clock_quality=cq,
-                clock_basis=cb,
-                unresolved_timestamp=unresolved,
-                rotation_applied_deg=rot,
-                crop_transform=request.crop_transform,
-                recording_id=recording.id,
-                playback_ref=f"/api/v1/recordings/{recording.id}/frame{offset_q}",
+            total_pixels += w * h
+            unresolved = raw_pts_us is None or offset_us is None
+            cap_utc = None if unresolved else (start_utc + timedelta(microseconds=max(0, offset_us)))
+            playback_ref = (
+                f"/api/v1/recordings/{recording.id}/frame?offset_us={offset_us}"
+                if not unresolved
+                else None
             )
-        )
+            sampled.append(
+                SampledFrame(
+                    frame_index=orig_idx,
+                    rgb=rgb,
+                    width=w,
+                    height=h,
+                    source_pts_us=raw_pts_us,
+                    recording_offset_us=offset_us,
+                    capture_at_utc=cap_utc,
+                    clock_quality=cq,
+                    clock_basis=cb,
+                    unresolved_timestamp=unresolved,
+                    rotation_applied_deg=rot,
+                    crop_transform=request.crop_transform,
+                    recording_id=recording.id,
+                    playback_ref=playback_ref,
+                )
+            )
 
     return ClipSampleResult(
         recording_id=recording.id,
