@@ -41,7 +41,7 @@ jobs:
       - name: Generate synthetic timestamp marker fixture
         run: python scripts/generate_timestamp_marker.py --pyav
       - name: Lint Python
-        run: ruff check vision/ backend/
+        run: ruff check vision/ backend/ ml/
       - name: Run Alembic migrations
         run: alembic upgrade head
       - name: Run pytest

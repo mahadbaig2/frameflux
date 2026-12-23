@@ -10,6 +10,7 @@ from uuid import uuid4
 
 import av
 import numpy as np
+import pytest
 
 from backend.app.database.models import Recording
 from backend.app.media.archive import compute_sha256, probe_segment
@@ -19,15 +20,69 @@ from ml.datasets.preprocessing import (
     extract_samples_from_fixture,
     extract_samples_from_recording,
 )
+from ml.datasets.preprocessing.extract import export_manifest_json
+
+
+def _approved_fixtures_provisioned(manifest: dict) -> bool:
+    for f in manifest["fixtures"]:
+        p = Path(f["local_path"])
+        if not p.is_file():
+            return False
+        if f.get("sha256") and compute_sha256(p) != f["sha256"]:
+            return False
+    return True
+
+
+def _write_test_mp4(path: Path, *, num_frames: int = 12, origin_ticks: int = 0) -> None:
+    step_ticks = 9_000  # 0.1s at 90kHz
+    with av.open(str(path), mode="w") as container:
+        stream = container.add_stream("libx264", rate=10)
+        stream.width = 64
+        stream.height = 64
+        stream.pix_fmt = "yuv420p"
+        stream.time_base = Fraction(1, 90000)
+        for i in range(num_frames):
+            arr = np.full((64, 64, 3), fill_value=(15 + i * 7) % 255, dtype=np.uint8)
+            frame = av.VideoFrame.from_ndarray(arr, format="rgb24")
+            frame.pts = origin_ticks + i * step_ticks
+            frame.time_base = Fraction(1, 90000)
+            for pkt in stream.encode(frame):
+                container.mux(pkt)
+        for pkt in stream.encode():
+            container.mux(pkt)
+
+
+def _recording_for_mp4(mp4_path: Path, *, source_id: str, cq: str = "synthetic_replay") -> Recording:
+    probe = probe_segment(mp4_path)
+    t0 = datetime(2026, 12, 18, 0, 0, 0, tzinfo=UTC)
+    return Recording(
+        id=str(uuid4()),
+        source_id=source_id,
+        epoch_id=f"ep-{source_id}",
+        storage_key=mp4_path.as_posix(),
+        capture_start=t0,
+        capture_end=t0 + timedelta(microseconds=probe.duration_us),
+        origin_pts_us=probe.origin_pts_us,
+        duration_us=probe.duration_us,
+        clock_quality=cq,
+        codec=probe.codec,
+        width=probe.width,
+        height=probe.height,
+        fps=probe.fps,
+        byte_size=probe.byte_size,
+        sha256=compute_sha256(mp4_path),
+        status="ready",
+    )
 
 
 def test_ml3_50_sample_extraction_and_audit_across_approved_fixtures() -> None:
     manifest = json.loads(Path("tests/fixtures/warehouse/manifest.json").read_text(encoding="utf-8"))
+    if not _approved_fixtures_provisioned(manifest):
+        pytest.skip("Separately provisioned approved A.3 fixtures with pinned manifest digests not present")
     samples = []
     # Extract >= 50 diverse samples across all available approved fixtures on disk
     for f in manifest["fixtures"]:
-        if Path(f["local_path"]).is_file():
-            samples.extend(extract_samples_from_fixture(f, num_samples=15))
+        samples.extend(extract_samples_from_fixture(f, num_samples=15))
 
     assert len(samples) >= 50, f"Expected >=50 samples, got {len(samples)}"
     # Verify synthetic fixtures are explicitly marked synthetic=True
@@ -45,10 +100,27 @@ def test_ml3_50_sample_extraction_and_audit_across_approved_fixtures() -> None:
     assert audit.passed is True
 
 
-def test_ml3_audit_flags_invalid_records() -> None:
-    manifest = json.loads(Path("tests/fixtures/warehouse/manifest.json").read_text(encoding="utf-8"))
-    marker = next(f for f in manifest["fixtures"] if f["id"] == "synthetic-timestamp-marker")
-    samples = extract_samples_from_fixture(marker, num_samples=5)
+def test_ml3_50_sample_audit_on_generated_mechanics_clip(tmp_path: Path) -> None:
+    mp4_path = tmp_path / "mechanics_50.mp4"
+    _write_test_mp4(mp4_path, num_frames=55, origin_ticks=0)
+    rec = _recording_for_mp4(mp4_path, source_id="generated-mechanics-50")
+    samples = extract_samples_from_recording(rec, mp4_path, num_samples=50, synthetic=True)
+    assert len(samples) == 50
+    audit = audit_extracted_samples(samples, sample_size=50, seed=42)
+    assert audit.audited_count == 50
+    assert audit.invalid_count == 0
+    assert audit.max_timestamp_error_us <= 100_000
+    assert audit.passed is True
+    out_json = tmp_path / "ml3_manifest.json"
+    export_manifest_json(samples, audit, out_json)
+    assert out_json.is_file()
+
+
+def test_ml3_audit_flags_invalid_records(tmp_path: Path) -> None:
+    mp4_path = tmp_path / "invalid_check.mp4"
+    _write_test_mp4(mp4_path, num_frames=8, origin_ticks=0)
+    rec = _recording_for_mp4(mp4_path, source_id="generated-invalid-check")
+    samples = extract_samples_from_recording(rec, mp4_path, num_samples=5, synthetic=True)
     bad = type(samples[0])(
         **{
             **{k: getattr(samples[0], k) for k in samples[0].__dataclass_fields__},
