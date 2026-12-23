@@ -38,6 +38,8 @@ jobs:
           pip install -r requirements-dev.txt
       - name: Fetch verified baseline assets
         run: python fetch_assets.py
+      - name: Generate synthetic timestamp marker fixture
+        run: python scripts/generate_timestamp_marker.py --pyav
       - name: Lint Python
         run: ruff check vision/ backend/
       - name: Run Alembic migrations
