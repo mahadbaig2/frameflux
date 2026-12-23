@@ -1,7 +1,7 @@
 """Add users, camera_permissions, auth_sessions, audit_logs, and upload_assets for J.1.
 
 Revision ID: j1a2b3c4d5e6
-Revises: e4a2b9d1c603
+Revises: e5f6a7b8c9d0
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from alembic import op
 from backend.app.database.models import AuditLog, AuthSession, CameraPermission, UploadAsset, User
 
 revision = "j1a2b3c4d5e6"
-down_revision = "e4a2b9d1c603"
+down_revision = "e5f6a7b8c9d0"
 branch_labels = None
 depends_on = None
 

@@ -1,8 +1,10 @@
 """Temporal event state machine with confirmation, occlusion bridging, coverage gaps, zones, and lines."""
 from __future__ import annotations
 
+import hashlib
+import json
 import math
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -31,6 +33,15 @@ class TemporalRuleConfig:
     require_prior_outside_for_entry: bool = True
     stationary_window_us: int = 3_000_000
     stationary_max_displacement: float = 0.02
+
+    def canonical_payload(self) -> dict[str, object]:
+        """Return canonical rule configuration payload for reproducible provenance hashing."""
+        return dict(asdict(self))
+
+    def config_hash(self) -> str:
+        """Compute deterministic SHA-256 hash of the temporal rule configuration."""
+        canonical = json.dumps(self.canonical_payload(), sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 TrackLifecycle = Literal["tentative", "visible", "missing", "lost", "interrupted", "discarded"]
@@ -121,6 +132,8 @@ class TemporalEventEngine:
         config: TemporalRuleConfig | None = None,
         zones: list[ZoneConfig] | None = None,
         lines: list[LineConfig] | None = None,
+        tracker_config_hash: str | None = None,
+        detector_release_id: str | None = None,
     ) -> None:
         self.stream_id = stream_id
         self.session_id = session_id
@@ -129,6 +142,8 @@ class TemporalEventEngine:
         self.config = config or TemporalRuleConfig()
         self.zones = zones or []
         self.lines = lines or []
+        self.tracker_config_hash = tracker_config_hash
+        self.detector_release_id = detector_release_id
         self._tracks: dict[str, _TrackState] = {}
         self._last_analyzed_us: int | None = None
         self._occurrence_counter: dict[tuple[str, str], int] = {}
@@ -175,6 +190,8 @@ class TemporalEventEngine:
             rule_revision=self.config.rule_revision,
             model_id=self.model_id,
             model_version=self.model_version,
+            tracker_config_hash=self.tracker_config_hash,
+            detector_release_id=self.detector_release_id,
             geometry_id=geometry_id,
             geometry_name=geometry_name,
             geometry_revision=geometry_revision,

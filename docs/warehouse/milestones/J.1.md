@@ -1,10 +1,10 @@
 # Milestone J.1 — Authentication, RBAC, and Camera-Scoped Access
 
 Status: **Implemented & Verified in Isolated Test Suite (`OP.9` and `J.2–J.4` remain pending before `S9` / LAN exposure)**  
-Starting `origin/dev` SHA: `46a8d8f` (after `A.3` accepted at `6a0dc1f` and `S4` gate closure)  
+Starting `origin/dev` SHA: `191c5b94ce25842232ffefbbe180bd8100aeaac5` (after `OP.4` merged to `dev`)  
 Work branch: `work/warehouse-j1`  
-New Alembic Head: `j1a2b3c4d5e6` (additive on `e4a2b9d1c603`)  
-Evaluation Date: `2026-12-22`
+New Alembic Head: `j1a2b3c4d5e6` (additive on `e5f6a7b8c9d0`)  
+Evaluation Date: `2026-12-23`
 
 > **LAN Readiness Notice:** `J.1` is a prerequisite for LAN access, and the broader secure operations gate (`S9`) remains subject to `J.2–J.4` (TLS reverse proxy, offline Compose hardening, retention/backup, and CI/metrics gates) as well as `OP.9`.
 
@@ -89,11 +89,10 @@ All API tests ran against isolated disposable databases (`tmp_path` / `.models/w
 
 | Check | Command | Exit | Outcome |
 |---|---|---|---|
-| Alembic head & registry | `alembic.exe heads`, `python scripts/validate_warehouse_registry.py` | `0` | `j1a2b3c4d5e6 (head)`, `tracker_records: 84` |
-| PostgreSQL 17 clean + populated migration (`e4a2b9d1c603` -> `j1a2b3c4d5e6`) | Disposable `pgvector/pgvector:pg17` (`frameflux` clean + seeded `video_sources=1` upgraded via `alembic.exe`) | `0` | `PG_CLEAN_UPGRADE_OK`, `PG_POPULATED_UPGRADE_OK: video_sources=1` |
-| Ruff & Frontend static checks | `ruff.exe check backend/ vision/ benchmarks/`, `npm.cmd run lint`, `npx.cmd tsc --noEmit`, `npm.cmd run build` | `0` | All passed (`next build` 12/12 pages) |
-| J.1 Auth, Camera Isolation & Active WS Revocation (`real_auth`) | `pytest.exe backend/tests/test_j1_auth.py -v` | `0` | `2 passed` (bootstrap, rate-limit, CSRF, 2-cam A/B isolation, Range `206`/`403`, frames, crops, events, evidence, legacy search, WS `4401` before lookup / `4403` / active revocation + second-viewer continuity, LiveKit grant `401`/`403`/`200`, logout `401`, expired session `401`, audit log redaction) |
-| Focused Auth, API & Media Regression Suite | `pytest.exe backend/tests/test_j1_auth.py backend/tests/test_api.py backend/tests/test_b4_playback.py backend/tests/test_d2_zones.py backend/tests/test_native_media.py backend/tests/test_review.py -v` (disposable SQLite DB) | `0` | `19 passed, 4 warnings` (`test_j1_auth.py` used real auth; legacy suites used `conftest.py` test override) |
+| Alembic head | `alembic.exe heads` | `0` | `j1a2b3c4d5e6 (head)` (single head on `e5f6a7b8c9d0`) |
+| PostgreSQL 17 clean + populated migration (`e5f6a7b8c9d0` -> `j1a2b3c4d5e6`) | Disposable `pgvector/pgvector:pg17` on `127.0.0.1:55441` (`j1_wave_test` clean + `j1_wave_populated` seeded with `video_sources`, `stream_sessions`, `recordings`, `temporal_events`, `visual_observations` OP.4 provenance) | `0` | Clean upgrade -> `j1a2b3c4d5e6 (head)`; `POPULATED_UPGRADE_OK` with all seeded rows and OP.4 provenance (`tracker_config_hash`, `rule_config_hash`, `detector_release_id`, `rule_revision`, `geometry_revision`) intact + 5 J.1 tables created |
+| Ruff & Frontend static checks | `ruff.exe check vision/ backend/ ml/`, `npm.cmd run lint`, `npx.cmd tsc --noEmit`, `npm.cmd run build` | `0` | All passed (`next build` 12/12 pages) |
+| Focused Auth, Playback, Zones, Warehouse & OP.4 Regressions | `pytest.exe backend/tests/test_j1_auth.py backend/tests/test_op4_provenance.py backend/tests/test_b4_playback.py backend/tests/test_d2_zones.py backend/tests/test_warehouse.py -q` (disposable SQLite DB) | `0` | `14 passed` (`test_j1_auth.py` used `real_auth`; legacy suites used `conftest.py` test override) |
 
 ### 4.2 Browser Verification (Loopback `127.0.0.1:3129` -> `127.0.0.1:8123`)
 
@@ -113,8 +112,8 @@ All API tests ran against isolated disposable databases (`tmp_path` / `.models/w
   - **Browser (`smoke_browser.mjs`):** Verified `WS /api/v1/sessions/*/live` handshake + first `status` message after logout → re-login in the same browser context (`LIVE_SESSION_OK: ws_first_msg=status media=200`).
 - **WebRTC / LiveKit (Isolated Linux Compose: `livekit/livekit-server:v1.8` + Linux API/Worker + Linux Chrome):**
   - **Identity Mismatch Fix (`backend/app/api/sessions.py`):** `/grant` minted the LiveKit publisher token with `f"{principal.username}-{session_id[:8]}"`, whereas `/media` previously passed `f"browser-{session_id[:8]}"` to `Camera.join(...)`, preventing the Python `livekit==1.3.0` subscriber from matching `participant.identity`. Unified both to `_publisher_identity(principal, session_id)`.
-  - **SFU End-to-End Publish & Subscribe (`smoke_browser_linux.mjs`):** With `livekit`, `api`, `web`, and headless Google Chrome (`--use-fake-device-for-media-stream`) sharing the isolated Linux loopback network namespace (`127.0.0.1`, LAN access disabled), Chrome published `1280x720 video/VP8` via UDP and the Python `VisionProcess` subscriber received and decoded live frames (`WEBRTC_SFU_OK: transport=live received_frames=17 completed_frames=5`), rendering `Session ... LiveKit video` in the UI.
-  - **Grant & Permission Boundary:** `POST /api/v1/sessions/{id}/grant` returned `200 OK` (`livekit_enabled=true`) for authorized `smokeadmin`, `401 Unauthorized` for anonymous callers, and `403 Forbidden` for `smoke_inv_b` without a grant for that camera (`WEBRTC_GRANT_BOUNDARY_OK: anon=401 inv_b=403`).
+  - **SFU End-to-End Publish & Subscribe (Re-verified post-OP.4 merge):** With `livekit/livekit-server:v1.8`, Linux API (`127.0.0.1:8131`), Next.js (`3131`), and headless Google Chrome (`--use-fake-device-for-media-stream`) sharing the isolated Linux loopback network namespace (`127.0.0.1`, LAN access disabled), Chrome signed in, signed out, re-logged in, opened `/monitor`, connected `WS /api/v1/sessions/280b6b8a-3ab1-4824-a684-a607426729ae/live` (`wsFirstMsg="status"`), and published `video/VP8` via `/grant` (`200`) and `/media` (`200`) to the Python subscriber (`transport="live"`, `status="processing"`, `received_frames=21`, `completed_frames=6`).
+  - **Grant & Playback Boundaries:** `POST /api/v1/sessions/280b6b8a-3ab1-4824-a684-a607426729ae/grant` returned `200` for `smokeadmin`, `401` for anonymous, and `403` for `smoke_inv_b` (`WEBRTC_GRANT_BOUNDARY_OK: anon=401 inv_b=403 admin=200`). Camera-scoped `GET /api/v1/recordings/smoke-rec-206/playback` (`Range: bytes=0-1023`) returned `206` for `smokeadmin`, `403` for `smoke_inv_b`, and `401` for anonymous.
 
 ### 4.4 Schema Merge Order
-- Single Alembic head `j1a2b3c4d5e6` currently sits cleanly on `e4a2b9d1c603` (`E.4`), with `origin/dev` (`0aa54bc`) merged into `work/warehouse-j1`. PR #20 (`work/warehouse-op4` -> `dev`, expected OP.4 head `e5f6a7b8c9d0`) remained `OPEN` during this verification pass; once PR #20 merges to `dev`, J.1 should merge `origin/dev` and update `j1a2b3c4d5e6`'s `down_revision` to extend the merged OP.4 head.
+- `origin/dev` (`191c5b94ce25842232ffefbbe180bd8100aeaac5`, OP.4 head `e5f6a7b8c9d0`) has been merged into `work/warehouse-j1`. Single Alembic head `j1a2b3c4d5e6` now extends `e5f6a7b8c9d0` cleanly.

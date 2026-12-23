@@ -1,6 +1,6 @@
 [tool.pytest.ini_options]
 pythonpath = ["."]
-testpaths = ["vision/tests", "backend/tests"]
+testpaths = ["vision/tests", "backend/tests", "ml/tests"]
 markers = ["real_auth: tests that exercise real authentication without test_override"]
 
 [tool.ruff]

@@ -34,7 +34,12 @@ async def _serve(pipe):
                     engine.event_engine.zones = zones or []
                     engine.event_engine.lines = lines or []
                     seq = 0
-                    result = engine.detector.model_version
+                    result = {
+                        "model_version": engine.detector.model_version,
+                        "tracker_config_hash": engine.tracker_config_hash,
+                        "rule_config_hash": engine.rule_config_hash,
+                        "detector_release_id": engine.detector_release_id,
+                    }
                 elif op == "reset_session":
                     sid = args[0] if args else None
                     result = engine.reset_session(sid)

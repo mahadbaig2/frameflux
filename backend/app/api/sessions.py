@@ -96,6 +96,9 @@ async def start_session(
         config_revision=source.config_revision,
         model_id=managed.model_id,
         model_version=managed.model_version,
+        tracker_config_hash=managed.tracker_config_hash,
+        rule_config_hash=managed.rule_config_hash,
+        detector_release_id=managed.detector_release_id,
         time_base=payload.time_base.value,
         status=managed.state.value,
     )
@@ -114,6 +117,9 @@ async def start_session(
         "status": managed.state.value,
         "model_id": managed.model_id,
         "model_version": managed.model_version,
+        "tracker_config_hash": managed.tracker_config_hash,
+        "rule_config_hash": managed.rule_config_hash,
+        "detector_release_id": managed.detector_release_id,
         "ws_path": f"{settings.api_prefix}/sessions/{managed.session_id}/live",
     }
 

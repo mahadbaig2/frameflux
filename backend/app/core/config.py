@@ -38,11 +38,17 @@ class Settings:
     max_evidence_bytes: int = int(os.getenv("FRAMEFLUX_MAX_EVIDENCE_BYTES", str(2 * 1024 * 1024 * 1024)))
     event_retention_days: int = int(os.getenv("FRAMEFLUX_EVENT_RETENTION_DAYS", "30"))
     evidence_retention_days: int = int(os.getenv("FRAMEFLUX_EVIDENCE_RETENTION_DAYS", "7"))
+    search_retention_days: int = int(
+        os.getenv("FRAMEFLUX_SEARCH_RETENTION_DAYS", os.getenv("FRAMEFLUX_EVENT_RETENTION_DAYS", "30"))
+    )
+    search_default_window_hours: int = int(os.getenv("FRAMEFLUX_SEARCH_DEFAULT_WINDOW_HOURS", "24"))
+    facility_timezone: str = os.getenv("FRAMEFLUX_FACILITY_TIMEZONE", "UTC")
 
     # Vision engine defaults
     default_model_id: str = os.getenv("FRAMEFLUX_DEFAULT_MODEL", "mobilenet-ssd")
     default_device: str = os.getenv("FRAMEFLUX_DEFAULT_DEVICE", "cpu")
     detector_backend: str = os.getenv("FRAMEFLUX_DETECTOR_BACKEND", "legacy")
+    detector_release_id: str | None = os.getenv("FRAMEFLUX_DETECTOR_RELEASE_ID") or None
     roboflow_endpoint: str = os.getenv("FRAMEFLUX_ROBOFLOW_ENDPOINT", "http://127.0.0.1:9001")
     roboflow_model_id: str = os.getenv("FRAMEFLUX_ROBOFLOW_MODEL_ID", "rfdetr-nano")
     roboflow_timeout_s: float = float(os.getenv("FRAMEFLUX_ROBOFLOW_TIMEOUT_S", "10.0"))

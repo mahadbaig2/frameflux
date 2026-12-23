@@ -67,6 +67,10 @@ class ObservationCandidate:
     model_id: str = "mobilenet-ssd"
     model_version: str = "unknown"
     pipeline_version: str = "d4-v1"
+    tracker_config_hash: str | None = None
+    rule_revision: int | None = None
+    geometry_revision: int | None = None
+    detector_release_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,12 +99,23 @@ def make_observation_key(
     model_id: str,
     model_version: str,
     pipeline_version: str,
+    tracker_config_hash: str | None = None,
+    rule_revision: int | None = None,
+    geometry_revision: int | None = None,
 ) -> str:
     """Build a stable idempotency key for a visual observation."""
-    return (
+    base = (
         f"{recording_id}:{offset_us}:{kind}:{track_id or 'none'}:"
         f"{model_id}@{model_version}:{pipeline_version}"
     )
+    if tracker_config_hash is None:
+        return base
+    suffix = f":{tracker_config_hash[:12]}"
+    if rule_revision is not None:
+        suffix += f":r{rule_revision}"
+    if geometry_revision is not None:
+        suffix += f":g{geometry_revision}"
+    return f"{base}{suffix}"
 
 
 def select_track_observations(
@@ -214,6 +229,8 @@ def build_candidate_from_event(
     *,
     bbox_xyxy: tuple[float, float, float, float] | None = None,
     pipeline_version: str = "d4-v1",
+    tracker_config_hash: str | None = None,
+    detector_release_id: str | None = None,
 ) -> ObservationCandidate:
     """Create an ObservationCandidate from a TemporalEvent using verified recording provenance.
 
@@ -250,6 +267,10 @@ def build_candidate_from_event(
         model_id=event.model_id,
         model_version=event.model_version,
         pipeline_version=pipeline_version,
+        tracker_config_hash=tracker_config_hash or event.tracker_config_hash,
+        rule_revision=event.rule_revision,
+        geometry_revision=event.geometry_revision,
+        detector_release_id=detector_release_id or event.detector_release_id,
     )
 
 
@@ -297,6 +318,9 @@ async def persist_recording_observations(
                 model_id=cand.model_id,
                 model_version=cand.model_version,
                 pipeline_version=cand.pipeline_version,
+                tracker_config_hash=cand.tracker_config_hash,
+                rule_revision=cand.rule_revision,
+                geometry_revision=cand.geometry_revision,
             )
             existing = await db.scalar(
                 select(VisualObservation.id).where(VisualObservation.observation_key == obs_key)
@@ -374,6 +398,10 @@ async def persist_recording_observations(
                 model_id=cand.model_id,
                 model_version=cand.model_version,
                 pipeline_version=cand.pipeline_version,
+                tracker_config_hash=cand.tracker_config_hash,
+                rule_revision=cand.rule_revision,
+                geometry_revision=cand.geometry_revision,
+                detector_release_id=cand.detector_release_id,
                 expires_at=expires_at,
             )
             db.add(row)
