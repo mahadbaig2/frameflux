@@ -22,7 +22,7 @@ from vision.tracking import TrackerConfig
 TIME_MATCH_TOLERANCE_S = 0.12
 DEFAULT_TAXONOMY_PATH = Path("ml/configs/taxonomy.yaml")
 DEFAULT_SPLITS_PATH = Path("ml/datasets/manifests/splits.json")
-VALID_SPLITS = frozenset({"dev", "dev_crop", "val", "test"})
+VALID_SPLITS = frozenset({"dev", "dev_crop", "val", "test", "synthetic_mechanics"})
 VALID_CLOCK_QUALITIES = frozenset(
     {"declared_file_origin", "synchronized_camera", "synthetic_replay", "receiver_estimate"}
 )

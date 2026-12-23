@@ -472,11 +472,17 @@ def test_ml6_manifest_keeps_splits_strictly_separate() -> None:
     seq_dev = _make_ml6_seq(num_frames=2, split="dev", recording_group="grp_taltech_cam1")
     seq_dev["recording_id"] = "aaaa1111-1111-4111-8111-111111111111"
     seq_val = _make_ml6_seq(num_frames=2, split="val", recording_group="grp_smartspaces_026_cam0")
+    seq_mech = _make_ml6_seq(
+        num_frames=2, split="synthetic_mechanics", recording_group="grp_synthetic_marker"
+    )
+    seq_mech["recording_id"] = "bbbb1111-1111-4111-8111-111111111111"
     preds = {
         seq_dev["recording_id"]: _make_preds_from_seq(seq_dev),
         seq_val["recording_id"]: _make_preds_from_seq(seq_val, drop_frames={1}),
+        seq_mech["recording_id"]: _make_preds_from_seq(seq_mech),
     }
-    report = evaluate_ml6_manifest([seq_dev, seq_val], preds, strict=True)
-    assert set(report["splits"].keys()) == {"dev", "val"}
+    report = evaluate_ml6_manifest([seq_dev, seq_val, seq_mech], preds, strict=True)
+    assert set(report["splits"].keys()) == {"dev", "val", "synthetic_mechanics"}
     assert report["splits"]["dev"]["tracking"]["idf1"] == 1.0
     assert report["splits"]["val"]["tracking"]["idf1"] < 1.0
+    assert report["splits"]["synthetic_mechanics"]["tracking"]["idf1"] == 1.0
