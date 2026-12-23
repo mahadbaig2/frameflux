@@ -10,7 +10,12 @@ from vision.contracts import (
     PredictionMessage,
     TemporalEventContract,
 )
-from vision.detection import DetectorAdapter, ModelSpecification, create_detector
+from vision.detection import (
+    DetectorAdapter,
+    ModelSpecification,
+    create_detector,
+    resolve_detector_release_id,
+)
 from vision.events import TemporalEventEngine, TemporalRuleConfig
 from vision.processing import FrameInput, normalize_boxes
 from vision.tracking import SessionTracker, TrackerConfig
@@ -47,7 +52,12 @@ class VisionEngine:
         self.display_threshold = display_threshold
         self.config_revision = config_revision
         self.enable_tracking = enable_tracking
-        self.detector_release_id = detector_release_id
+        resolved_release_id = (
+            detector_release_id
+            if detector_release_id is not None
+            else resolve_detector_release_id(detector.model_id, detector.model_version)
+        )
+        self.detector_release_id = resolved_release_id
         self.target_fps = target_fps
         self.tracker = SessionTracker(session_id=session_id, config=tracker_config) if enable_tracking else None
         self.tracker_config_hash = (
@@ -62,7 +72,7 @@ class VisionEngine:
             model_version=detector.model_version,
             config=rule_config,
             tracker_config_hash=self.tracker_config_hash,
-            detector_release_id=detector_release_id,
+            detector_release_id=resolved_release_id,
         )
         self.rule_config_hash = self.event_engine.config.config_hash()
 

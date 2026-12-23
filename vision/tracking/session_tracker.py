@@ -59,6 +59,12 @@ class TrackerConfig:
         )
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
+    @staticmethod
+    def hash_payload(payload: dict[str, object]) -> str:
+        """Compute canonical SHA-256 hash from a stored or reconstructed config payload."""
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
 
 class SessionTracker:
     """One ByteTrackTracker instance per processing session.

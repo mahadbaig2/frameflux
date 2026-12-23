@@ -78,6 +78,28 @@ def test_tracker_and_rule_config_hash_reproducibility() -> None:
     rule_1 = TemporalRuleConfig(rule_revision=1)
     rule_2 = TemporalRuleConfig(rule_revision=2)
     assert rule_1.config_hash() != rule_2.config_hash()
+    assert TrackerConfig.hash_payload(cfg_a.canonical_payload(display_threshold=0.5, target_fps=5.0)) == hash_a
+
+
+def test_op3_manifest_resolves_detector_release_id() -> None:
+    from vision.detection import resolve_detector_release_id
+
+    assert resolve_detector_release_id("mobilenet-ssd", "caffe-52eed8be8052") == "frameflux-detector-baseline-v1"
+    assert (
+        resolve_detector_release_id("roboflow:rfdetr-nano", "roboflow-1.10.2:coco/38:5362b72bfb9f")
+        == "frameflux-detector-baseline-v1"
+    )
+    assert resolve_detector_release_id("warehouse-loco", "loco-3760e6c7dac8") == "frameflux-detector-baseline-v1"
+    assert resolve_detector_release_id("unknown-model", "v0") is None
+
+    engine = VisionEngine(
+        stream_id=uuid4(),
+        session_id=uuid4(),
+        detector=_StubDetector(),
+        display_threshold=0.5,
+        target_fps=5.0,
+    )
+    assert engine.detector_release_id == "frameflux-detector-baseline-v1"
 
 
 def test_op4_alembic_migration_and_legacy_rows_null(tmp_path, monkeypatch) -> None:
