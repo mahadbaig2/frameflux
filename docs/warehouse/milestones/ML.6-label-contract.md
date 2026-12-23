@@ -108,6 +108,16 @@ All `ML.6` reports must strictly separate:
 
 ---
 
+### 4.3 Existing Evaluation Entry Point & Dense Scoring Plan
+
+- **Existing entry point:** [`benchmarks/warehouse_eval.py`](../../../benchmarks/warehouse_eval.py) (`main()`, `--reference`, `--model`, `--no-class-smoothing`, `--out`).
+- **Current capability:** Replays approved reference clips (`benchmarks/warehouse_reference.json`) through `VisionEngine`, computes `spatial_matches`, `correct_class_matches`, `total_class_flips_across_tracks`, and `total_id_switches_on_refs` via `evaluate_recording()`, and writes a JSON report.
+- **Planned dense `ML.6` extension (once `ML.3` dense labels + `S1`/`S2` land):**
+  1. Load `ml6_sequence_v1` JSON manifests (validating `split` separation: `dev`/`val` vs held-out `test`, `zone_geometry_revision` matching, and `capture_at_utc`/`frame_pts_us` linkage).
+  2. Feed dense per-frame `trajectory_id` + `bbox_xyxy` ground truth (excluding `excluded_intervals` and `visibility == "occluded_full"`) into `IDF1` (Hungarian global min-cost matching over `IoU >= 0.50`) and `HOTA` (`DetA`, `AssA`, `LocA` averaged over `alpha = 0.05..0.95` step `0.05`) alongside `id_switches` and fragmentation.
+  3. Feed `zone_events` (`object_entered_zone` / `object_exited_zone` with `zone_id` and `zone_geometry_revision`) into greedy one-to-one matching against emitted `TemporalEvent` rows within `|pred_capture_at - gt_capture_at_utc| <= 1_000_000 us` (`±1 s`), reporting event precision, recall, and median/p95 confirmation latency.
+  4. Keep fixture/contract validation (`vision/tests/`) strictly separate from `dev`/`val` exploratory scores and independent `K.1` held-out `test` evaluation.
+
 ## 5. S3 Acceptance Matrix & Handoff
 
 | Criterion | Status Today | Dependency / Blocker |

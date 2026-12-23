@@ -926,11 +926,11 @@ records:
     owner: ops
     status: in_progress
     acceptance: ["Detector/tracker/event versions persisted on observations"]
-    artifacts: ["backend/migrations/versions/c2d3e4f5a6b7_source_zone_revisions.py", "backend/migrations/versions/d3e4f5a6b7c8_temporal_event_provenance.py", "backend/migrations/versions/d4e5f6a7b8c9_visual_observations.py", "docs/warehouse/milestones/D.2.md", "docs/warehouse/milestones/D.3.md", "docs/warehouse/milestones/D.4.md", "docs/warehouse/milestones/OP.4-provenance-design.md"]
+    artifacts: ["backend/migrations/versions/c2d3e4f5a6b7_source_zone_revisions.py", "backend/migrations/versions/d3e4f5a6b7c8_temporal_event_provenance.py", "backend/migrations/versions/d4e5f6a7b8c9_visual_observations.py", "backend/migrations/versions/e5f6a7b8c9d0_op4_perception_provenance.py", "docs/warehouse/milestones/D.2.md", "docs/warehouse/milestones/D.3.md", "docs/warehouse/milestones/D.4.md", "docs/warehouse/milestones/OP.4-provenance-design.md", "docs/warehouse/milestones/OP.4.md"]
     evidence_commit: "b54ebe29d93ed1ee9f97a97171825b510bc164ff"
-    decision_ref: "Spec §19.8, §20.1 (detector model_id/model_version, rule_revision, geometry_revision, epoch_id/clock_quality/capture_at/recording_id, and crop_sha256 persisted; tracker_config_hash not yet persisted on observations/events and OP.3 remains in_progress)"
-    blocker: "tracker_config_hash not persisted on VisualObservation/TemporalEvent; rule_revision absent on VisualObservation; OP.3 detector package remains in_progress"
-    next_action: "Persist tracker_config_hash (and rule/event release reference) on observations/events with versioned config replay, and close OP.3."
+    decision_ref: "Spec §19.8, §20.1 (OP.4 implementation + e5f6a7b8c9d0 migration ready on work/warehouse-op4 draft PR; awaits PR #17, J.1 merge order, and OP.3 merge)"
+    blocker: "Draft PR on work/warehouse-op4 awaits PR #17 / J.1 schema merge order and OP.3 (frameflux-detector-baseline-v1) landing"
+    next_action: "Confirm merge order with J.1 (#15) and PR #17, rebase migration onto J.1 head if J.1 lands first, and merge OP.3 before closing OP.4."
 
   - id: OP.5
     track: OPS

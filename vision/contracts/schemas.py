@@ -104,6 +104,8 @@ class PredictionMessage(BaseModel):
     model_version: str = Field(min_length=1)
     device: str = Field(default="cpu")
     config_revision: int = Field(default=1, ge=1)
+    tracker_config_hash: str | None = None
+    detector_release_id: str | None = None
     objects: list[Detection] = Field(default_factory=list)
 
 
@@ -131,6 +133,8 @@ class TemporalEventContract(BaseModel):
     rule_revision: int = Field(default=1, ge=1)
     model_id: str = Field(min_length=1)
     model_version: str = Field(min_length=1)
+    tracker_config_hash: str | None = None
+    detector_release_id: str | None = None
     geometry_id: str | None = None
     geometry_name: str | None = None
     geometry_revision: int | None = Field(default=None, ge=1)

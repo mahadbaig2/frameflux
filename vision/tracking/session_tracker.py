@@ -1,8 +1,10 @@
 """Session-scoped multi-object tracking using trackers.ByteTrackTracker."""
 from __future__ import annotations
 
+import hashlib
+import json
 from collections import defaultdict, deque
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from uuid import UUID
 
 import supervision as sv
@@ -25,6 +27,37 @@ class TrackerConfig:
     class_smoothing: bool = False
     class_smoothing_window: int = 15
     class_switch_margin: float = 1.5
+
+    def canonical_payload(
+        self,
+        *,
+        display_threshold: float | None = None,
+        target_fps: float | None = None,
+    ) -> dict[str, object]:
+        """Return canonical configuration payload for reproducible provenance hashing."""
+        payload: dict[str, object] = {
+            **asdict(self),
+            "trackers_version": "2.7.1",
+        }
+        if display_threshold is not None:
+            payload["display_threshold"] = float(display_threshold)
+        if target_fps is not None:
+            payload["target_fps"] = float(target_fps)
+        return payload
+
+    def config_hash(
+        self,
+        *,
+        display_threshold: float | None = None,
+        target_fps: float | None = None,
+    ) -> str:
+        """Compute deterministic SHA-256 hash of the effective tracker configuration."""
+        canonical = json.dumps(
+            self.canonical_payload(display_threshold=display_threshold, target_fps=target_fps),
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 class SessionTracker:
