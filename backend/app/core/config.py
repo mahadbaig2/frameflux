@@ -69,5 +69,15 @@ class Settings:
         if o.strip()
     )
 
+    # Authentication & session settings (J.1)
+    session_ttl_seconds: int = int(os.getenv("FRAMEFLUX_SESSION_TTL_SECONDS", "28800"))
+    session_cookie_name: str = os.getenv("FRAMEFLUX_SESSION_COOKIE_NAME", "ff_session")
+    csrf_cookie_name: str = os.getenv("FRAMEFLUX_CSRF_COOKIE_NAME", "ff_csrf")
+    cookie_secure: bool = os.getenv("FRAMEFLUX_COOKIE_SECURE", "false").strip().lower() in ("1", "true", "yes")
+    login_rate_limit_attempts: int = int(os.getenv("FRAMEFLUX_LOGIN_RATE_LIMIT_ATTEMPTS", "5"))
+    login_rate_limit_window_s: int = int(os.getenv("FRAMEFLUX_LOGIN_RATE_LIMIT_WINDOW_S", "60"))
+    bootstrap_secret: str = os.getenv("FRAMEFLUX_BOOTSTRAP_SECRET", "")
+    ws_reauth_interval_s: float = float(os.getenv("FRAMEFLUX_WS_REAUTH_INTERVAL_S", "5.0"))
+
 
 settings = Settings()

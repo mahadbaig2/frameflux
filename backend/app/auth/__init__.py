@@ -1,0 +1,60 @@
+"""Authentication, RBAC, and camera-scoped authorization exports."""
+from .bootstrap import BootstrapConflictError, BootstrapValidationError, bootstrap_admin
+from .contracts import (
+    AuthMethod,
+    Principal,
+    Role,
+    ScopeResolutionResult,
+    check_search_job_access,
+    load_live_permitted_source_ids,
+    resolve_permitted_source_ids,
+)
+from .dependencies import (
+    authenticate_websocket,
+    get_current_principal,
+    require_admin,
+    require_any_authenticated,
+    require_operator_or_admin,
+    require_roles,
+    require_source_access,
+)
+from .security import (
+    LoginRateLimiter,
+    constant_time_equals,
+    generate_csrf_token,
+    generate_session_token,
+    hash_password,
+    hash_session_token,
+    login_rate_limiter,
+    record_audit_log,
+    verify_password,
+)
+
+__all__ = [
+    "AuthMethod",
+    "BootstrapConflictError",
+    "BootstrapValidationError",
+    "LoginRateLimiter",
+    "Principal",
+    "Role",
+    "ScopeResolutionResult",
+    "authenticate_websocket",
+    "bootstrap_admin",
+    "check_search_job_access",
+    "constant_time_equals",
+    "generate_csrf_token",
+    "generate_session_token",
+    "get_current_principal",
+    "hash_password",
+    "hash_session_token",
+    "load_live_permitted_source_ids",
+    "login_rate_limiter",
+    "record_audit_log",
+    "require_admin",
+    "require_any_authenticated",
+    "require_operator_or_admin",
+    "require_roles",
+    "require_source_access",
+    "resolve_permitted_source_ids",
+    "verify_password",
+]

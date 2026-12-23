@@ -39,7 +39,7 @@ export default function OverviewPage() {
     async function load() {
       try {
         const [m, r, s, e] = await Promise.all([
-          api.getMetrics(),
+          api.getMetrics().catch(() => null),
           api.getReadiness(),
           api.listSources(),
           api.listEvents({ limit: 8 }),

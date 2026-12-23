@@ -9,6 +9,7 @@ from fastapi.responses import PlainTextResponse
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.auth import Principal, require_admin
 from backend.app.core import settings
 from backend.app.database import EventEvidence, TemporalEvent, VideoSource, get_db
 from backend.app.streams import rtsp_source_manager, session_manager
@@ -46,7 +47,10 @@ async def readiness(db: AsyncSession = Depends(get_db)) -> dict[str, object]:
 
 
 @router.get("/metrics")
-async def metrics(db: AsyncSession = Depends(get_db)) -> dict[str, object]:
+async def metrics(
+    _admin: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, object]:
     active = session_manager.list_active()
     total_events = (await db.execute(select(func.count()).select_from(TemporalEvent))).scalar_one()
     total_sources = (await db.execute(select(func.count()).select_from(VideoSource))).scalar_one()
@@ -71,7 +75,10 @@ async def metrics(db: AsyncSession = Depends(get_db)) -> dict[str, object]:
 
 
 @router.get("/metrics/prometheus", response_class=PlainTextResponse)
-async def prometheus_metrics(db: AsyncSession = Depends(get_db)) -> str:
+async def prometheus_metrics(
+    _admin: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> str:
     """Prometheus text exposition format with bounded, non-identifying labels."""
     active = session_manager.list_active()
     total_events = (await db.execute(select(func.count()).select_from(TemporalEvent))).scalar_one()

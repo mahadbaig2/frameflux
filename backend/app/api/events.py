@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import delete, desc, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.auth import Principal, require_admin, require_any_authenticated, require_source_access
 from backend.app.database import StreamSession, TemporalEvent, get_db
 from backend.app.database.models import SessionMedia, WarehouseScan
 
@@ -88,12 +89,20 @@ async def list_events(
     until: datetime | None = None,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    principal: Principal = Depends(require_any_authenticated),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict[str, Any]]:
+    if stream_id:
+        await require_source_access(db, principal, stream_id, action="event.list")
     stmt = (select(TemporalEvent, SessionMedia, StreamSession)
             .outerjoin(SessionMedia, SessionMedia.session_id == TemporalEvent.session_id)
             .outerjoin(StreamSession, StreamSession.id == TemporalEvent.session_id)
             .order_by(desc(TemporalEvent.committed_at), desc(TemporalEvent.id)))
+    if not principal.is_admin:
+        permitted = sorted(principal.permitted_source_ids or ())
+        if not permitted:
+            return []
+        stmt = stmt.where(TemporalEvent.stream_id.in_(permitted))
     if since:
         stmt = stmt.where(TemporalEvent.committed_at >= since.astimezone(UTC))
     if until:
@@ -121,15 +130,24 @@ async def list_events(
 
 
 @router.get("/events/{event_id}")
-async def get_event(event_id: str, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+async def get_event(
+    event_id: str,
+    principal: Principal = Depends(require_any_authenticated),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
     row = await db.get(TemporalEvent, event_id)
     if row is None:
         raise HTTPException(404, "Event not found")
+    await require_source_access(db, principal, row.stream_id, action="event.read")
     return _serialize_event(row, await db.get(SessionMedia, row.session_id), await db.get(StreamSession, row.session_id))
 
 
 @router.delete("/events/{event_id}", status_code=204)
-async def delete_event(event_id: str, db: AsyncSession = Depends(get_db)) -> None:
+async def delete_event(
+    event_id: str,
+    _admin: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> None:
     row = await db.get(TemporalEvent, event_id)
     if row is None:
         raise HTTPException(404, "Event not found")
@@ -139,7 +157,10 @@ async def delete_event(event_id: str, db: AsyncSession = Depends(get_db)) -> Non
 
 
 @router.delete("/events", status_code=204)
-async def clear_events(db: AsyncSession = Depends(get_db)) -> None:
+async def clear_events(
+    _admin: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> None:
     await db.execute(delete(WarehouseScan))
     await db.execute(delete(TemporalEvent))
     await db.commit()

@@ -17,6 +17,7 @@ import {
   Settings,
   X,
 } from "lucide-react";
+import { useAuth } from "@/components/auth/AuthGate";
 import { api, type ApiReadiness } from "@/lib/api";
 
 const NAV_ITEMS = [
@@ -79,6 +80,7 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [health, setHealth] = useState<ApiReadiness | null>(null);
   const [online, setOnline] = useState(false);
+  const { principal, logout } = useAuth();
 
   useEffect(() => {
     let active = true;
@@ -171,6 +173,20 @@ export function AppShell({
           {!collapsed && health && (
             <div className="mt-1.5 font-mono-telemetry text-[11px] text-[#64748B]">
               DB: {health.database} · LK: {health.livekit === "configured" ? "configured" : "off"}
+            </div>
+          )}
+          {!collapsed && principal && (
+            <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#252D38] pt-2">
+              <span className="truncate text-[11px] text-[#CBD5E1]">
+                {principal.username} ({principal.role})
+              </span>
+              <button
+                type="button"
+                onClick={() => void logout()}
+                className="rounded border border-[#252D38] px-2 py-0.5 text-[11px] text-[#94A3B8] hover:text-[#F0F4F8]"
+              >
+                Sign out
+              </button>
             </div>
           )}
         </div>

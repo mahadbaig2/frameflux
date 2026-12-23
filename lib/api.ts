@@ -154,8 +154,55 @@ export interface ApiAutomationRule {
   last_status: string;
 }
 
+export interface ApiPrincipal {
+  user_id: string;
+  username: string;
+  role: "admin" | "operator" | "investigator";
+  is_admin: boolean;
+  permitted_source_ids: string[] | null;
+  expires_at: string | null;
+}
+
+function readCookie(name: string): string | null {
+  if (typeof document === "undefined") return null;
+  const prefix = `${name}=`;
+  for (const part of document.cookie.split(";")) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      return decodeURIComponent(trimmed.slice(prefix.length));
+    }
+  }
+  return null;
+}
+
+let authEpoch = 0;
+
+export async function authFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const requestEpoch = authEpoch;
+  const method = (init?.method ?? "GET").toUpperCase();
+  const headers = new Headers(init?.headers);
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+    const csrf = readCookie("ff_csrf");
+    if (csrf && !headers.has("X-CSRF-Token")) {
+      headers.set("X-CSRF-Token", csrf);
+    }
+  }
+  const res = await fetch(input, {
+    credentials: "include",
+    ...init,
+    headers,
+  });
+  if (res.status === 401 && requestEpoch === authEpoch && typeof window !== "undefined") {
+    const urlStr = typeof input === "string" ? input : input.toString();
+    if (!urlStr.includes("/auth/login")) {
+      window.dispatchEvent(new Event("frameflux:unauthorized"));
+    }
+  }
+  return res;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api/v1${path}`, {
+  const res = await authFetch(`/api/v1${path}`, {
     cache: "no-store",
     ...init,
   });
@@ -168,6 +215,20 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  getMe: () => request<ApiPrincipal>("/auth/me"),
+  login: async (username: string, password: string) => {
+    const data = await request<{ user: ApiPrincipal; expires_at: string }>("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password }),
+    });
+    authEpoch += 1;
+    return data;
+  },
+  logout: async () => {
+    authEpoch += 1;
+    return request<{ status: string }>("/auth/logout", { method: "POST" });
+  },
   getReadiness: () => request<ApiReadiness>("/health/ready"),
   getMetrics: () => request<ApiMetrics>("/metrics"),
   listSources: () => request<ApiSource[]>("/sources"),

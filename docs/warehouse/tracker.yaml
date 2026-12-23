@@ -501,13 +501,18 @@ records:
     depends_on: [A.3, OP.9]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: in_progress
     acceptance: ["users/camera_permissions/audit_logs + G6 isolation tests"]
-    artifacts: []
+    artifacts:
+      - "backend/app/auth/"
+      - "backend/app/api/auth.py"
+      - "backend/migrations/versions/j1a2b3c4d5e6_auth_rbac_camera_permissions.py"
+      - "backend/tests/test_j1_auth.py"
+      - "docs/warehouse/milestones/J.1.md"
     evidence_commit: null
     decision_ref: "Spec §20.1"
     blocker: null
-    next_action: "Start before any LAN exposure."
+    next_action: "Complete OP.9 and J.2-J.4 before S9 gate and LAN exposure."
 
   - id: J.2
     track: SYS
