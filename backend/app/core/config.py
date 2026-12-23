@@ -38,6 +38,11 @@ class Settings:
     max_evidence_bytes: int = int(os.getenv("FRAMEFLUX_MAX_EVIDENCE_BYTES", str(2 * 1024 * 1024 * 1024)))
     event_retention_days: int = int(os.getenv("FRAMEFLUX_EVENT_RETENTION_DAYS", "30"))
     evidence_retention_days: int = int(os.getenv("FRAMEFLUX_EVIDENCE_RETENTION_DAYS", "7"))
+    search_retention_days: int = int(
+        os.getenv("FRAMEFLUX_SEARCH_RETENTION_DAYS", os.getenv("FRAMEFLUX_EVENT_RETENTION_DAYS", "30"))
+    )
+    search_default_window_hours: int = int(os.getenv("FRAMEFLUX_SEARCH_DEFAULT_WINDOW_HOURS", "24"))
+    facility_timezone: str = os.getenv("FRAMEFLUX_FACILITY_TIMEZONE", "UTC")
 
     # Vision engine defaults
     default_model_id: str = os.getenv("FRAMEFLUX_DEFAULT_MODEL", "mobilenet-ssd")

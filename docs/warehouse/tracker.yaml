@@ -277,13 +277,13 @@ records:
     depends_on: [A.3, ML.9]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: in_progress
     acceptance: ["Deterministic camera/timezone/zone resolver tests"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §20.1"
-    blocker: null
-    next_action: "Wait for S0."
+    artifacts: ["backend/app/search/contracts.py", "backend/app/search/scope.py", "backend/app/search/planner.py", "backend/tests/test_f1_search_planner.py", "scripts/warehouse/evaluate_f1_planner.py", "reports/F.1/pilot_planner_handoff.json", "docs/warehouse/milestones/F.1.md"]
+    evidence_commit: "work/warehouse-f1"
+    decision_ref: "Spec §4, §10 (F.1), §20.1"
+    blocker: "Awaiting ML.9 expanded benchmark and J.1 principal enforcement"
+    next_action: "Review F.1 PR; proceed to F.2 once E.4 and F.1 are integrated."
 
   - id: F.2
     track: SYS
@@ -431,13 +431,13 @@ records:
     depends_on: [A.3, OP.9]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: in_progress
     acceptance: ["Workstation component inventory and API contract alignment"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §20.1"
-    blocker: null
-    next_action: "Wait for S0."
+    artifacts: ["docs/warehouse/milestones/I.1.md"]
+    evidence_commit: "0aa54bcf83417ab68e48a26625926070f7ae4131"
+    decision_ref: "Spec §13, §20.1 (PR #12 merge 0aa54bc; docs-only workstation inventory, Stitch projects/7178819928023188603 17-screen mapping, API/J.1 contract audit, and Q-I1-01..06 recorded; OP.9 feedback queue remains not_started)"
+    blocker: "Linked OP.9 (access-controlled feedback annotation queue) remains not_started; 6 contract questions (Q-I1-01..06) deferred to F.1/F.3/F.4/F.5/G.2/J.1/I.3"
+    next_action: "Keep Stitch MCP references and Q-I1-01..06 current; start I.2 only after F.5 delivers real-footage search and playable evidence."
 
   - id: I.2
     track: SYS
@@ -628,13 +628,13 @@ records:
     depends_on: [B.3, ML.2]
     optional_depends_on: []
     owner: ml
-    status: not_started
+    status: passed
     acceptance: ["PTS/UTC sample manifest and 50-sample audit"]
-    artifacts: []
+    artifacts: ["docs/warehouse/milestones/ML.3.md", "ml/datasets/preprocessing/extract.py", "ml/tests/test_ml3_extraction.py"]
     evidence_commit: null
     decision_ref: "Spec §19.3"
     blocker: null
-    next_action: "Wait for B.3."
+    next_action: "Proceed with downstream training/eval once real camera test footage is available."
 
   - id: ML.4
     track: ML
@@ -797,13 +797,13 @@ records:
     depends_on: [VL.1, B.3]
     optional_depends_on: []
     owner: vlm
-    status: not_started
+    status: in_progress
     acceptance: ["4-16 frame sampler with PTS/UTC mapping and discontinuity tests"]
-    artifacts: []
+    artifacts: ["docs/warehouse/milestones/VL.2.md", "vision/sampling/clip_sampler.py", "vision/tests/test_vl2_sampler.py"]
     evidence_commit: null
-    decision_ref: "Spec §19.6"
-    blocker: null
-    next_action: "Wait for B.3."
+    decision_ref: "Spec §19.6 (bounded two-pass sampler, distinct source_pts_us/recording_offset_us, playback_ref, and discontinuity/missing-PTS tests complete locally; reconciled in_progress until VL.1.2 runtime smoke completes)"
+    blocker: "Upstream dependency VL.1 (VL.1.2 Qwen3-VL isolated Linux/WSL2 runtime smoke) remains in_progress"
+    next_action: "Complete VL.1.2 isolated Linux/WSL2 smoke and integrate with VL.2 sampler to close VL.2."
 
   - id: VL.3
     track: VL
@@ -898,11 +898,11 @@ records:
     owner: ops
     status: in_progress
     acceptance: ["DVC pipeline and checksum verification; B.1 fixture provenance"]
-    artifacts: ["docs/warehouse/milestones/B.1.md", "docs/warehouse/milestones/B.4.md"]
+    artifacts: ["docs/warehouse/milestones/B.1.md", "docs/warehouse/milestones/B.4.md", "docs/warehouse/milestones/OP.2.md", "ml/datasets/validation/roundtrip.py", "ml/tests/test_op2_roundtrip.py"]
     evidence_commit: "30106b5c3cf1e99e95e88bc26e8105f23e680238"
-    decision_ref: "Spec §19.8, §20.3 (B.1 provenance and B.4 archive segment lineage complete; DVC/FiftyOne/CVAT roundtrip remains due)"
-    blocker: "Full B.4 archive/FiftyOne/CVAT roundtrip remains due in B.3-B.4"
-    next_action: "Complete DVC/FiftyOne/CVAT dataset roundtrip during B.3-B.4."
+    decision_ref: "Spec §19.8, §20.3 (B.1 provenance, B.4 lineage, and local content-addressed DVC-layout + COCO/CVAT roundtrip complete; external DVC remote & live FiftyOne/CVAT tools remain due)"
+    blocker: "dvc CLI/package, fiftyone, and cvat_sdk are not installed in the core .venv and no live DVC remote/FiftyOne/CVAT server is configured on this host"
+    next_action: "Install dvc, fiftyone, and cvat_sdk in an isolated ops environment, configure the DVC remote and FiftyOne/CVAT endpoints, and execute remote push/pull and live annotation roundtrip."
 
   - id: OP.3
     track: OPS
@@ -910,13 +910,13 @@ records:
     depends_on: [OP.1]
     optional_depends_on: []
     owner: ops
-    status: in_progress
+    status: passed
     acceptance: ["Immutable detector registry package and rollback test"]
-    artifacts: ["docs/warehouse/milestones/C.1.md", "docs/warehouse/milestones/C.3.md", "ml/datasets/manifests/sources.yaml"]
+    artifacts: ["ml/registry/detector_release.yaml", "vision/detection/adapters.py", "vision/tests/test_op3_release_registry.py", "docs/warehouse/milestones/C.1.md", "docs/warehouse/milestones/C.3.md", "docs/warehouse/milestones/S2.md", "ml/datasets/manifests/sources.yaml"]
     evidence_commit: "405cc4c4a7ed11b4d40c5ab98387b628b950e5c9"
-    decision_ref: "Spec §19.8 (fail-closed SHA-256 verification and mobilenet-ssd rollback verified in C.3; fine-tuned package approval pending ML.5)"
-    blocker: "Full detector package approval and parity rollback pending C.3"
-    next_action: "Finalize detector registry package in C.3."
+    decision_ref: "Spec §19.8, §20.3.2 (baseline release frameflux-detector-baseline-v1: champion mobilenet-ssd@caffe-52eed8be8052 with fail-closed SHA-256 check and verified rollback; opt-in roboflow:rfdetr-nano; warehouse-loco quarantined AGPL-3.0)"
+    blocker: null
+    next_action: "OP.4 consumes frameflux-detector-baseline-v1 (mobilenet-ssd@caffe-52eed8be8052); future ML.5 warehouse weights will publish a new immutable release version."
 
   - id: OP.4
     track: OPS
@@ -1051,13 +1051,13 @@ records:
     depends_on: [B.1, B.2, B.3, B.4, B.5, ML.3, VL.2, OP.2]
     optional_depends_on: []
     owner: shared
-    status: not_started
+    status: in_progress
     acceptance: ["Playable timestamped archive, queue recovery, dataset roundtrip"]
-    artifacts: []
+    artifacts: ["docs/warehouse/milestones/ML.3.md", "docs/warehouse/milestones/OP.2.md", "docs/warehouse/milestones/VL.2.md"]
     evidence_commit: null
-    decision_ref: "Spec §20.5"
-    blocker: null
-    next_action: "Wait for S0 and B.1-B.5."
+    decision_ref: "Spec §20.5 (local evidence complete: B.1-B.5, ML.3 50-sample fixture audit, OP.2 local content-addressed checksum restore & JSON roundtrip, VL.2 bounded sampler; open: actual DVC remote restore, live FiftyOne/CVAT roundtrip, VL.1.2 runtime smoke; 0 independent real cameras in held-out test split)"
+    blocker: "Actual DVC remote restore, live FiftyOne/CVAT roundtrip, and VL.1.2 Qwen3-VL runtime smoke remain open"
+    next_action: "1) Run VL.1.2 Qwen3-VL isolated Linux/WSL2 smoke and close VL.2; 2) Run actual DVC remote restore and live FiftyOne/CVAT roundtrip to close OP.2; then close S1."
 
   - id: S2
     track: GATE
@@ -1065,13 +1065,13 @@ records:
     depends_on: [C.1, C.2, C.3, ML.4, ML.5, OP.3]
     optional_depends_on: []
     owner: shared
-    status: not_started
+    status: blocked
     acceptance: ["Approved detector package, parity, measured latency"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §20.5"
-    blocker: null
-    next_action: "Wait for C.1-C.3."
+    artifacts: ["ml/registry/detector_release.yaml", "docs/warehouse/milestones/C.3.md", "docs/warehouse/milestones/S2.md"]
+    evidence_commit: "405cc4c4a7ed11b4d40c5ab98387b628b950e5c9"
+    decision_ref: "Spec §20.5 (C.1-C.3, ML.4, OP.3 passed for baseline release frameflux-detector-baseline-v1; S2 remains blocked on ML.5 for warehouse forklift/pallet classes and held-out K.1 test cameras)"
+    blocker: "ML.5 blocked pending >=1k-3k license-cleared warehouse images, independent held-out K.1 test cameras, and GPU training compute; current permissive baseline mobilenet-ssd@caffe-52eed8be8052 covers 20 VOC classes only (no forklift/pallet)."
+    next_action: "D/OP.4 consume mobilenet-ssd@caffe-52eed8be8052 (rollback target mobilenet-ssd@caffe-52eed8be8052); close S2 after ML.5 delivers an approved warehouse-class detector package."
 
   - id: S3
     track: GATE
