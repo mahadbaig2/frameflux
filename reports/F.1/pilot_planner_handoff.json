@@ -1,0 +1,489 @@
+{
+  "schema_version": 1,
+  "milestone": "F.1",
+  "handoff_targets": [
+    "ML.9",
+    "F.2",
+    "F.5"
+  ],
+  "source_manifest": "tests/fixtures/warehouse/pilot_queries.json",
+  "anchor_utc": "2026-12-21T12:00:00+00:00",
+  "split_isolation": {
+    "dev_query_ids": [
+      "q02_appearance_attribute",
+      "q03_named_zone",
+      "q06_movement_transition",
+      "q10_sku_linked_movement"
+    ],
+    "val_query_ids": [
+      "q01_object_forklift",
+      "q04_stationary_object",
+      "q05_time_filter",
+      "q07_confusable_relation",
+      "q08_unsupported_negative",
+      "q09_coverage_gap"
+    ],
+    "independent_test_query_ids": [],
+    "note": "Development and validation annotations are kept strictly distinct from the future independent test set."
+  },
+  "query_taxonomy": {
+    "object": 1,
+    "appearance_attribute": 1,
+    "named_zone": 1,
+    "stationary_object": 1,
+    "time_filter": 1,
+    "movement_transition": 1,
+    "confusable_relation_hard_negative": 1,
+    "unsupported_negative": 1,
+    "coverage_gap": 1,
+    "sku_linked_movement": 1
+  },
+  "summary": {
+    "total_queries": 10,
+    "planner_expectations_matched": 10
+  },
+  "retrieval_metrics": {
+    "status": "pending_f2_f5",
+    "metrics": [
+      "Recall@1",
+      "Recall@5",
+      "MRR",
+      "AbstentionAccuracy",
+      "CitationValidity"
+    ],
+    "note": "Retrieval metrics remain pending until real retrieval channels run in F.2-F.5."
+  },
+  "queries": [
+    {
+      "query_id": "q01_object_forklift",
+      "category": "object",
+      "split": "val",
+      "text": "Show forklift sightings in Warehouse 026 camera 0",
+      "expected_abstention": false,
+      "expected": {
+        "expected_camera_ids": [
+          "smartspaces-warehouse-026-cam0"
+        ],
+        "expected_zone_ids": [],
+        "expected_clarification": false,
+        "expected_needs_temporal_verification": false,
+        "expected_time_window_utc": [
+          "2026-12-21T12:00:00+00:00",
+          "2026-12-21T12:01:00+00:00"
+        ]
+      },
+      "observed": {
+        "status": "ready",
+        "executable": true,
+        "camera_ids": [
+          "smartspaces-warehouse-026-cam0"
+        ],
+        "zone_ids": [],
+        "time_window_utc": [
+          "2026-12-21T12:00:00+00:00",
+          "2026-12-21T12:01:00+00:00"
+        ],
+        "clarification": false,
+        "needs_temporal_verification": false,
+        "temporal_verification_reasons": [],
+        "lexical_hints": [
+          "forklift"
+        ],
+        "event_type_hints": [],
+        "semantic_query": "Show forklift sightings in Warehouse 026 camera 0"
+      },
+      "all_planner_expectations_matched": true
+    },
+    {
+      "query_id": "q02_appearance_attribute",
+      "category": "appearance_attribute",
+      "split": "dev",
+      "text": "Find the blue forklift in the simulated TalTech aisle",
+      "expected_abstention": false,
+      "expected": {
+        "expected_camera_ids": [
+          "taltech-camera1"
+        ],
+        "expected_zone_ids": [],
+        "expected_clarification": false,
+        "expected_needs_temporal_verification": false,
+        "expected_time_window_utc": [
+          "2026-12-21T12:00:36+00:00",
+          "2026-12-21T12:00:48+00:00"
+        ]
+      },
+      "observed": {
+        "status": "ready",
+        "executable": true,
+        "camera_ids": [
+          "taltech-camera1"
+        ],
+        "zone_ids": [],
+        "time_window_utc": [
+          "2026-12-21T12:00:36+00:00",
+          "2026-12-21T12:00:48+00:00"
+        ],
+        "clarification": false,
+        "needs_temporal_verification": false,
+        "temporal_verification_reasons": [],
+        "lexical_hints": [
+          "forklift",
+          "blue"
+        ],
+        "event_type_hints": [],
+        "semantic_query": "Find the blue forklift in the simulated TalTech aisle"
+      },
+      "all_planner_expectations_matched": true
+    },
+    {
+      "query_id": "q03_named_zone",
+      "category": "named_zone",
+      "split": "dev",
+      "text": "Which pallets entered the Pickup aisle zone?",
+      "expected_abstention": false,
+      "expected": {
+        "expected_camera_ids": [
+          "taltech-aisle-close-crop"
+        ],
+        "expected_zone_ids": [
+          "zone-pickup-aisle"
+        ],
+        "expected_clarification": false,
+        "expected_needs_temporal_verification": true,
+        "expected_time_window_utc": [
+          "2026-12-21T12:00:00+00:00",
+          "2026-12-21T12:00:12+00:00"
+        ]
+      },
+      "observed": {
+        "status": "ready",
+        "executable": true,
+        "camera_ids": [
+          "taltech-aisle-close-crop"
+        ],
+        "zone_ids": [
+          "zone-pickup-aisle"
+        ],
+        "time_window_utc": [
+          "2026-12-21T12:00:00+00:00",
+          "2026-12-21T12:00:12+00:00"
+        ],
+        "clarification": false,
+        "needs_temporal_verification": true,
+        "temporal_verification_reasons": [
+          "zone_entry"
+        ],
+        "lexical_hints": [
+          "Pickup aisle"
+        ],
+        "event_type_hints": [
+          "object_entered_zone"
+        ],
+        "semantic_query": "Which pallets entered the Pickup aisle zone?"
+      },
+      "all_planner_expectations_matched": true
+    },
+    {
+      "query_id": "q04_stationary_object",
+      "category": "stationary_object",
+      "split": "val",
+      "text": "Show the stationary pallet stacked on the floor in Warehouse 026",
+      "expected_abstention": false,
+      "expected": {
+        "expected_camera_ids": [
+          "smartspaces-warehouse-026-cam0"
+        ],
+        "expected_zone_ids": [],
+        "expected_clarification": false,
+        "expected_needs_temporal_verification": false,
+        "expected_time_window_utc": [
+          "2026-12-21T12:00:40+00:00",
+          "2026-12-21T12:00:47+00:00"
+        ]
+      },
+      "observed": {
+        "status": "ready",
+        "executable": true,
+        "camera_ids": [
+          "smartspaces-warehouse-026-cam0"
+        ],
+        "zone_ids": [],
+        "time_window_utc": [
+          "2026-12-21T12:00:40+00:00",
+          "2026-12-21T12:00:47+00:00"
+        ],
+        "clarification": false,
+        "needs_temporal_verification": false,
+        "temporal_verification_reasons": [],
+        "lexical_hints": [
+          "pallet",
+          "stationary"
+        ],
+        "event_type_hints": [
+          "object_stationary"
+        ],
+        "semantic_query": "Show the stationary pallet stacked on the floor in Warehouse 026"
+      },
+      "all_planner_expectations_matched": true
+    },
+    {
+      "query_id": "q05_time_filter",
+      "category": "time_filter",
+      "split": "val",
+      "text": "What warehouse activity occurred between 40s and 45s in Warehouse 026?",
+      "expected_abstention": false,
+      "expected": {
+        "expected_camera_ids": [
+          "smartspaces-warehouse-026-cam0"
+        ],
+        "expected_zone_ids": [],
+        "expected_clarification": false,
+        "expected_needs_temporal_verification": false,
+        "expected_time_window_utc": [
+          "2026-12-21T12:00:40+00:00",
+          "2026-12-21T12:00:45+00:00"
+        ]
+      },
+      "observed": {
+        "status": "ready",
+        "executable": true,
+        "camera_ids": [
+          "smartspaces-warehouse-026-cam0"
+        ],
+        "zone_ids": [],
+        "time_window_utc": [
+          "2026-12-21T12:00:40+00:00",
+          "2026-12-21T12:00:45+00:00"
+        ],
+        "clarification": false,
+        "needs_temporal_verification": false,
+        "temporal_verification_reasons": [],
+        "lexical_hints": [],
+        "event_type_hints": [],
+        "semantic_query": "What warehouse activity occurred between 40s and 45s in Warehouse 026?"
+      },
+      "all_planner_expectations_matched": true
+    },
+    {
+      "query_id": "q06_movement_transition",
+      "category": "movement_transition",
+      "split": "dev",
+      "text": "Show the pallet moving from Pickup aisle to Exit aisle",
+      "expected_abstention": false,
+      "expected": {
+        "expected_camera_ids": [
+          "taltech-aisle-close-crop"
+        ],
+        "expected_zone_ids": [
+          "zone-pickup-aisle",
+          "zone-exit-aisle"
+        ],
+        "expected_clarification": false,
+        "expected_needs_temporal_verification": true,
+        "expected_time_window_utc": [
+          "2026-12-21T12:00:00+00:00",
+          "2026-12-21T12:00:12+00:00"
+        ]
+      },
+      "observed": {
+        "status": "ready",
+        "executable": true,
+        "camera_ids": [
+          "taltech-aisle-close-crop"
+        ],
+        "zone_ids": [
+          "zone-pickup-aisle",
+          "zone-exit-aisle"
+        ],
+        "time_window_utc": [
+          "2026-12-21T12:00:00+00:00",
+          "2026-12-21T12:00:12+00:00"
+        ],
+        "clarification": false,
+        "needs_temporal_verification": true,
+        "temporal_verification_reasons": [
+          "zone_transition",
+          "zone_exit"
+        ],
+        "lexical_hints": [
+          "pallet",
+          "Pickup aisle",
+          "Exit aisle"
+        ],
+        "event_type_hints": [
+          "object_exited_zone",
+          "object_movement_resumed"
+        ],
+        "semantic_query": "Show the pallet moving from Pickup aisle to Exit aisle"
+      },
+      "all_planner_expectations_matched": true
+    },
+    {
+      "query_id": "q07_confusable_relation",
+      "category": "confusable_relation_hard_negative",
+      "split": "val",
+      "text": "Did the forklift pick up or carry real_pallet_1 at 44.6s?",
+      "expected_abstention": true,
+      "expected": {
+        "expected_camera_ids": [
+          "smartspaces-warehouse-026-cam0"
+        ],
+        "expected_zone_ids": [],
+        "expected_clarification": false,
+        "expected_needs_temporal_verification": true,
+        "expected_time_window_utc": [
+          "2026-12-21T12:00:40.600000+00:00",
+          "2026-12-21T12:00:46.600000+00:00"
+        ]
+      },
+      "observed": {
+        "status": "ready",
+        "executable": true,
+        "camera_ids": [
+          "smartspaces-warehouse-026-cam0"
+        ],
+        "zone_ids": [],
+        "time_window_utc": [
+          "2026-12-21T12:00:40.600000+00:00",
+          "2026-12-21T12:00:46.600000+00:00"
+        ],
+        "clarification": false,
+        "needs_temporal_verification": true,
+        "temporal_verification_reasons": [
+          "carrying",
+          "pick_up"
+        ],
+        "lexical_hints": [
+          "forklift"
+        ],
+        "event_type_hints": [],
+        "semantic_query": "Did the forklift pick up or carry real_pallet_1 at 44.6s?"
+      },
+      "all_planner_expectations_matched": true
+    },
+    {
+      "query_id": "q08_unsupported_negative",
+      "category": "unsupported_negative",
+      "split": "val",
+      "text": "When did a red crane lift a shipping container in Warehouse 026?",
+      "expected_abstention": true,
+      "expected": {
+        "expected_camera_ids": [
+          "smartspaces-warehouse-026-cam0"
+        ],
+        "expected_zone_ids": [],
+        "expected_clarification": false,
+        "expected_needs_temporal_verification": true,
+        "expected_time_window_utc": [
+          "2026-12-21T12:00:40.600000+00:00",
+          "2026-12-21T12:00:46.600000+00:00"
+        ]
+      },
+      "observed": {
+        "status": "ready",
+        "executable": true,
+        "camera_ids": [
+          "smartspaces-warehouse-026-cam0"
+        ],
+        "zone_ids": [],
+        "time_window_utc": [
+          "2026-12-21T12:00:40.600000+00:00",
+          "2026-12-21T12:00:46.600000+00:00"
+        ],
+        "clarification": false,
+        "needs_temporal_verification": true,
+        "temporal_verification_reasons": [
+          "lifting"
+        ],
+        "lexical_hints": [
+          "container",
+          "crane",
+          "red"
+        ],
+        "event_type_hints": [],
+        "semantic_query": "When did a red crane lift a shipping container in Warehouse 026?"
+      },
+      "all_planner_expectations_matched": true
+    },
+    {
+      "query_id": "q09_coverage_gap",
+      "category": "coverage_gap",
+      "split": "val",
+      "text": "What happened in Warehouse 026 between 120s and 180s?",
+      "expected_abstention": true,
+      "expected": {
+        "expected_camera_ids": [
+          "smartspaces-warehouse-026-cam0"
+        ],
+        "expected_zone_ids": [],
+        "expected_clarification": false,
+        "expected_needs_temporal_verification": false,
+        "expected_time_window_utc": [
+          "2026-12-21T12:02:00+00:00",
+          "2026-12-21T12:03:00+00:00"
+        ]
+      },
+      "observed": {
+        "status": "ready",
+        "executable": true,
+        "camera_ids": [
+          "smartspaces-warehouse-026-cam0"
+        ],
+        "zone_ids": [],
+        "time_window_utc": [
+          "2026-12-21T12:02:00+00:00",
+          "2026-12-21T12:03:00+00:00"
+        ],
+        "clarification": false,
+        "needs_temporal_verification": false,
+        "temporal_verification_reasons": [],
+        "lexical_hints": [],
+        "event_type_hints": [],
+        "semantic_query": "What happened in Warehouse 026 between 120s and 180s?"
+      },
+      "all_planner_expectations_matched": true
+    },
+    {
+      "query_id": "q10_sku_linked_movement",
+      "category": "sku_linked_movement",
+      "split": "dev",
+      "text": "When did SKU47 move?",
+      "expected_abstention": false,
+      "expected": {
+        "expected_camera_ids": [
+          "taltech-aisle-close-crop"
+        ],
+        "expected_zone_ids": [],
+        "expected_clarification": false,
+        "expected_needs_temporal_verification": false,
+        "expected_time_window_utc": [
+          "2026-12-21T12:00:00+00:00",
+          "2026-12-21T12:00:12+00:00"
+        ]
+      },
+      "observed": {
+        "status": "ready",
+        "executable": true,
+        "camera_ids": [
+          "taltech-aisle-close-crop"
+        ],
+        "zone_ids": [],
+        "time_window_utc": [
+          "2026-12-21T12:00:00+00:00",
+          "2026-12-21T12:00:12+00:00"
+        ],
+        "clarification": false,
+        "needs_temporal_verification": false,
+        "temporal_verification_reasons": [],
+        "lexical_hints": [
+          "SKU47"
+        ],
+        "event_type_hints": [
+          "object_movement_resumed"
+        ],
+        "semantic_query": "When did SKU47 move?"
+      },
+      "all_planner_expectations_matched": true
+    }
+  ]
+}

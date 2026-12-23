@@ -277,13 +277,13 @@ records:
     depends_on: [A.3, ML.9]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: in_progress
     acceptance: ["Deterministic camera/timezone/zone resolver tests"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §20.1"
-    blocker: null
-    next_action: "Wait for S0."
+    artifacts: ["backend/app/search/contracts.py", "backend/app/search/scope.py", "backend/app/search/planner.py", "backend/tests/test_f1_search_planner.py", "scripts/warehouse/evaluate_f1_planner.py", "reports/F.1/pilot_planner_handoff.json", "docs/warehouse/milestones/F.1.md"]
+    evidence_commit: "work/warehouse-f1"
+    decision_ref: "Spec §4, §10 (F.1), §20.1"
+    blocker: "Awaiting ML.9 expanded benchmark and J.1 principal enforcement"
+    next_action: "Review F.1 PR; proceed to F.2 once E.4 and F.1 are integrated."
 
   - id: F.2
     track: SYS
@@ -431,13 +431,13 @@ records:
     depends_on: [A.3, OP.9]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: in_progress
     acceptance: ["Workstation component inventory and API contract alignment"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §20.1"
-    blocker: null
-    next_action: "Wait for S0."
+    artifacts: ["docs/warehouse/milestones/I.1.md"]
+    evidence_commit: "0aa54bcf83417ab68e48a26625926070f7ae4131"
+    decision_ref: "Spec §13, §20.1 (PR #12 merge 0aa54bc; docs-only workstation inventory, Stitch projects/7178819928023188603 17-screen mapping, API/J.1 contract audit, and Q-I1-01..06 recorded; OP.9 feedback queue remains not_started)"
+    blocker: "Linked OP.9 (access-controlled feedback annotation queue) remains not_started; 6 contract questions (Q-I1-01..06) deferred to F.1/F.3/F.4/F.5/G.2/J.1/I.3"
+    next_action: "Keep Stitch MCP references and Q-I1-01..06 current; start I.2 only after F.5 delivers real-footage search and playable evidence."
 
   - id: I.2
     track: SYS
@@ -672,7 +672,7 @@ records:
     owner: ml
     status: in_progress
     acceptance: ["IDF1/HOTA, ID switches, event precision/recall"]
-    artifacts: ["docs/warehouse/milestones/D.1.md", "docs/warehouse/milestones/D.3.md", "vision/tests/test_d3_temporal_semantics.py"]
+    artifacts: ["docs/warehouse/milestones/D.1.md", "docs/warehouse/milestones/D.3.md", "docs/warehouse/milestones/ML.6-label-contract.md", "vision/tests/test_d3_temporal_semantics.py"]
     evidence_commit: "1d0ab03ec6f8bd09e3749a7b222b322eacafa37"
     decision_ref: "Spec §19.4 (D.1 sparse 9-frame/22-instance tracking ablation on dev/dev_crop/val + D.3 synthetic event timing/semantics verified; full IDF1/HOTA & event P/R await dense multi-frame labels)"
     blocker: "Dense multi-frame trajectory and zone-crossing labels not yet provisioned (ML.3 not_started; 0 independent real test cameras in K.1)"
@@ -910,13 +910,13 @@ records:
     depends_on: [OP.1]
     optional_depends_on: []
     owner: ops
-    status: in_progress
+    status: passed
     acceptance: ["Immutable detector registry package and rollback test"]
-    artifacts: ["docs/warehouse/milestones/C.1.md", "docs/warehouse/milestones/C.3.md", "ml/datasets/manifests/sources.yaml"]
+    artifacts: ["ml/registry/detector_release.yaml", "vision/detection/adapters.py", "vision/tests/test_op3_release_registry.py", "docs/warehouse/milestones/C.1.md", "docs/warehouse/milestones/C.3.md", "docs/warehouse/milestones/S2.md", "ml/datasets/manifests/sources.yaml"]
     evidence_commit: "405cc4c4a7ed11b4d40c5ab98387b628b950e5c9"
-    decision_ref: "Spec §19.8 (fail-closed SHA-256 verification and mobilenet-ssd rollback verified in C.3; fine-tuned package approval pending ML.5)"
-    blocker: "Full detector package approval and parity rollback pending C.3"
-    next_action: "Finalize detector registry package in C.3."
+    decision_ref: "Spec §19.8, §20.3.2 (baseline release frameflux-detector-baseline-v1: champion mobilenet-ssd@caffe-52eed8be8052 with fail-closed SHA-256 check and verified rollback; opt-in roboflow:rfdetr-nano; warehouse-loco quarantined AGPL-3.0)"
+    blocker: null
+    next_action: "OP.4 consumes frameflux-detector-baseline-v1 (mobilenet-ssd@caffe-52eed8be8052); future ML.5 warehouse weights will publish a new immutable release version."
 
   - id: OP.4
     track: OPS
@@ -926,7 +926,7 @@ records:
     owner: ops
     status: in_progress
     acceptance: ["Detector/tracker/event versions persisted on observations"]
-    artifacts: ["backend/migrations/versions/c2d3e4f5a6b7_source_zone_revisions.py", "backend/migrations/versions/d3e4f5a6b7c8_temporal_event_provenance.py", "backend/migrations/versions/d4e5f6a7b8c9_visual_observations.py", "docs/warehouse/milestones/D.2.md", "docs/warehouse/milestones/D.3.md", "docs/warehouse/milestones/D.4.md"]
+    artifacts: ["backend/migrations/versions/c2d3e4f5a6b7_source_zone_revisions.py", "backend/migrations/versions/d3e4f5a6b7c8_temporal_event_provenance.py", "backend/migrations/versions/d4e5f6a7b8c9_visual_observations.py", "docs/warehouse/milestones/D.2.md", "docs/warehouse/milestones/D.3.md", "docs/warehouse/milestones/D.4.md", "docs/warehouse/milestones/OP.4-provenance-design.md"]
     evidence_commit: "b54ebe29d93ed1ee9f97a97171825b510bc164ff"
     decision_ref: "Spec §19.8, §20.1 (detector model_id/model_version, rule_revision, geometry_revision, epoch_id/clock_quality/capture_at/recording_id, and crop_sha256 persisted; tracker_config_hash not yet persisted on observations/events and OP.3 remains in_progress)"
     blocker: "tracker_config_hash not persisted on VisualObservation/TemporalEvent; rule_revision absent on VisualObservation; OP.3 detector package remains in_progress"
@@ -1065,13 +1065,13 @@ records:
     depends_on: [C.1, C.2, C.3, ML.4, ML.5, OP.3]
     optional_depends_on: []
     owner: shared
-    status: not_started
+    status: blocked
     acceptance: ["Approved detector package, parity, measured latency"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §20.5"
-    blocker: null
-    next_action: "Wait for C.1-C.3."
+    artifacts: ["ml/registry/detector_release.yaml", "docs/warehouse/milestones/C.3.md", "docs/warehouse/milestones/S2.md"]
+    evidence_commit: "405cc4c4a7ed11b4d40c5ab98387b628b950e5c9"
+    decision_ref: "Spec §20.5 (C.1-C.3, ML.4, OP.3 passed for baseline release frameflux-detector-baseline-v1; S2 remains blocked on ML.5 for warehouse forklift/pallet classes and held-out K.1 test cameras)"
+    blocker: "ML.5 blocked pending >=1k-3k license-cleared warehouse images, independent held-out K.1 test cameras, and GPU training compute; current permissive baseline mobilenet-ssd@caffe-52eed8be8052 covers 20 VOC classes only (no forklift/pallet)."
+    next_action: "D/OP.4 consume mobilenet-ssd@caffe-52eed8be8052 (rollback target mobilenet-ssd@caffe-52eed8be8052); close S2 after ML.5 delivers an approved warehouse-class detector package."
 
   - id: S3
     track: GATE

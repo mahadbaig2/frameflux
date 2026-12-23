@@ -134,6 +134,9 @@ def _file_sha256_short(path: Path) -> str:
 class MobileNetSSDAdapter(DetectorAdapter):
     """OpenCV DNN MobileNet SSD (Caffe, 20 VOC classes) CPU baseline."""
 
+    DEPLOY_PROTOTXT_SHA256 = "2d180f723b3109e21f8287f6b3c691390d07b60eed998327cd3259ffa0e50608"
+    CAFFEMODEL_SHA256 = "52eed8be80522c152a17fb56740de705b79881bde1a167e0e747310523685fc7"
+
     capabilities = ModelCapabilities(
         supports_batch=False,
         provides_tracks=False,
@@ -166,6 +169,14 @@ class MobileNetSSDAdapter(DetectorAdapter):
             raise MissingArtifactError(
                 f"MobileNet SSD artifacts missing: {prototxt} / {caffemodel}. Run fetch_assets.py."
             )
+        if spec.config_path is None:
+            with prototxt.open("rb") as f:
+                if hashlib.file_digest(f, "sha256").hexdigest() != self.DEPLOY_PROTOTXT_SHA256:
+                    raise MissingArtifactError(f"MobileNet SSD config checksum mismatch: {prototxt}")
+        if spec.weights_path is None:
+            with caffemodel.open("rb") as f:
+                if hashlib.file_digest(f, "sha256").hexdigest() != self.CAFFEMODEL_SHA256:
+                    raise MissingArtifactError(f"MobileNet SSD weights checksum mismatch: {caffemodel}")
         cv2.setNumThreads(int(spec.extra.get("num_threads", 2)))
         self._net = cv2.dnn.readNetFromCaffe(str(prototxt), str(caffemodel))
         self._spec = spec
