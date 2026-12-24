@@ -1,0 +1,2025 @@
+{
+  "schema_version": 1,
+  "split": "train",
+  "source_manifest": "ml/datasets/labels/train_smartspaces_pallet_sampling_manifest.json",
+  "taxonomy_ref": "ml/configs/taxonomy.yaml",
+  "attribution": "NVIDIA PhysicalAI-SmartSpaces (CC BY 4.0)",
+  "human_reviewed": false,
+  "ready_for_ml5_training": false,
+  "missing_classes_requiring_human_review": [
+    "pallet",
+    "box"
+  ],
+  "unknown_label_policy": "preserve_as_unknown_never_treat_as_verified_negative",
+  "allowed_train_groups": [
+    "grp_smartspaces_017",
+    "grp_smartspaces_022"
+  ],
+  "val_separation_groups": [
+    "grp_smartspaces_026_cam0",
+    "grp_taltech_cam1"
+  ],
+  "forbidden_test_groups": [
+    "grp_smartspaces_025",
+    "grp_smartspaces_027"
+  ],
+  "pilot_frame_count": 28,
+  "pilot_tag_counts": {
+    "empty_upstream": 3,
+    "forklift": 16,
+    "missing_pallet_box": 28,
+    "occluded": 11,
+    "pallet_truck": 12,
+    "small_object": 16,
+    "unknown_region": 6
+  },
+  "draft_annotation_counts": {
+    "forklift": 26,
+    "pallet_truck": 12,
+    "person": 52,
+    "unknown": 6
+  },
+  "frames": [
+    {
+      "sample_id": "grp_smartspaces_022:Camera_0000:000000",
+      "recording_group": "grp_smartspaces_022",
+      "camera": "Camera_0000",
+      "upstream_path": "MTMC_Tracking_2026/val/Warehouse_022/videos/Camera_0000.mp4",
+      "source_sha256": "a13449db511f27080c1e450c7a6a10aaadc6f075cd4044aac64d84f6406732ad",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 0,
+      "pts_us": 0,
+      "offset_us": 0,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "small_object"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_022_702",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.514583,
+            0.110185,
+            0.528646,
+            0.178704
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_2",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.486458,
+            0.174074,
+            0.502083,
+            0.266667
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_703",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.378125,
+            0.487963,
+            0.415104,
+            0.681481
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_704",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.447917,
+            0.098148,
+            0.459896,
+            0.174074
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_022:Camera_0000:002300",
+      "recording_group": "grp_smartspaces_022",
+      "camera": "Camera_0000",
+      "upstream_path": "MTMC_Tracking_2026/val/Warehouse_022/videos/Camera_0000.mp4",
+      "source_sha256": "a13449db511f27080c1e450c7a6a10aaadc6f075cd4044aac64d84f6406732ad",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 2300,
+      "pts_us": 76666667,
+      "offset_us": 76666667,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "small_object"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_022_702",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.031771,
+            0.575,
+            0.048438,
+            0.585185
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_0",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.570312,
+            0.391667,
+            0.606771,
+            0.564815
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_022:Camera_0000:004600",
+      "recording_group": "grp_smartspaces_022",
+      "camera": "Camera_0000",
+      "upstream_path": "MTMC_Tracking_2026/val/Warehouse_022/videos/Camera_0000.mp4",
+      "source_sha256": "a13449db511f27080c1e450c7a6a10aaadc6f075cd4044aac64d84f6406732ad",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 4600,
+      "pts_us": 153333333,
+      "offset_us": 153333333,
+      "pilot_tags": [
+        "missing_pallet_box"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_022_2071",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.524479,
+            0.80463,
+            0.558333,
+            0.999074
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_706",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.510417,
+            0.464815,
+            0.546875,
+            0.676852
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_2075",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.320312,
+            0.605556,
+            0.366146,
+            0.843519
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_709",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.596875,
+            0.227778,
+            0.617188,
+            0.35
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_0",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.4,
+            0.200926,
+            0.417708,
+            0.318519
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_1898",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.431771,
+            0.194444,
+            0.449479,
+            0.296296
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_022:Camera_0000:006118",
+      "recording_group": "grp_smartspaces_022",
+      "camera": "Camera_0000",
+      "upstream_path": "MTMC_Tracking_2026/val/Warehouse_022/videos/Camera_0000.mp4",
+      "source_sha256": "a13449db511f27080c1e450c7a6a10aaadc6f075cd4044aac64d84f6406732ad",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 6118,
+      "pts_us": 203933333,
+      "offset_us": 203933333,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "empty_upstream"
+      ],
+      "draft_annotations": [],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_022:Camera_0001:003061",
+      "recording_group": "grp_smartspaces_022",
+      "camera": "Camera_0001",
+      "upstream_path": "MTMC_Tracking_2026/val/Warehouse_022/videos/Camera_0001.mp4",
+      "source_sha256": "a000effd596b191a1a7e066b1cce376d2360a9dd7f6da7ea5262111674b1b25d",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 3061,
+      "pts_us": 102033333,
+      "offset_us": 102033333,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "forklift",
+        "unknown_region",
+        "small_object",
+        "occluded"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_022_2071",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.461979,
+            0.125,
+            0.469792,
+            0.183333
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_1898",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.622917,
+            0.814815,
+            0.653646,
+            0.999074
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_1896",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.595833,
+            0.883333,
+            0.628646,
+            0.999074
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_2077",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.502083,
+            0.118519,
+            0.502604,
+            0.151852
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_2078",
+          "raw_label": "Transporter",
+          "label": "unknown",
+          "bbox_xyxy": [
+            0.41875,
+            0.152778,
+            0.447396,
+            0.164815
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_022:Camera_0001:003077",
+      "recording_group": "grp_smartspaces_022",
+      "camera": "Camera_0001",
+      "upstream_path": "MTMC_Tracking_2026/val/Warehouse_022/videos/Camera_0001.mp4",
+      "source_sha256": "a000effd596b191a1a7e066b1cce376d2360a9dd7f6da7ea5262111674b1b25d",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 3077,
+      "pts_us": 102566667,
+      "offset_us": 102566667,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "forklift",
+        "unknown_region",
+        "small_object",
+        "occluded"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_022_2071",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.461979,
+            0.125,
+            0.470313,
+            0.183333
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_1898",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.621875,
+            0.810185,
+            0.649479,
+            0.999074
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_1896",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.593229,
+            0.883333,
+            0.630208,
+            0.999074
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_2077",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.490104,
+            0.064815,
+            0.505208,
+            0.156481
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_2078",
+          "raw_label": "Transporter",
+          "label": "unknown",
+          "bbox_xyxy": [
+            0.408333,
+            0.15463,
+            0.436979,
+            0.166667
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_022:Camera_0001:003082",
+      "recording_group": "grp_smartspaces_022",
+      "camera": "Camera_0001",
+      "upstream_path": "MTMC_Tracking_2026/val/Warehouse_022/videos/Camera_0001.mp4",
+      "source_sha256": "a000effd596b191a1a7e066b1cce376d2360a9dd7f6da7ea5262111674b1b25d",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 3082,
+      "pts_us": 102733333,
+      "offset_us": 102733333,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "forklift",
+        "unknown_region",
+        "small_object",
+        "occluded"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_022_2071",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.4625,
+            0.125,
+            0.470313,
+            0.183333
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_1898",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.623958,
+            0.809259,
+            0.651042,
+            0.999074
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_1896",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.59375,
+            0.882407,
+            0.63125,
+            0.999074
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_2077",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.486458,
+            0.058333,
+            0.505208,
+            0.156481
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_2078",
+          "raw_label": "Transporter",
+          "label": "unknown",
+          "bbox_xyxy": [
+            0.408333,
+            0.155556,
+            0.433854,
+            0.167593
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_022:Camera_0001:003093",
+      "recording_group": "grp_smartspaces_022",
+      "camera": "Camera_0001",
+      "upstream_path": "MTMC_Tracking_2026/val/Warehouse_022/videos/Camera_0001.mp4",
+      "source_sha256": "a000effd596b191a1a7e066b1cce376d2360a9dd7f6da7ea5262111674b1b25d",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 3093,
+      "pts_us": 103100000,
+      "offset_us": 103100000,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "forklift",
+        "unknown_region",
+        "small_object",
+        "occluded"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_022_2071",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.4625,
+            0.125,
+            0.470313,
+            0.183333
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_1898",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.625,
+            0.809259,
+            0.652604,
+            0.999074
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_1896",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.597396,
+            0.880556,
+            0.63125,
+            0.999074
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_2077",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.478125,
+            0.056481,
+            0.505208,
+            0.157407
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_2078",
+          "raw_label": "Transporter",
+          "label": "unknown",
+          "bbox_xyxy": [
+            0.408333,
+            0.157407,
+            0.426563,
+            0.168519
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_022:Camera_0002:000000",
+      "recording_group": "grp_smartspaces_022",
+      "camera": "Camera_0002",
+      "upstream_path": "MTMC_Tracking_2026/val/Warehouse_022/videos/Camera_0002.mp4",
+      "source_sha256": "a660d8e0f5177b42911732554ce12330edb1380fcc2c294b4eeb055b7da3a71d",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 0,
+      "pts_us": 0,
+      "offset_us": 0,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "empty_upstream"
+      ],
+      "draft_annotations": [],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_022:Camera_0002:000046",
+      "recording_group": "grp_smartspaces_022",
+      "camera": "Camera_0002",
+      "upstream_path": "MTMC_Tracking_2026/val/Warehouse_022/videos/Camera_0002.mp4",
+      "source_sha256": "a660d8e0f5177b42911732554ce12330edb1380fcc2c294b4eeb055b7da3a71d",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 46,
+      "pts_us": 1533333,
+      "offset_us": 1533333,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "small_object"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_022_2",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.765104,
+            0.440741,
+            0.767708,
+            0.461111
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_1898",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.607812,
+            0.0,
+            0.617708,
+            0.030556
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_022:Camera_0002:001518",
+      "recording_group": "grp_smartspaces_022",
+      "camera": "Camera_0002",
+      "upstream_path": "MTMC_Tracking_2026/val/Warehouse_022/videos/Camera_0002.mp4",
+      "source_sha256": "a660d8e0f5177b42911732554ce12330edb1380fcc2c294b4eeb055b7da3a71d",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 1518,
+      "pts_us": 50600000,
+      "offset_us": 50600000,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "unknown_region",
+        "small_object"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_022_702",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.352083,
+            0.210185,
+            0.372396,
+            0.337963
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_707",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.466146,
+            0.003704,
+            0.482292,
+            0.098148
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_708",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.526563,
+            0.141667,
+            0.551562,
+            0.263889
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_710",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.627604,
+            0.147222,
+            0.64375,
+            0.275
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_1898",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.434375,
+            0.0,
+            0.447396,
+            0.084259
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_1896",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.578646,
+            0.142593,
+            0.596354,
+            0.262963
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_2079",
+          "raw_label": "Transporter",
+          "label": "unknown",
+          "bbox_xyxy": [
+            0.368229,
+            0.081481,
+            0.378646,
+            0.100926
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_022:Camera_0002:002300",
+      "recording_group": "grp_smartspaces_022",
+      "camera": "Camera_0002",
+      "upstream_path": "MTMC_Tracking_2026/val/Warehouse_022/videos/Camera_0002.mp4",
+      "source_sha256": "a660d8e0f5177b42911732554ce12330edb1380fcc2c294b4eeb055b7da3a71d",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 2300,
+      "pts_us": 76666667,
+      "offset_us": 76666667,
+      "pilot_tags": [
+        "missing_pallet_box"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_022_2",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.353125,
+            0.236111,
+            0.383333,
+            0.368519
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_707",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.396354,
+            0.0,
+            0.419792,
+            0.062037
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_708",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.495833,
+            0.130556,
+            0.519271,
+            0.255556
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_709",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.672917,
+            0.714815,
+            0.726562,
+            0.962963
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_022_710",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.380729,
+            0.0,
+            0.396875,
+            0.067593
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_022:Camera_0003:000000",
+      "recording_group": "grp_smartspaces_022",
+      "camera": "Camera_0003",
+      "upstream_path": "MTMC_Tracking_2026/val/Warehouse_022/videos/Camera_0003.mp4",
+      "source_sha256": "724e4331d64379bcab61a02e515f65c08a17a068d07be151e40c36bf097fb564",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 0,
+      "pts_us": 0,
+      "offset_us": 0,
+      "pilot_tags": [
+        "missing_pallet_box"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_022_0",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.583333,
+            0.09537,
+            0.600521,
+            0.19537
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_022:Camera_0003:000046",
+      "recording_group": "grp_smartspaces_022",
+      "camera": "Camera_0003",
+      "upstream_path": "MTMC_Tracking_2026/val/Warehouse_022/videos/Camera_0003.mp4",
+      "source_sha256": "724e4331d64379bcab61a02e515f65c08a17a068d07be151e40c36bf097fb564",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 46,
+      "pts_us": 1533333,
+      "offset_us": 1533333,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "small_object"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_022_2",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.216146,
+            0.619444,
+            0.21875,
+            0.625926
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_022:Camera_0003:000460",
+      "recording_group": "grp_smartspaces_022",
+      "camera": "Camera_0003",
+      "upstream_path": "MTMC_Tracking_2026/val/Warehouse_022/videos/Camera_0003.mp4",
+      "source_sha256": "724e4331d64379bcab61a02e515f65c08a17a068d07be151e40c36bf097fb564",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 460,
+      "pts_us": 15333333,
+      "offset_us": 15333333,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "empty_upstream"
+      ],
+      "draft_annotations": [],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_022:Camera_0003:000598",
+      "recording_group": "grp_smartspaces_022",
+      "camera": "Camera_0003",
+      "upstream_path": "MTMC_Tracking_2026/val/Warehouse_022/videos/Camera_0003.mp4",
+      "source_sha256": "724e4331d64379bcab61a02e515f65c08a17a068d07be151e40c36bf097fb564",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 598,
+      "pts_us": 19933333,
+      "offset_us": 19933333,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "unknown_region",
+        "small_object"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_022_5",
+          "raw_label": "NovaCarter",
+          "label": "unknown",
+          "bbox_xyxy": [
+            0.590104,
+            0.216667,
+            0.599479,
+            0.230556
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_017:Camera_0000:000000",
+      "recording_group": "grp_smartspaces_017",
+      "camera": "Camera_0000",
+      "upstream_path": "MTMC_Tracking_2026/train/Warehouse_017/videos/Camera_0000.mp4",
+      "source_sha256": "32a027a0e2212607d9437641e966e00c077ff42e62ace57adbaf8d18961102ca",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 0,
+      "pts_us": 0,
+      "offset_us": 0,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "forklift",
+        "pallet_truck"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_017_2",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.0,
+            0.273148,
+            0.088021,
+            0.618519
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_1",
+          "raw_label": "PalletTruck",
+          "label": "pallet_truck",
+          "bbox_xyxy": [
+            0.1,
+            0.243519,
+            0.175521,
+            0.485185
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_0",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.0,
+            0.744444,
+            0.177083,
+            0.999074
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_017:Camera_0000:000090",
+      "recording_group": "grp_smartspaces_017",
+      "camera": "Camera_0000",
+      "upstream_path": "MTMC_Tracking_2026/train/Warehouse_017/videos/Camera_0000.mp4",
+      "source_sha256": "32a027a0e2212607d9437641e966e00c077ff42e62ace57adbaf8d18961102ca",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 90,
+      "pts_us": 3000000,
+      "offset_us": 3000000,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "forklift",
+        "pallet_truck",
+        "occluded"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_017_2",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.0,
+            0.273148,
+            0.088021,
+            0.618519
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_1",
+          "raw_label": "PalletTruck",
+          "label": "pallet_truck",
+          "bbox_xyxy": [
+            0.1,
+            0.243519,
+            0.175521,
+            0.485185
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_3",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.672917,
+            0.337037,
+            0.999479,
+            0.999074
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_4",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.857292,
+            0.675,
+            0.999479,
+            0.911111
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_0",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.0,
+            0.748148,
+            0.173437,
+            0.999074
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_017:Camera_0000:002700",
+      "recording_group": "grp_smartspaces_017",
+      "camera": "Camera_0000",
+      "upstream_path": "MTMC_Tracking_2026/train/Warehouse_017/videos/Camera_0000.mp4",
+      "source_sha256": "32a027a0e2212607d9437641e966e00c077ff42e62ace57adbaf8d18961102ca",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 2700,
+      "pts_us": 90000000,
+      "offset_us": 90000000,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "forklift",
+        "pallet_truck",
+        "small_object"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_017_2",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.0,
+            0.273148,
+            0.088021,
+            0.618519
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_1",
+          "raw_label": "PalletTruck",
+          "label": "pallet_truck",
+          "bbox_xyxy": [
+            0.1,
+            0.243519,
+            0.175521,
+            0.485185
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_3",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.994792,
+            0.94537,
+            0.999479,
+            0.999074
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_0",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.005729,
+            0.702778,
+            0.215625,
+            0.999074
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_017:Camera_0000:003330",
+      "recording_group": "grp_smartspaces_017",
+      "camera": "Camera_0000",
+      "upstream_path": "MTMC_Tracking_2026/train/Warehouse_017/videos/Camera_0000.mp4",
+      "source_sha256": "32a027a0e2212607d9437641e966e00c077ff42e62ace57adbaf8d18961102ca",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 3330,
+      "pts_us": 111000000,
+      "offset_us": 111000000,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "forklift",
+        "pallet_truck",
+        "small_object"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_017_2",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.0,
+            0.273148,
+            0.088021,
+            0.618519
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_1",
+          "raw_label": "PalletTruck",
+          "label": "pallet_truck",
+          "bbox_xyxy": [
+            0.1,
+            0.243519,
+            0.175521,
+            0.485185
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_3",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.724479,
+            0.636111,
+            0.999479,
+            0.999074
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_4",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.994271,
+            0.925926,
+            0.999479,
+            0.936111
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_0",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.420312,
+            0.182407,
+            0.460938,
+            0.444444
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_017:Camera_0001:000000",
+      "recording_group": "grp_smartspaces_017",
+      "camera": "Camera_0001",
+      "upstream_path": "MTMC_Tracking_2026/train/Warehouse_017/videos/Camera_0001.mp4",
+      "source_sha256": "372fa9f866bfbe8de07246a1fb9b8335725a383491b31cff4e10bc9c5041ecfc",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 0,
+      "pts_us": 0,
+      "offset_us": 0,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "forklift",
+        "pallet_truck"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_017_2",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.030729,
+            0.093519,
+            0.148958,
+            0.371296
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_1",
+          "raw_label": "PalletTruck",
+          "label": "pallet_truck",
+          "bbox_xyxy": [
+            0.14375,
+            0.15463,
+            0.219271,
+            0.321296
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_3",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.018229,
+            0.943519,
+            0.126042,
+            0.999074
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_017:Camera_0001:000090",
+      "recording_group": "grp_smartspaces_017",
+      "camera": "Camera_0001",
+      "upstream_path": "MTMC_Tracking_2026/train/Warehouse_017/videos/Camera_0001.mp4",
+      "source_sha256": "372fa9f866bfbe8de07246a1fb9b8335725a383491b31cff4e10bc9c5041ecfc",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 90,
+      "pts_us": 3000000,
+      "offset_us": 3000000,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "forklift",
+        "pallet_truck",
+        "occluded"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_017_2",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.030729,
+            0.093519,
+            0.148958,
+            0.371296
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_1",
+          "raw_label": "PalletTruck",
+          "label": "pallet_truck",
+          "bbox_xyxy": [
+            0.14375,
+            0.15463,
+            0.219271,
+            0.321296
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_3",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.0,
+            0.334259,
+            0.397396,
+            0.999074
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_4",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.103125,
+            0.7,
+            0.318229,
+            0.967593
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_017:Camera_0001:000900",
+      "recording_group": "grp_smartspaces_017",
+      "camera": "Camera_0001",
+      "upstream_path": "MTMC_Tracking_2026/train/Warehouse_017/videos/Camera_0001.mp4",
+      "source_sha256": "372fa9f866bfbe8de07246a1fb9b8335725a383491b31cff4e10bc9c5041ecfc",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 900,
+      "pts_us": 30000000,
+      "offset_us": 30000000,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "forklift",
+        "pallet_truck",
+        "small_object"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_017_2",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.030729,
+            0.093519,
+            0.148958,
+            0.371296
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_1",
+          "raw_label": "PalletTruck",
+          "label": "pallet_truck",
+          "bbox_xyxy": [
+            0.14375,
+            0.15463,
+            0.219271,
+            0.321296
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_3",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.0,
+            0.993519,
+            0.026562,
+            0.999074
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_017:Camera_0001:003150",
+      "recording_group": "grp_smartspaces_017",
+      "camera": "Camera_0001",
+      "upstream_path": "MTMC_Tracking_2026/train/Warehouse_017/videos/Camera_0001.mp4",
+      "source_sha256": "372fa9f866bfbe8de07246a1fb9b8335725a383491b31cff4e10bc9c5041ecfc",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 3150,
+      "pts_us": 105000000,
+      "offset_us": 105000000,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "forklift",
+        "pallet_truck",
+        "small_object",
+        "occluded"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_017_2",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.030729,
+            0.093519,
+            0.148958,
+            0.371296
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_1",
+          "raw_label": "PalletTruck",
+          "label": "pallet_truck",
+          "bbox_xyxy": [
+            0.14375,
+            0.15463,
+            0.219271,
+            0.321296
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_3",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.284896,
+            0.083333,
+            0.39375,
+            0.400926
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_4",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.317188,
+            0.14537,
+            0.364583,
+            0.253704
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_0",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.0,
+            0.612037,
+            0.014583,
+            0.65
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_017:Camera_0002:000000",
+      "recording_group": "grp_smartspaces_017",
+      "camera": "Camera_0002",
+      "upstream_path": "MTMC_Tracking_2026/train/Warehouse_017/videos/Camera_0002.mp4",
+      "source_sha256": "516c5b9b9b5099ffe3a66b73dd547b053d85d600ee38a62f0a8999ed3c481635",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 0,
+      "pts_us": 0,
+      "offset_us": 0,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "forklift",
+        "pallet_truck",
+        "occluded"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_017_2",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.023958,
+            0.332407,
+            0.353646,
+            0.861111
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_1",
+          "raw_label": "PalletTruck",
+          "label": "pallet_truck",
+          "bbox_xyxy": [
+            0.128646,
+            0.376852,
+            0.325521,
+            0.657407
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_0",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.799479,
+            0.444444,
+            0.979688,
+            0.850926
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_017:Camera_0002:000045",
+      "recording_group": "grp_smartspaces_017",
+      "camera": "Camera_0002",
+      "upstream_path": "MTMC_Tracking_2026/train/Warehouse_017/videos/Camera_0002.mp4",
+      "source_sha256": "516c5b9b9b5099ffe3a66b73dd547b053d85d600ee38a62f0a8999ed3c481635",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 45,
+      "pts_us": 1500000,
+      "offset_us": 1500000,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "forklift",
+        "pallet_truck",
+        "occluded"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_017_2",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.023958,
+            0.332407,
+            0.353646,
+            0.861111
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_1",
+          "raw_label": "PalletTruck",
+          "label": "pallet_truck",
+          "bbox_xyxy": [
+            0.128646,
+            0.376852,
+            0.325521,
+            0.657407
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_3",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.968229,
+            0.309259,
+            0.999479,
+            0.465741
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_0",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.8,
+            0.446296,
+            0.977083,
+            0.851852
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_017:Camera_0002:000855",
+      "recording_group": "grp_smartspaces_017",
+      "camera": "Camera_0002",
+      "upstream_path": "MTMC_Tracking_2026/train/Warehouse_017/videos/Camera_0002.mp4",
+      "source_sha256": "516c5b9b9b5099ffe3a66b73dd547b053d85d600ee38a62f0a8999ed3c481635",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 855,
+      "pts_us": 28500000,
+      "offset_us": 28500000,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "forklift",
+        "pallet_truck",
+        "small_object",
+        "occluded"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_017_2",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.023958,
+            0.332407,
+            0.353646,
+            0.861111
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_1",
+          "raw_label": "PalletTruck",
+          "label": "pallet_truck",
+          "bbox_xyxy": [
+            0.128646,
+            0.376852,
+            0.325521,
+            0.657407
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_3",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.986458,
+            0.401852,
+            0.994271,
+            0.409259
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_0",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.654167,
+            0.284259,
+            0.733333,
+            0.614815
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    },
+    {
+      "sample_id": "grp_smartspaces_017:Camera_0002:001710",
+      "recording_group": "grp_smartspaces_017",
+      "camera": "Camera_0002",
+      "upstream_path": "MTMC_Tracking_2026/train/Warehouse_017/videos/Camera_0002.mp4",
+      "source_sha256": "516c5b9b9b5099ffe3a66b73dd547b053d85d600ee38a62f0a8999ed3c481635",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30.0,
+      "frame_index": 1710,
+      "pts_us": 57000000,
+      "offset_us": 57000000,
+      "pilot_tags": [
+        "missing_pallet_box",
+        "forklift",
+        "pallet_truck",
+        "small_object",
+        "occluded"
+      ],
+      "draft_annotations": [
+        {
+          "track_id": "grp_smartspaces_017_2",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.023958,
+            0.332407,
+            0.353646,
+            0.861111
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_1",
+          "raw_label": "PalletTruck",
+          "label": "pallet_truck",
+          "bbox_xyxy": [
+            0.128646,
+            0.376852,
+            0.325521,
+            0.657407
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_3",
+          "raw_label": "Forklift",
+          "label": "forklift",
+          "bbox_xyxy": [
+            0.994271,
+            0.382407,
+            0.998958,
+            0.389815
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        },
+        {
+          "track_id": "grp_smartspaces_017_0",
+          "raw_label": "Person",
+          "label": "person",
+          "bbox_xyxy": [
+            0.565625,
+            0.200926,
+            0.623437,
+            0.475926
+          ],
+          "visibility": "visible",
+          "draft_source": "upstream_smartspaces_gt"
+        }
+      ],
+      "missing_classes": [
+        "pallet",
+        "box"
+      ],
+      "human_pallet_annotations": [],
+      "review_status": "pending_human_pallet_review"
+    }
+  ]
+}
