@@ -1,0 +1,47 @@
+{
+  "milestone": "VL.1.2",
+  "frameflux_commit": "b77db621a9284e24a8134b21ec6494f10fa55376",
+  "model_id": "Qwen/Qwen3-VL-2B-Instruct",
+  "model_revision": "89644892e4d8",
+  "license": "Apache-2.0",
+  "runtime_path": "pytorch_transformers",
+  "environment": {
+    "python": "3.13.18",
+    "torch": "2.14.1+cu130",
+    "cuda": "13.0",
+    "transformers": "5.24.1",
+    "av": "19.1.0",
+    "qwen_vl_utils": "0.0.14",
+    "pydantic": "2.14.4",
+    "gpu_name": "NVIDIA L4",
+    "gpu_vram_gb": 22.03,
+    "disk_free_gb": 235.44
+  },
+  "fixture": {
+    "id": "taltech-aisle-close-crop",
+    "filename": "aisle-close.mp4",
+    "sha256": "373b00fcd616b646ba61999f6e466f24860d5b6011c2adb770325ff46c919430",
+    "sha256_verified": true
+  },
+  "sampling": {
+    "num_frames": 6,
+    "pts_us_ordered": [
+      0,
+      2375000,
+      4750000,
+      7166666,
+      9541666,
+      11958333
+    ],
+    "monotonic_pts_verified": true
+  },
+  "metrics": {
+    "model_load_s": 32.785,
+    "inference_latency_s": 14.46,
+    "peak_vram_mb": 4187.54
+  },
+  "schema_valid": false,
+  "parsed_output": null,
+  "raw_output": "```json\n{\n  \"summary\": \"A forklift with a wooden pallet is moving across a warehouse floor. The forklift is seen in the process of moving from the right side of the frame to the left, with the operator visible. The scene is illuminated by sunlight, casting a shadow on the floor.\",\n  \"observed_classes\": [\"forklift\", \"pallet\", \"person\", \"floor\", \"light\"],\n  \"temporal_order_verified\": true,\n  \"events\": [\n    {\n      \"event_type\": \"object_appeared\",\n      \"description\": \"A forklift with a wooden pallet appears in the frame from the right side.\",\n      \"approximate_frame_indices\": [3]\n    },\n    {\n      \"event_type\": \"object_entered_zone\",\n      \"description\": \"The forklift moves from the right side of the frame to the left, entering a new area.\",\n      \"approximate_frame_indices\": [4]\n    },\n    {\n      \"event_type\": \"object_entered_zone\",\n      \"description\": \"The forklift continues to move leftward, entering a new area.\",\n      \"approximate_frame_indices\": [5]\n    },\n    {\n      \"event_type\": \"object_stationary",
+  "validation_error": "1 validation error for VL1SmokeObservation\n  Invalid JSON: EOF while parsing a string at line 22 column 38 [type=json_invalid, input_value='{\\n  \"summary\": \"A forkl...pe\": \"object_stationary', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+}
