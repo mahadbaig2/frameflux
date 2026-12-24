@@ -722,8 +722,13 @@ def _load_coco_from_export(export_input: Path, taxonomy_path: Path) -> tuple[dic
         xml_candidates = list(extract_tmp.rglob("*.xml"))
         if coco_candidates:
             data = json.loads(coco_candidates[0].read_text(encoding="utf-8"))
-            img_dir = extract_tmp / "images"
-            return data, (img_dir if img_dir.is_dir() else extract_tmp)
+            if (extract_tmp / "images" / "default").is_dir():
+                img_dir = extract_tmp / "images" / "default"
+            elif (extract_tmp / "images").is_dir():
+                img_dir = extract_tmp / "images"
+            else:
+                img_dir = extract_tmp
+            return data, img_dir
         if xml_candidates:
             return _parse_cvat_xml_to_coco(xml_candidates[0], taxonomy_path=taxonomy_path), extract_tmp / "images"
         raise FileNotFoundError(f"No COCO JSON or CVAT XML found inside {export_input}")

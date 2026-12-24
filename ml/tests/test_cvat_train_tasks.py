@@ -113,6 +113,8 @@ def test_prepare_queue_bundle_and_convert_coco_and_xml_roundtrip(tmp_path: Path)
     train_zip = tmp_path / "train_export.zip"
     with zipfile.ZipFile(train_zip, "w") as zf:
         zf.writestr("annotations/instances_default.json", json.dumps(coco))
+        for img in coco["images"]:
+            zf.writestr(f"images/default/{img['file_name']}", b"jpg")
 
     # Build a val CVAT XML 1.1 export for Warehouse_026
     val_imgs = tmp_path / "val_imgs"
@@ -134,7 +136,7 @@ def test_prepare_queue_bundle_and_convert_coco_and_xml_roundtrip(tmp_path: Path)
         train_export=train_zip,
         val_export=val_xml,
         output_dir=out_bundle,
-        train_images_dir=train_imgs,
+        train_images_dir=None,
         val_images_dir=val_imgs,
         human_reviewed_pallet_labels=True,
     )
