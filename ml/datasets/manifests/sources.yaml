@@ -143,21 +143,73 @@ potential_upstream_candidates:
       evaluate: false
       redistribute: false
       train: false
-    class_coverage: "humans, forklifts, pallet trucks, AMRs (per README.md); static pallet coverage unverified in upstream ground_truth.json"
-    candidate_rooms:
-      disjoint_with_gt_proposed_train_or_val:
-        - "MTMC_Tracking_2026/val/Warehouse_020 (16 cameras, ground_truth.json present)"
-        - "MTMC_Tracking_2026/val/Warehouse_021 (16 cameras, ground_truth.json present)"
-        - "MTMC_Tracking_2026/val/Warehouse_022 (4 cameras, ground_truth.json present)"
-        - "MTMC_Tracking_2026/train/Warehouse_000..019 (20 rooms, ground_truth.json present)"
-      disjoint_unlabeled_proposed_test:
-        - "MTMC_Tracking_2026/test/Warehouse_023 (20 cameras, no ground_truth.json)"
-        - "MTMC_Tracking_2026/test/Warehouse_024 (20 cameras, no ground_truth.json)"
-        - "MTMC_Tracking_2026/test/Warehouse_025 (10 cameras, no ground_truth.json)"
-        - "MTMC_Tracking_2026/test/Warehouse_027 (7 cameras, no ground_truth.json)"
-      non_independent_excluded_from_test:
-        - "MTMC_Tracking_2026/test/Warehouse_026/videos/Camera_0001..0003.mp4 (same facility as grp_smartspaces_026_cam0 in val)"
-    restrictions: "Proposed candidates only (not yet acquired/frozen); Omniverse/Cosmos Transfer synthetic generation with IsaacSim auto-labels; pending lead approval, SHA-256 freeze, and human pallet/zone labeling before K.1 test split or ML.5 training."
+    lifecycle_state:
+      permission_verified: true
+      acquisition_approved: false
+      downloaded: false
+      labeled: false
+      frozen: false
+    class_coverage:
+      upstream_verified: ["person", "forklift", "pallet_truck", "robots (Transporter/FourierGR1T2/AgilityDigit/NovaCarter)"]
+      missing_requires_ml3_labeling: ["pallet", "box"]
+      notes: "README.md + Warehouse_022/ground_truth.json range inspection confirm 2D/3D boxes for moving agents; static/rack pallets and boxes are NOT in upstream ground_truth.json."
+    candidate_groups:
+      proposed_train:
+        - group_id: "grp_smartspaces_017"
+          upstream_path: "MTMC_Tracking_2026/train/Warehouse_017"
+          modality: "synthetic_omniverse"
+          cameras: 3
+          video_size_mib: 382.0
+          ground_truth_json_bytes: 17144990
+          intended_use: "train"
+        - group_id: "grp_smartspaces_018"
+          upstream_path: "MTMC_Tracking_2026/train/Warehouse_018"
+          modality: "synthetic_omniverse"
+          cameras: 3
+          video_size_mib: 338.9
+          ground_truth_json_bytes: 14348963
+          intended_use: "train"
+        - group_id: "grp_smartspaces_019"
+          upstream_path: "MTMC_Tracking_2026/train/Warehouse_019"
+          modality: "synthetic_omniverse"
+          cameras: 3
+          video_size_mib: 288.3
+          ground_truth_json_bytes: 14845233
+          intended_use: "train"
+        - group_id: "grp_smartspaces_022"
+          upstream_path: "MTMC_Tracking_2026/val/Warehouse_022"
+          modality: "synthetic_omniverse"
+          cameras: 4
+          video_size_mib: 366.1
+          ground_truth_json_bytes: 35334014
+          intended_use: "train"
+          sample_lfs_oids:
+            Camera_0000.mp4: "a13449db511f27080c1e450c7a6a10aaadc6f075cd4044aac64d84f6406732ad"
+            Camera_0001.mp4: "a000effd596b191a1a7e066b1cce376d2360a9dd7f6da7ea5262111674b1b25d"
+      proposed_test_k1:
+        - group_id: "grp_smartspaces_027"
+          upstream_path: "MTMC_Tracking_2026/test/Warehouse_027"
+          modality: "real_world_capture"
+          cameras: 7
+          video_size_mib: 175.6
+          ground_truth_json_bytes: null
+          intended_use: "evaluate"
+          first_batch_cameras:
+            Camera_0000.mp4: "7a56955a524e8454ba63df4878a1634fba6f8f59a6136fce9b7a35c2b54a8caa"
+            Camera_0001.mp4: "bf1bb1fd71a811cfdab83bdad01c0c4cf426124f3e7e6635a77bbdc23f68cb45"
+          notes: "Primary K.1 real-world held-out facility (disjoint from val Warehouse_026); requires ML.3 human ml6_sequence_v1 labeling."
+        - group_id: "grp_smartspaces_025"
+          upstream_path: "MTMC_Tracking_2026/test/Warehouse_025"
+          modality: "synthetic_omniverse"
+          cameras: 10
+          video_size_mib: 971.4
+          ground_truth_json_bytes: null
+          intended_use: "evaluate"
+          notes: "Optional secondary disjoint synthetic test facility; requires ML.3 human ml6_sequence_v1 labeling."
+      excluded_from_test_non_independent:
+        - "MTMC_Tracking_2026/test/Warehouse_026/videos/Camera_0001..0003.mp4 (companion cameras of grp_smartspaces_026_cam0 in val; never test)"
+        - "Cosmos Transfer 2.5 (CT2.5) paired scenes (000/001, 002/003, 004/005, 006/007, 020/021, 023/024) share underlying geometry/cameras/GT and must never be split across train/val/test."
+    restrictions: "Proposed candidates only (acquisition_approved=false, downloaded=false, labeled=false, frozen=false); pending lead approval, SHA-256 freeze, and human pallet/box/ml6_sequence_v1 labeling before K.1 test split or ML.5 training."
     review_status: "pending_ml1_2_review"
 
   - id: "roboflow-universe-logistics"
