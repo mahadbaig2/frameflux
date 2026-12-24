@@ -145,3 +145,15 @@ def test_verify_op2_live_tools_cli_check_mode(tmp_path: Path) -> None:
     data = json.loads(out_file.read_text(encoding="utf-8"))
     assert "readiness" in data
     assert data["readiness"]["local_json_roundtrip_only"] is True
+
+
+def test_verify_op2_live_tools_cli_tool_fiftyone_requires_live(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("FIFTYONE_DATABASE_URI", raising=False)
+    monkeypatch.delenv("FIFTYONE_SERVER_URI", raising=False)
+    out_file = tmp_path / "fo_only.json"
+    rc = verify_cli_main(["--mode", "roundtrip", "--tool", "fiftyone", "--output", str(out_file)])
+    assert rc == 2
+    data = json.loads(out_file.read_text(encoding="utf-8"))
+    assert "error" in data
