@@ -145,10 +145,63 @@ potential_upstream_candidates:
       train: false
     lifecycle_state:
       permission_verified: true
-      acquisition_approved: false
-      downloaded: false
+      acquisition_approved: true
+      acquired: true
+      downloaded: true
       labeled: false
+      reviewed: false
       frozen: false
+    local_dir: ".models/warehouse/smartspaces"
+    acquired_subset:
+      test_k1:
+        - path: "test/Warehouse_027/videos/Camera_0000.mp4"
+          group_id: "grp_smartspaces_027"
+          sha256: "7a56955a524e8454ba63df4878a1634fba6f8f59a6136fce9b7a35c2b54a8caa"
+          bytes: 36433143
+        - path: "test/Warehouse_027/videos/Camera_0001.mp4"
+          group_id: "grp_smartspaces_027"
+          sha256: "bf1bb1fd71a811cfdab83bdad01c0c4cf426124f3e7e6635a77bbdc23f68cb45"
+          bytes: 28351858
+      train:
+        - path: "val/Warehouse_022/ground_truth.json"
+          group_id: "grp_smartspaces_022"
+          sha256: "9d179e36c180b2dbbb475ae4187602b4cf22db7fc611d08c51105888aa8fa906"
+          bytes: 35334014
+        - path: "val/Warehouse_022/videos/Camera_0000.mp4"
+          group_id: "grp_smartspaces_022"
+          sha256: "a13449db511f27080c1e450c7a6a10aaadc6f075cd4044aac64d84f6406732ad"
+          bytes: 98724142
+        - path: "val/Warehouse_022/videos/Camera_0001.mp4"
+          group_id: "grp_smartspaces_022"
+          sha256: "a000effd596b191a1a7e066b1cce376d2360a9dd7f6da7ea5262111674b1b25d"
+          bytes: 87866300
+        - path: "val/Warehouse_022/videos/Camera_0002.mp4"
+          group_id: "grp_smartspaces_022"
+          sha256: "a660d8e0f5177b42911732554ce12330edb1380fcc2c294b4eeb055b7da3a71d"
+          bytes: 100359743
+        - path: "val/Warehouse_022/videos/Camera_0003.mp4"
+          group_id: "grp_smartspaces_022"
+          sha256: "724e4331d64379bcab61a02e515f65c08a17a068d07be151e40c36bf097fb564"
+          bytes: 96916305
+        - path: "train/Warehouse_017/ground_truth.json"
+          group_id: "grp_smartspaces_017"
+          sha256: "5d8851a1c9fb3e9a67391c05daf49fd5d538b9f1c60fd11e32e4677ccbcc0902"
+          bytes: 17144990
+        - path: "train/Warehouse_017/videos/Camera_0000.mp4"
+          group_id: "grp_smartspaces_017"
+          sha256: "32a027a0e2212607d9437641e966e00c077ff42e62ace57adbaf8d18961102ca"
+          bytes: 145590032
+        - path: "train/Warehouse_017/videos/Camera_0001.mp4"
+          group_id: "grp_smartspaces_017"
+          sha256: "372fa9f866bfbe8de07246a1fb9b8335725a383491b31cff4e10bc9c5041ecfc"
+          bytes: 123557599
+        - path: "train/Warehouse_017/videos/Camera_0002.mp4"
+          group_id: "grp_smartspaces_017"
+          sha256: "516c5b9b9b5099ffe3a66b73dd547b053d85d600ee38a62f0a8999ed3c481635"
+          bytes: 131433275
+    review_packets:
+      k1_test_review_packet: "ml/datasets/labels/k1_warehouse027_review_packet.json"
+      train_pallet_sampling_manifest: "ml/datasets/labels/train_smartspaces_pallet_sampling_manifest.json"
     class_coverage:
       upstream_verified: ["person", "forklift", "pallet_truck", "robots (Transporter/FourierGR1T2/AgilityDigit/NovaCarter)"]
       missing_requires_ml3_labeling: ["pallet", "box"]
@@ -209,8 +262,8 @@ potential_upstream_candidates:
       excluded_from_test_non_independent:
         - "MTMC_Tracking_2026/test/Warehouse_026/videos/Camera_0001..0003.mp4 (companion cameras of grp_smartspaces_026_cam0 in val; never test)"
         - "Cosmos Transfer 2.5 (CT2.5) paired scenes (000/001, 002/003, 004/005, 006/007, 020/021, 023/024) share underlying geometry/cameras/GT and must never be split across train/val/test."
-    restrictions: "Proposed candidates only (acquisition_approved=false, downloaded=false, labeled=false, frozen=false); pending lead approval, SHA-256 freeze, and human pallet/box/ml6_sequence_v1 labeling before K.1 test split or ML.5 training."
-    review_status: "pending_ml1_2_review"
+    restrictions: "Bounded subset acquired and SHA-256 verified (acquired=true, labeled=false, reviewed=false, frozen=false); upstream ground_truth.json lacks pallet/box and Warehouse_027 lacks upstream ground_truth.json. Pending human pallet/box/ml6_sequence_v1 labeling and review before K.1 test freeze or ML.5 training."
+    review_status: "acquired_pending_human_review_and_pallet_labeling"
 
   - id: "roboflow-universe-logistics"
     kind: "dataset_candidate"
