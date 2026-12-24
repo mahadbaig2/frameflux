@@ -15,6 +15,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from backend.app.media.timestamps import decode_frame_at_offset  # noqa: E402
 from ml.datasets.preprocessing import extract_samples_from_fixture  # noqa: E402
 from ml.datasets.validation import (  # noqa: E402
     LiveToolUnavailableError,
@@ -113,8 +114,22 @@ def main(argv: list[str] | None = None) -> int:
             )
             report["fiftyone_roundtrip"] = {"passed": fo_ok, "errors": fo_errors}
         if run_cvat:
+            from PIL import Image  # type: ignore[import-not-found]
+
+            cvat_dir = args.work_dir / "cvat"
+            frames_dir = cvat_dir / "frames"
+            frames_dir.mkdir(parents=True, exist_ok=True)
+            for sample in samples:
+                frame_path = frames_dir / f"{sample.sample_id.replace(':', '_')}.jpg"
+                if not frame_path.is_file() and Path(sample.media_path).is_file():
+                    decoded = decode_frame_at_offset(
+                        Path(sample.media_path),
+                        sample.recording_offset_us,
+                        origin_pts_us=sample.origin_pts_us,
+                    )
+                    Image.fromarray(decoded.rgb).save(frame_path, format="JPEG")
             cvat_ok, cvat_errors, _ = run_live_cvat_roundtrip(
-                coco_json, samples, args.work_dir / "cvat"
+                coco_json, samples, cvat_dir
             )
             report["cvat_roundtrip"] = {"passed": cvat_ok, "errors": cvat_errors}
     except LiveToolUnavailableError as exc:

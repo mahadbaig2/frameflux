@@ -221,7 +221,7 @@ def _default_cvat_roundtrip(
     task_name: str,
     export_dir: Path,
 ) -> dict[str, Any]:
-    """Execute task create -> import -> export -> re-read against live CVAT server."""
+    """Execute task create -> import -> export -> sidecar re-join against live CVAT server."""
     if importlib.util.find_spec("cvat_sdk") is None:
         raise LiveToolUnavailableError(
             "cvat_sdk package is not installed; install cvat-sdk and configure "
@@ -232,11 +232,67 @@ def _default_cvat_roundtrip(
         raise LiveToolUnavailableError(
             "CVAT_HOST is not configured; cannot connect to a live CVAT server."
         )
+    token = os.environ.get("CVAT_ACCESS_TOKEN")
+    username = os.environ.get("CVAT_USERNAME")
+    password = os.environ.get("CVAT_PASSWORD")
+    if not token and not (username and password):
+        raise LiveToolUnavailableError(
+            "CVAT credentials are not configured; set CVAT_ACCESS_TOKEN or "
+            "CVAT_USERNAME + CVAT_PASSWORD."
+        )
+
+    import zipfile
+
     from cvat_sdk import make_client  # type: ignore[import-not-found]
     from cvat_sdk.core.proxies.tasks import ResourceType  # type: ignore[import-not-found]
+    from PIL import Image  # type: ignore[import-not-found]
 
     payload = json.loads(coco_json_path.read_text(encoding="utf-8"))
-    with make_client(host=cvat_host) as client:
+    export_dir.mkdir(parents=True, exist_ok=True)
+    frames_dir = export_dir / "frames"
+    frames_dir.mkdir(parents=True, exist_ok=True)
+
+    sidecar_by_filename: dict[str, dict[str, Any]] = {}
+    import_images: list[dict[str, Any]] = []
+    frame_paths: list[Path] = []
+    for img in payload.get("images", []):
+        lin = dict(img["frameflux_lineage"])
+        stable_name = f"{str(lin['sample_id']).replace(':', '_')}.jpg"
+        frame_path = frames_dir / stable_name
+        if not frame_path.is_file():
+            w = max(1, int(img.get("width", 64)))
+            h = max(1, int(img.get("height", 64)))
+            Image.new("RGB", (w, h), color=(32, 48, 64)).save(frame_path, format="JPEG")
+        frame_paths.append(frame_path)
+        sidecar_by_filename[stable_name] = lin
+        import_images.append({**img, "file_name": stable_name})
+
+    sidecar_path = export_dir / "frameflux_lineage_sidecar.v1.json"
+    sidecar_payload = {
+        "schema_version": "1.0",
+        "info": payload.get("info", {}),
+        "by_filename": sidecar_by_filename,
+    }
+    sidecar_path.write_text(json.dumps(sidecar_payload, sort_keys=True, indent=2), encoding="utf-8")
+
+    import_coco_path = export_dir / "cvat_import_coco.json"
+    import_coco_payload = {
+        "info": payload.get("info", {}),
+        "images": import_images,
+        "annotations": payload.get("annotations", []),
+        "categories": payload.get("categories", []),
+    }
+    import_coco_path.write_text(
+        json.dumps(import_coco_payload, sort_keys=True, indent=2), encoding="utf-8"
+    )
+
+    client_kwargs: dict[str, Any] = {"host": cvat_host}
+    if token:
+        client_kwargs["access_token"] = token
+    else:
+        client_kwargs["credentials"] = (username, password)
+
+    with make_client(**client_kwargs) as client:
         task_spec = {
             "name": task_name,
             "labels": [{"name": cat["name"]} for cat in payload.get("categories", [])],
@@ -244,13 +300,78 @@ def _default_cvat_roundtrip(
         task = client.tasks.create_from_data(
             spec=task_spec,
             resource_type=ResourceType.LOCAL,
-            resources=[],
+            resources=frame_paths,
         )
-        export_path = export_dir / "cvat_reimported.json"
-        export_dir.mkdir(parents=True, exist_ok=True)
-        task.import_annotations("COCO 1.0", str(coco_json_path))
-        task.export_dataset("COCO 1.0", str(export_path))
-        return json.loads(export_path.read_text(encoding="utf-8"))
+        try:
+            task.import_annotations("COCO 1.0", str(import_coco_path))
+            jobs = task.get_jobs()
+            export_zip = export_dir / "cvat_export_coco.zip"
+            task.export_dataset("COCO 1.0", str(export_zip))
+
+            with zipfile.ZipFile(export_zip, "r") as zf:
+                coco_member = next(
+                    (n for n in zf.namelist() if n.endswith(".json")),
+                    None,
+                )
+                if coco_member is None:
+                    raise RuntimeError(f"No JSON annotation file found in {export_zip}")
+                raw_export = json.loads(zf.read(coco_member).decode("utf-8"))
+
+            cvat_stripped_lineage = not any(
+                isinstance(img.get("frameflux_lineage"), dict)
+                for img in raw_export.get("images", [])
+            )
+
+            exported_by_name = {
+                Path(img["file_name"]).name: img for img in raw_export.get("images", [])
+            }
+            rejoined_images: list[dict[str, Any]] = []
+            for idx, orig_img in enumerate(import_images, 1):
+                fname = orig_img["file_name"]
+                exp_img = exported_by_name.get(fname)
+                if exp_img is None:
+                    raise RuntimeError(f"CVAT export missing frame {fname!r}")
+                rejoined_images.append(
+                    {
+                        **exp_img,
+                        "id": idx,
+                        "file_name": fname,
+                        "frameflux_lineage": sidecar_by_filename[fname],
+                    }
+                )
+
+            rejoined_payload: dict[str, Any] = {
+                "info": {
+                    **raw_export.get("info", {}),
+                    **sidecar_payload["info"],
+                },
+                "images": rejoined_images,
+                "annotations": raw_export.get("annotations", []),
+                "categories": raw_export.get("categories", []),
+            }
+            out_path = export_dir / "cvat_reimported.json"
+            out_path.write_text(
+                json.dumps(rejoined_payload, sort_keys=True, indent=2), encoding="utf-8"
+            )
+            summary_path = export_dir / "cvat_roundtrip_summary.json"
+            summary_path.write_text(
+                json.dumps(
+                    {
+                        "cvat_task_id": task.id,
+                        "cvat_job_count": len(jobs),
+                        "exported_image_count": len(rejoined_images),
+                        "exported_annotation_count": len(rejoined_payload["annotations"]),
+                        "cvat_stripped_custom_lineage": cvat_stripped_lineage,
+                        "sidecar_rejoin_applied": True,
+                    },
+                    sort_keys=True,
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+            return rejoined_payload
+        finally:
+            task.remove()
 
 
 def run_live_fiftyone_roundtrip(
