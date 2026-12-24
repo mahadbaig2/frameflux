@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import itertools
 import json
+import sys
 from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -15,9 +16,13 @@ import numpy as np
 import yaml
 from scipy.optimize import linear_sum_assignment
 
-from vision.engine import VisionEngine
-from vision.processing import FrameInput
-from vision.tracking import TrackerConfig
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from vision.engine import VisionEngine  # noqa: E402
+from vision.processing import FrameInput  # noqa: E402
+from vision.tracking import TrackerConfig  # noqa: E402
 
 TIME_MATCH_TOLERANCE_S = 0.12
 DEFAULT_TAXONOMY_PATH = Path("ml/configs/taxonomy.yaml")
@@ -489,6 +494,18 @@ def validate_ml6_sequence(
             }
         )
 
+    for id_field in ("source_id", "recording_id", "epoch_id"):
+        val = seq.get(id_field)
+        if not isinstance(val, str) or not val.strip():
+            errors.append(
+                {
+                    "kind": "sequence",
+                    "id": str(seq.get("recording_id", "unknown")),
+                    "reason": "missing_lineage_id",
+                    "details": f"Sequence missing required non-empty {id_field}",
+                }
+            )
+
     split = seq.get("split")
     if split not in VALID_SPLITS:
         errors.append(
@@ -584,6 +601,15 @@ def validate_ml6_sequence(
                     "id": str(zid or z_idx),
                     "reason": "invalid_zone_definition",
                     "details": f"Zone must define zone_id and int revision >= 1: {zone!r}",
+                }
+            )
+        elif str(zid) in zones_by_id:
+            errors.append(
+                {
+                    "kind": "zone",
+                    "id": str(zid),
+                    "reason": "duplicate_zone_id",
+                    "details": f"Duplicate zone_id {zid!r} in sequence zones[]",
                 }
             )
         else:
@@ -711,8 +737,20 @@ def validate_ml6_sequence(
                     }
                 )
 
+    seen_event_ids: set[str] = set()
     for e_idx, ev in enumerate(seq.get("events", [])):
         ev_id = str(ev.get("event_id", e_idx))
+        if ev.get("event_id") is not None:
+            if ev_id in seen_event_ids:
+                errors.append(
+                    {
+                        "kind": "gt_event",
+                        "id": ev_id,
+                        "reason": "duplicate_event_id",
+                        "details": f"Duplicate event_id {ev_id!r} in sequence events[]",
+                    }
+                )
+            seen_event_ids.add(ev_id)
         ev_type = ev.get("event_type")
         if ev_type not in ZONE_CROSSING_EVENT_TYPES:
             errors.append(
@@ -1205,6 +1243,16 @@ def evaluate_ml6_sequence(
             if p_err is not None:
                 invalid_samples.append(p_err)
             continue
+        if p_offset in pred_frames_by_offset:
+            invalid_samples.append(
+                {
+                    "kind": "pred_frame",
+                    "id": str(p_frame.get("frame_index", p_idx)),
+                    "reason": "duplicate_pred_frame_offset",
+                    "details": f"Duplicate predicted frame at offset_us={p_offset}",
+                }
+            )
+            continue
         preds_norm: list[dict] = []
         for obj in p_frame.get("objects", []):
             box = obj.get("xyxy") if "xyxy" in obj else obj.get("bbox_xyxy")
@@ -1332,9 +1380,21 @@ def evaluate_ml6_manifest(
     sequences = manifest.get("sequences", []) if isinstance(manifest, dict) else manifest
     per_clip: list[dict] = []
     by_split: dict[str, list[dict]] = defaultdict(list)
+    seen_recording_ids: set[str] = set()
+    duplicate_recording_ids: list[str] = []
+    missing_prediction_recording_ids: list[str] = []
 
     for seq in sequences:
         rec_id = str(seq.get("recording_id", ""))
+        if rec_id in seen_recording_ids:
+            duplicate_recording_ids.append(rec_id)
+            if strict:
+                raise ValueError(f"Duplicate recording_id in ML.6 manifest: {rec_id!r}")
+        seen_recording_ids.add(rec_id)
+        if predictions_by_recording and rec_id not in predictions_by_recording:
+            missing_prediction_recording_ids.append(rec_id)
+            if strict:
+                raise ValueError(f"Missing predictions for recording_id: {rec_id!r}")
         preds = predictions_by_recording.get(rec_id, {"frames": [], "events": []})
         rep = evaluate_ml6_sequence(
             seq,
@@ -1392,6 +1452,8 @@ def evaluate_ml6_manifest(
     return {
         "schema_version": 1,
         "idf1_iou_threshold": idf1_iou_threshold,
+        "duplicate_recording_ids": duplicate_recording_ids,
+        "missing_prediction_recording_ids": missing_prediction_recording_ids,
         "splits": split_summaries,
         "results": per_clip,
     }

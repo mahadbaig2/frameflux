@@ -472,6 +472,8 @@ def test_ml6_manifest_keeps_splits_strictly_separate() -> None:
     seq_dev = _make_ml6_seq(num_frames=2, split="dev", recording_group="grp_taltech_cam1")
     seq_dev["recording_id"] = "aaaa1111-1111-4111-8111-111111111111"
     seq_val = _make_ml6_seq(num_frames=2, split="val", recording_group="grp_smartspaces_026_cam0")
+    seq_test = _make_ml6_seq(num_frames=2, split="test", recording_group="grp_k1_heldout_cam0")
+    seq_test["recording_id"] = "cccc1111-1111-4111-8111-111111111111"
     seq_mech = _make_ml6_seq(
         num_frames=2, split="synthetic_mechanics", recording_group="grp_synthetic_marker"
     )
@@ -479,10 +481,87 @@ def test_ml6_manifest_keeps_splits_strictly_separate() -> None:
     preds = {
         seq_dev["recording_id"]: _make_preds_from_seq(seq_dev),
         seq_val["recording_id"]: _make_preds_from_seq(seq_val, drop_frames={1}),
+        seq_test["recording_id"]: _make_preds_from_seq(seq_test),
         seq_mech["recording_id"]: _make_preds_from_seq(seq_mech),
     }
-    report = evaluate_ml6_manifest([seq_dev, seq_val, seq_mech], preds, strict=True)
-    assert set(report["splits"].keys()) == {"dev", "val", "synthetic_mechanics"}
+    report = evaluate_ml6_manifest([seq_dev, seq_val, seq_test, seq_mech], preds, strict=True)
+    assert set(report["splits"].keys()) == {"dev", "val", "test", "synthetic_mechanics"}
+    assert report["duplicate_recording_ids"] == []
+    assert report["missing_prediction_recording_ids"] == []
     assert report["splits"]["dev"]["tracking"]["idf1"] == 1.0
     assert report["splits"]["val"]["tracking"]["idf1"] < 1.0
+    assert report["splits"]["test"]["tracking"]["idf1"] == 1.0
     assert report["splits"]["synthetic_mechanics"]["tracking"]["idf1"] == 1.0
+
+
+def test_ml6_flags_missing_invalid_and_duplicate_inputs() -> None:
+    # 1. Missing lineage IDs, invalid taxonomy/bbox/clock_quality, duplicate zone_id/event_id
+    bad_seq = _make_ml6_seq(num_frames=2)
+    bad_seq["recording_id"] = ""
+    bad_seq["clock_quality"] = "unknown"
+    bad_seq["zones"].append({"zone_id": "z-dock", "revision": 2, "geometry_sha256": "deadbeef"})
+    bad_seq["frames"][0]["annotations"][0]["label"] = "not_in_taxonomy"
+    bad_seq["frames"][1]["annotations"][0]["bbox_xyxy"] = [0.5, 0.5, 0.2, 0.8]
+    bad_seq["events"] = [
+        {
+            "event_id": "ev-dup",
+            "event_type": "object_entered_zone",
+            "track_id": "gt-1",
+            "object_class": "forklift",
+            "zone_id": "z-dock",
+            "geometry_revision": 2,
+            "offset_us": 0,
+            "capture_at_utc": "2026-12-21T00:00:00+00:00",
+        },
+        {
+            "event_id": "ev-dup",
+            "event_type": "object_exited_zone",
+            "track_id": "gt-1",
+            "object_class": "forklift",
+            "zone_id": "z-dock",
+            "geometry_revision": 2,
+            "offset_us": 200_000,
+            "capture_at_utc": "2026-12-21T00:00:00.200000+00:00",
+        },
+    ]
+    preds = _make_preds_from_seq(bad_seq)
+    # Duplicate predicted frame at same offset_us
+    preds["frames"].append(dict(preds["frames"][0]))
+    rep = evaluate_ml6_sequence(bad_seq, preds, strict=False)
+    assert rep["valid"] is False
+    reasons = {err["reason"] for err in rep["invalid_samples"]}
+    assert {
+        "missing_lineage_id",
+        "invalid_clock_quality",
+        "duplicate_zone_id",
+        "invalid_label",
+        "invalid_bbox_xyxy",
+        "duplicate_event_id",
+        "duplicate_pred_frame_offset",
+    }.issubset(reasons)
+
+    # 2. Duplicate recording_id and missing predictions in manifest
+    seq_a = _make_ml6_seq(num_frames=2, split="val", recording_group="grp_smartspaces_026_cam0")
+    seq_b = _make_ml6_seq(num_frames=2, split="dev", recording_group="grp_taltech_cam1")
+    seq_b["recording_id"] = "dddd1111-1111-4111-8111-111111111111"
+    manifest_rep = evaluate_ml6_manifest(
+        [seq_a, seq_a, seq_b],
+        {seq_a["recording_id"]: _make_preds_from_seq(seq_a)},
+        strict=False,
+    )
+    assert manifest_rep["duplicate_recording_ids"] == [seq_a["recording_id"]]
+    assert manifest_rep["missing_prediction_recording_ids"] == [seq_b["recording_id"]]
+
+    with pytest.raises(ValueError, match="Duplicate recording_id"):
+        evaluate_ml6_manifest(
+            [seq_a, seq_a],
+            {seq_a["recording_id"]: _make_preds_from_seq(seq_a)},
+            strict=True,
+        )
+
+    with pytest.raises(ValueError, match="Missing predictions"):
+        evaluate_ml6_manifest(
+            [seq_a, seq_b],
+            {seq_a["recording_id"]: _make_preds_from_seq(seq_a)},
+            strict=True,
+        )
