@@ -14,22 +14,9 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from backend.app.streams.zones import compute_geometry_sha256  # noqa: E402
-from benchmarks.warehouse_eval import (  # noqa: E402
-    DEFAULT_SPLITS_PATH,
-    DEFAULT_TAXONOMY_PATH,
-    load_canonical_labels,
-    load_split_manifest,
-)
-from scripts.warehouse.validate_k1_heldout_inputs import (  # noqa: E402
-    CT25_AUGMENTATION_PAIRS,
-    DISALLOWED_FACILITY_TOKENS,
-    DISALLOWED_HELDOUT_GROUPS,
-    WAREHOUSE_026_SHA256_PREFIXES,
-    validate_k1_heldout_manifest,
-)
-
 DEFAULT_REVIEW_PACKET_PATH = Path("ml/datasets/labels/k1_warehouse027_review_packet.json")
+DEFAULT_SPLITS_PATH = Path("ml/datasets/manifests/splits.json")
+DEFAULT_TAXONOMY_PATH = Path("ml/configs/taxonomy.yaml")
 DEFAULT_PILOT_CLASSES: tuple[str, ...] = (
     "forklift",
     "pallet",
@@ -50,6 +37,45 @@ def compute_file_sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def _compute_geometry_sha256(
+    *,
+    kind: str,
+    points: list[dict[str, float]],
+    classes: list[str],
+    min_dwell_ms: int,
+    confirm_samples: int,
+    anchor_policy: str,
+    boundary_policy: str,
+    enabled: bool,
+) -> str:
+    try:
+        from backend.app.streams.zones import compute_geometry_sha256
+
+        return compute_geometry_sha256(
+            kind=kind,
+            points=points,
+            classes=classes,
+            min_dwell_ms=min_dwell_ms,
+            confirm_samples=confirm_samples,
+            anchor_policy=anchor_policy,
+            boundary_policy=boundary_policy,
+            enabled=enabled,
+        )
+    except ImportError:
+        payload = {
+            "kind": kind,
+            "points": points,
+            "classes": classes,
+            "min_dwell_ms": min_dwell_ms,
+            "confirm_samples": confirm_samples,
+            "anchor_policy": anchor_policy,
+            "boundary_policy": boundary_policy,
+            "enabled": enabled,
+        }
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        return hashlib.sha256(encoded).hexdigest()
+
+
 def verify_review_packet(
     packet_path: Path = DEFAULT_REVIEW_PACKET_PATH,
     *,
@@ -57,6 +83,14 @@ def verify_review_packet(
     splits_path: Path = DEFAULT_SPLITS_PATH,
 ) -> dict[str, Any]:
     """Verify Warehouse_027 review packet digests, split independence, and frame lineage."""
+    from benchmarks.warehouse_eval import load_split_manifest
+    from scripts.warehouse.validate_k1_heldout_inputs import (
+        CT25_AUGMENTATION_PAIRS,
+        DISALLOWED_FACILITY_TOKENS,
+        DISALLOWED_HELDOUT_GROUPS,
+        WAREHOUSE_026_SHA256_PREFIXES,
+    )
+
     packet = json.loads(packet_path.read_text(encoding="utf-8"))
     splits = load_split_manifest(splits_path) if splits_path.exists() else {}
 
@@ -151,7 +185,7 @@ def _default_pilot_zone(zone_id: str = "z-k1-aisle", revision: int = 1) -> dict[
         {"x": 0.65, "y": 0.85},
         {"x": 0.15, "y": 0.85},
     ]
-    gsha = compute_geometry_sha256(
+    gsha = _compute_geometry_sha256(
         kind="aisle",
         points=points,
         classes=["forklift", "pallet", "pallet_truck", "person"],
@@ -222,7 +256,7 @@ def prepare_pilot_manifest(
             off_us = int(f.get("recording_offset_us", f["offset_us"]))
             src_pts_us = int(f.get("source_pts_us", f.get("pts_us", origin_pts_us + off_us)))
             cap_at = str(f.get("capture_at") or f.get("capture_at_utc"))
-            rel_img = f"{seq['fixture_id']}/frame_{f_idx:06d}.jpg"
+            rel_img = f"{seq['fixture_id']}__frame_{f_idx:06d}.jpg"
 
             pilot_frame = {
                 "cvat_frame_index": cvat_frame_counter,
@@ -349,6 +383,7 @@ def _parse_cvat_xml(
         ybr: float,
         occluded: bool,
         attrs: dict[str, str],
+        is_keyframe: bool = True,
     ) -> None:
         rec_id = str(frame_info["recording_id"])
         f_idx = int(frame_info["frame_index"])
@@ -365,8 +400,11 @@ def _parse_cvat_xml(
             }
         )
         zone_event = attrs.get("zone_event", "none")
-        if zone_event and zone_event != "none":
+        if zone_event and zone_event != "none" and is_keyframe:
+            seq_zone_ids = {str(z["zone_id"]) for z in seq.get("zones", [])}
             zone_id = attrs.get("zone_id") or (seq["zones"][0]["zone_id"] if seq["zones"] else "z-default")
+            if seq_zone_ids and zone_id not in seq_zone_ids:
+                return
             geom_rev = int(
                 attrs.get("geometry_revision")
                 or (seq["zones"][0]["revision"] if seq["zones"] else 1)
@@ -414,6 +452,7 @@ def _parse_cvat_xml(
                 ybr=float(box_el.attrib["ybr"]),
                 occluded=box_el.attrib.get("occluded") == "1",
                 attrs=attrs,
+                is_keyframe=box_el.attrib.get("keyframe", "1") == "1",
             )
 
     # Image-based CVAT XML (<image id="..." name="..."><box label="..." .../></image>)
@@ -440,6 +479,7 @@ def _parse_cvat_xml(
                 ybr=float(box_el.attrib["ybr"]),
                 occluded=box_el.attrib.get("occluded") == "1",
                 attrs=attrs,
+                is_keyframe=box_el.attrib.get("keyframe", "1") == "1",
             )
 
     return per_frame_anns, raw_events
@@ -640,9 +680,20 @@ def create_cvat_pilot_task(
             spec={"name": task_name, "labels": labels},
             resource_type=ResourceType.LOCAL,
             resources=resources,
+            data_params={"image_quality": 75},
         )
         task_url = f"{host.rstrip('/')}/tasks/{task.id}"
-        return {"task_id": task.id, "task_name": task_name, "task_url": task_url, "frame_count": len(resources)}
+        jobs = task.get_jobs()
+        job_id = jobs[0].id if jobs else None
+        job_url = f"{task_url}/jobs/{job_id}" if job_id is not None else None
+        return {
+            "task_id": task.id,
+            "task_name": task_name,
+            "task_url": task_url,
+            "job_id": job_id,
+            "job_url": job_url,
+            "frame_count": len(resources),
+        }
 
 
 def main() -> int:
@@ -706,6 +757,9 @@ def main() -> int:
         )
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(ml6, indent=2), encoding="utf-8")
+        from benchmarks.warehouse_eval import load_canonical_labels, load_split_manifest
+        from scripts.warehouse.validate_k1_heldout_inputs import validate_k1_heldout_manifest
+
         allowed = load_canonical_labels(args.taxonomy) if args.taxonomy.exists() else None
         splits = load_split_manifest(args.splits) if args.splits.exists() else None
         val_report = validate_k1_heldout_manifest(ml6, allowed_labels=allowed, splits_manifest=splits)
