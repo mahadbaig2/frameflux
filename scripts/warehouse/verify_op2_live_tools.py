@@ -34,6 +34,12 @@ def main(argv: list[str] | None = None) -> int:
         help="check: inspect host readiness; roundtrip: execute live FiftyOne/CVAT handoff.",
     )
     parser.add_argument(
+        "--tool",
+        choices=("all", "fiftyone", "cvat"),
+        default="all",
+        help="Which live tool(s) to run in --mode roundtrip (default: all).",
+    )
+    parser.add_argument(
         "--require-live",
         action="store_true",
         help="Exit non-zero in --mode check if live FiftyOne or CVAT is not provisioned.",
@@ -71,7 +77,9 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         return 0
 
-    if not readiness.live_fiftyone_ready or not readiness.live_cvat_ready:
+    run_fo = args.tool in ("all", "fiftyone")
+    run_cvat = args.tool in ("all", "cvat")
+    if (run_fo and not readiness.live_fiftyone_ready) or (run_cvat and not readiness.live_cvat_ready):
         report["error"] = (
             "Live FiftyOne/CVAT services are not provisioned: "
             + ", ".join(readiness.missing_items)
@@ -96,19 +104,23 @@ def main(argv: list[str] | None = None) -> int:
     export_coco_cvat_roundtrip(samples, export_dir)
     coco_json = export_dir / "annotations_coco_cvat.json"
 
+    fo_ok = True
+    cvat_ok = True
     try:
-        fo_ok, fo_errors, _ = run_live_fiftyone_roundtrip(
-            coco_json, samples, args.work_dir / "fiftyone"
-        )
-        cvat_ok, cvat_errors, _ = run_live_cvat_roundtrip(
-            coco_json, samples, args.work_dir / "cvat"
-        )
+        if run_fo:
+            fo_ok, fo_errors, _ = run_live_fiftyone_roundtrip(
+                coco_json, samples, args.work_dir / "fiftyone"
+            )
+            report["fiftyone_roundtrip"] = {"passed": fo_ok, "errors": fo_errors}
+        if run_cvat:
+            cvat_ok, cvat_errors, _ = run_live_cvat_roundtrip(
+                coco_json, samples, args.work_dir / "cvat"
+            )
+            report["cvat_roundtrip"] = {"passed": cvat_ok, "errors": cvat_errors}
     except LiveToolUnavailableError as exc:
         print(f"Live tool unavailable: {exc}", file=sys.stderr)
         return 2
 
-    report["fiftyone_roundtrip"] = {"passed": fo_ok, "errors": fo_errors}
-    report["cvat_roundtrip"] = {"passed": cvat_ok, "errors": cvat_errors}
     payload = json.dumps(report, indent=2, sort_keys=True)
     if args.output is not None:
         args.output.parent.mkdir(parents=True, exist_ok=True)
