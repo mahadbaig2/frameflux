@@ -562,13 +562,13 @@ records:
     depends_on: [A.3, ML.9]
     optional_depends_on: []
     owner: engineering
-    status: not_started
+    status: in_progress
     acceptance: ["Held-out query/clip evaluation frozen prior to scoring"]
-    artifacts: []
-    evidence_commit: null
-    decision_ref: "Spec §20.1 (co-requisite ML.13 co-evaluated at S10)"
-    blocker: null
-    next_action: "Wait for S0."
+    artifacts: ["scripts/warehouse/validate_k1_heldout_inputs.py", "vision/tests/test_k1_heldout_validator.py", "ml/datasets/labels/k1_warehouse027_review_packet.json", "docs/warehouse/milestones/ML.6-heldout-run-spec.md"]
+    evidence_commit: "33f7343a99d2cba88dd4e15a071921fe0de08aac"
+    decision_ref: "Spec §20.1 (Warehouse_027 Camera_0000..0001 acquired SHA-256 verified, 300-frame review packet & K.1 validator merged; splits.json remains v1.0.0 with 0 frozen test cameras pending human review)"
+    blocker: "k1_warehouse027_review_packet.json awaits human review (reviewed: true) and splits.json v2.0.0 freeze"
+    next_action: "Complete human review of Warehouse_027 packet, freeze splits.json v2.0.0, and run ML.6/K.1 held-out evaluation."
 
   - id: K.2
     track: SYS
@@ -663,11 +663,11 @@ records:
     owner: ml
     status: blocked
     acceptance: ["Predeclared gate met or skipped_conditional with baseline evidence"]
-    artifacts: ["docs/warehouse/milestones/C.3.md"]
-    evidence_commit: "405cc4c4a7ed11b4d40c5ab98387b628b950e5c9"
-    decision_ref: "Spec §19.4 (deferred pending >=1k-3k approved warehouse images and frozen held-out split)"
-    blocker: "Deferred pending approved warehouse dataset, GPU, and frozen held-out test split"
-    next_action: "Acquire and clear warehouse training/test footage in ML.1.2/ML.3."
+    artifacts: ["docs/warehouse/milestones/C.3.md", "docs/warehouse/milestones/C-dataset-decision.md", "docs/warehouse/milestones/C-ml5-training.md", "ml/notebooks/ml5_rfdetr_nano_train.ipynb", "ml/datasets/labels/train_smartspaces_pallet_sampling_manifest.json"]
+    evidence_commit: "065212666933d2cd6afb0841cd2814a6adaa866b"
+    decision_ref: "Spec §19.4 (Warehouse_017 & Warehouse_022 acquired + 1,400-frame pallet sampling manifest & RFDETRNano Colab notebook prepared; awaiting human pallet/box review, Colab GPU run, ONNX parity, and CPU throughput check)"
+    blocker: "Awaiting human-reviewed pallet/box labels on train_smartspaces_pallet_sampling_manifest.json, Colab GPU training run, and target CPU throughput verification"
+    next_action: "Complete human pallet/box review, run ml5_rfdetr_nano_train.ipynb in Colab GPU, verify ONNX parity & CPU throughput, then score on frozen K.1 test."
 
   - id: ML.6
     track: ML
@@ -790,11 +790,11 @@ records:
     owner: vlm
     status: in_progress
     acceptance: ["Qwen3-VL-2B/4B Instruct revisions, licenses, and smoke spec recorded"]
-    artifacts: ["docs/warehouse/milestones/A.1.md"]
-    evidence_commit: null
-    decision_ref: "Spec §19.6, §20.4"
-    blocker: "Isolated runtime smoke (VL.1.2) deferred to post-A.1 isolated Linux/WSL2 environment"
-    next_action: "Run VL.1.2 isolated smoke test after OP.1."
+    artifacts: ["docs/warehouse/milestones/A.1.md", "docs/warehouse/milestones/VL.1.2-colab-smoke.md", "ml/notebooks/vl1_qwen3_vl_2b_smoke.ipynb"]
+    evidence_commit: "feff44a613afa198c99dd2fb0c68b25646ad90c0"
+    decision_ref: "Spec §19.6, §20.4 (Qwen3-VL-2B-Instruct@89644892e4d8 Colab notebook prepared; awaiting Colab GPU execution and vl1_qwen3_vl_2b_smoke_evidence.json)"
+    blocker: "Colab GPU execution of ml/notebooks/vl1_qwen3_vl_2b_smoke.ipynb pending browser kernel run"
+    next_action: "Run ml/notebooks/vl1_qwen3_vl_2b_smoke.ipynb on Colab GPU and record vl1_qwen3_vl_2b_smoke_evidence.json."
 
   - id: VL.2
     track: VL
@@ -903,11 +903,11 @@ records:
     owner: ops
     status: in_progress
     acceptance: ["DVC pipeline and checksum verification; B.1 fixture provenance"]
-    artifacts: ["docs/warehouse/milestones/B.1.md", "docs/warehouse/milestones/B.4.md", "docs/warehouse/milestones/OP.2.md", "ml/datasets/validation/roundtrip.py", "ml/tests/test_op2_roundtrip.py"]
-    evidence_commit: "30106b5c3cf1e99e95e88bc26e8105f23e680238"
-    decision_ref: "Spec §19.8, §20.3 (B.1 provenance, B.4 lineage, real dvc 3.67.1 push/pull/restore on isolated remote, and nonzero-origin COCO/CVAT JSON roundtrip complete; live FiftyOne/CVAT service & shared remote remain due)"
-    blocker: "fiftyone and cvat_sdk packages and live FiftyOne/CVAT server endpoints are not provisioned on this host"
-    next_action: "Provision FiftyOne/CVAT endpoints (and shared S3/MinIO DVC remote if multi-host) and run live FiftyOne/CVAT import/export."
+    artifacts: ["docs/warehouse/milestones/B.1.md", "docs/warehouse/milestones/B.4.md", "docs/warehouse/milestones/OP.2.md", "docs/warehouse/milestones/B-s1-live-evidence.md", "ml/datasets/validation/roundtrip.py", "ml/datasets/validation/live_tools.py", "scripts/warehouse/verify_op2_live_tools.py", "ml/tests/test_op2_roundtrip.py", "ml/tests/test_op2_live_tools.py"]
+    evidence_commit: "feff44a613afa198c99dd2fb0c68b25646ad90c0"
+    decision_ref: "Spec §19.8, §20.3 (real dvc 3.67.1 local restore + live fiftyone 1.22.1 COCODetectionDataset roundtrip with frameflux_lineage_sidecar.v1.json passed; live CVAT multi-container server roundtrip remains blocked)"
+    blocker: "Full CVAT server stack (cvat_server/db/redis/opa/worker/ui) not provisioned on this host"
+    next_action: "Provision local CVAT Compose stack + CVAT_HOST credentials and run verify_op2_live_tools.py --mode roundtrip --tool cvat."
 
   - id: OP.3
     track: OPS
@@ -1058,11 +1058,11 @@ records:
     owner: shared
     status: in_progress
     acceptance: ["Playable timestamped archive, queue recovery, dataset roundtrip"]
-    artifacts: ["docs/warehouse/milestones/ML.3.md", "docs/warehouse/milestones/OP.2.md", "docs/warehouse/milestones/VL.2.md"]
+    artifacts: ["docs/warehouse/milestones/ML.3.md", "docs/warehouse/milestones/OP.2.md", "docs/warehouse/milestones/VL.2.md", "docs/warehouse/milestones/B-s1-live-evidence.md", "docs/warehouse/milestones/VL.1.2-colab-smoke.md"]
     evidence_commit: null
-    decision_ref: "Spec §20.5 (local evidence complete: B.1-B.5, ML.3 50-sample audit, real dvc 3.67.1 isolated push/pull/restore & JSON roundtrip, VL.2 bounded sampler, clean-CI ml/tests enabled; open: live FiftyOne/CVAT roundtrip & VL.1.2 Linux/WSL2 GPU smoke; 0 independent real cameras in held-out test split)"
-    blocker: "Live FiftyOne/CVAT service roundtrip and VL.1.2 Qwen3-VL isolated Linux/WSL2 GPU smoke remain open"
-    next_action: "1) Provision Linux/WSL2 GPU + Qwen3-VL weights for VL.1.2 smoke and close VL.2; 2) Provision live FiftyOne/CVAT endpoints for OP.2 roundtrip; then close S1."
+    decision_ref: "Spec §20.5 (B.1-B.5, ML.3, local dvc 3.67.1 restore, live fiftyone 1.22.1 roundtrip, VL.2 sampler, and VL.1.2 Colab notebook prepared; open: live CVAT server roundtrip and Colab GPU VL.1.2 smoke execution)"
+    blocker: "Live CVAT server roundtrip and Colab GPU execution of ml/notebooks/vl1_qwen3_vl_2b_smoke.ipynb remain open"
+    next_action: "1) Run ml/notebooks/vl1_qwen3_vl_2b_smoke.ipynb in Colab GPU; 2) Provision CVAT Compose stack for live roundtrip; then close S1."
 
   - id: S2
     track: GATE
@@ -1072,11 +1072,11 @@ records:
     owner: shared
     status: blocked
     acceptance: ["Approved detector package, parity, measured latency"]
-    artifacts: ["ml/registry/detector_release.yaml", "docs/warehouse/milestones/C.3.md", "docs/warehouse/milestones/S2.md"]
+    artifacts: ["ml/registry/detector_release.yaml", "docs/warehouse/milestones/C.3.md", "docs/warehouse/milestones/S2.md", "docs/warehouse/milestones/C-dataset-decision.md", "docs/warehouse/milestones/C-ml5-training.md"]
     evidence_commit: "405cc4c4a7ed11b4d40c5ab98387b628b950e5c9"
-    decision_ref: "Spec §20.5 (C.1-C.3, ML.4, OP.3 passed for baseline release frameflux-detector-baseline-v1; S2 remains blocked on ML.5 for warehouse forklift/pallet classes and held-out K.1 test cameras)"
-    blocker: "ML.5 blocked pending >=1k-3k license-cleared warehouse images, independent held-out K.1 test cameras, and GPU training compute; current permissive baseline mobilenet-ssd@caffe-52eed8be8052 covers 20 VOC classes only (no forklift/pallet)."
-    next_action: "D/OP.4 consume mobilenet-ssd@caffe-52eed8be8052 (rollback target mobilenet-ssd@caffe-52eed8be8052); close S2 after ML.5 delivers an approved warehouse-class detector package."
+    decision_ref: "Spec §20.5 (OP.3 baseline release passed; Smart Spaces Warehouse_017/022/027 acquired + ML.5 Colab notebook prepared; S2 remains blocked on human pallet/box review, Colab ML.5 training, CPU throughput, and K.1 scoring)"
+    blocker: "ML.5 blocked pending human pallet/box review, Colab GPU training, ONNX CPU throughput check, and frozen K.1 Warehouse_027 test scoring"
+    next_action: "Complete human pallet/box review, execute ml5_rfdetr_nano_train.ipynb in Colab GPU, verify CPU parity/throughput, and score on K.1 before closing S2."
 
   - id: S3
     track: GATE
