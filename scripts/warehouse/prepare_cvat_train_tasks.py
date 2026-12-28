@@ -492,6 +492,7 @@ def prepare_queue_bundle(
     taxonomy_path: Path = DEFAULT_TAXONOMY_PATH,
     draft_labels_only: set[str] | None = None,
     extract_images: bool = True,
+    task_name: str | None = None,
 ) -> dict[str, Any]:
     """Export frames, draft COCO 1.0 annotations, and CVAT task spec into `export_dir`."""
     images_dir = export_dir / "images"
@@ -516,10 +517,13 @@ def prepare_queue_bundle(
     coco_path = export_dir / "draft_annotations.coco.json"
     coco_path.write_text(json.dumps(coco, indent=2), encoding="utf-8")
 
-    task_spec = {
-        "task_name": "frameflux_smartspaces_train_pilot_v1"
+    resolved_task_name = task_name or (
+        "frameflux_smartspaces_train_pilot_v1"
         if len(frame_records) <= 64
-        else "frameflux_smartspaces_train_full_v1",
+        else "frameflux_smartspaces_train_full_v1"
+    )
+    task_spec = {
+        "task_name": resolved_task_name,
         "labels": [
             {"name": c["name"], "type": "rectangle"}
             for c in _load_taxonomy_categories(taxonomy_path)
@@ -538,6 +542,117 @@ def prepare_queue_bundle(
     spec_path = export_dir / "cvat_task_spec.json"
     spec_path.write_text(json.dumps(task_spec, indent=2), encoding="utf-8")
     return task_spec
+
+
+MAX_BATCH_SIZE = 500
+
+
+def collect_full_queue_records(
+    manifest: dict[str, Any],
+    *,
+    exclude_sample_ids: set[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Collect ordered frame records from the SmartSpaces train sampling manifest."""
+    excluded = exclude_sample_ids or set()
+    records: list[dict[str, Any]] = []
+    for cam in manifest["cameras"]:
+        for fr in cam["frames"]:
+            sample_id = make_sample_id(cam["recording_group"], cam["camera"], int(fr["frame_index"]))
+            if sample_id in excluded:
+                continue
+            records.append(
+                {
+                    "sample_id": sample_id,
+                    "recording_group": cam["recording_group"],
+                    "camera": cam["camera"],
+                    "upstream_path": cam["upstream_path"],
+                    "source_sha256": cam["source_sha256"],
+                    "width": cam["width"],
+                    "height": cam["height"],
+                    "fps": cam["fps"],
+                    "frame_index": int(fr["frame_index"]),
+                    "pts_us": int(fr["pts_us"]),
+                    "offset_us": int(fr["offset_us"]),
+                    "draft_annotations": fr.get("upstream_annotations", []),
+                }
+            )
+    return records
+
+
+def prepare_batched_queue_bundles(
+    *,
+    frame_records: list[dict[str, Any]],
+    smartspaces_root: Path,
+    export_dir: Path,
+    batch_size: int,
+    batch_index: int | None = None,
+    max_batches: int | None = None,
+    taxonomy_path: Path = DEFAULT_TAXONOMY_PATH,
+    draft_labels_only: set[str] | None = None,
+    extract_images: bool = True,
+    task_name_prefix: str = "frameflux_smartspaces_train_batch",
+) -> dict[str, Any]:
+    """Split frame records into bounded batches and export each as a CVAT queue bundle."""
+    if batch_size < 1 or batch_size > MAX_BATCH_SIZE:
+        raise ValueError(f"batch_size must be between 1 and {MAX_BATCH_SIZE}, got {batch_size}")
+    if not frame_records:
+        raise ValueError("Cannot prepare batched queue bundles from 0 frame records")
+
+    batches = [
+        frame_records[i : i + batch_size] for i in range(0, len(frame_records), batch_size)
+    ]
+    total_batches = len(batches)
+
+    if batch_index is not None:
+        if batch_index < 0 or batch_index >= total_batches:
+            raise ValueError(f"batch_index {batch_index} out of range [0, {total_batches - 1}]")
+        selected_indices = [batch_index]
+    else:
+        if max_batches is not None and max_batches < 1:
+            raise ValueError(f"max_batches must be >= 1, got {max_batches}")
+        limit = total_batches if max_batches is None else min(total_batches, max_batches)
+        selected_indices = list(range(limit))
+
+    export_dir.mkdir(parents=True, exist_ok=True)
+    prepared_batches: list[dict[str, Any]] = []
+    for idx in selected_indices:
+        chunk = batches[idx]
+        batch_num = idx + 1
+        batch_dir = export_dir / f"batch_{batch_num:03d}"
+        batch_task_name = f"{task_name_prefix}_{batch_num:03d}_v1"
+        spec = prepare_queue_bundle(
+            frame_records=chunk,
+            smartspaces_root=smartspaces_root,
+            export_dir=batch_dir,
+            taxonomy_path=taxonomy_path,
+            draft_labels_only=draft_labels_only,
+            extract_images=extract_images,
+            task_name=batch_task_name,
+        )
+        prepared_batches.append(
+            {
+                "batch_index": idx,
+                "batch_number": batch_num,
+                "task_name": batch_task_name,
+                "export_dir": str(batch_dir),
+                "image_count": spec["image_count"],
+                "draft_box_count": spec["draft_box_count"],
+                "first_sample_id": chunk[0]["sample_id"],
+                "last_sample_id": chunk[-1]["sample_id"],
+            }
+        )
+
+    manifest_summary = {
+        "total_records": len(frame_records),
+        "batch_size": batch_size,
+        "total_batches": total_batches,
+        "prepared_batch_count": len(prepared_batches),
+        "prepared_batches": prepared_batches,
+    }
+    (export_dir / "batches_manifest.json").write_text(
+        json.dumps(manifest_summary, indent=2), encoding="utf-8"
+    )
+    return manifest_summary
 
 
 def upload_queue_to_cvat(
@@ -955,6 +1070,11 @@ def main() -> int:
     p_full.add_argument("--export-dir", type=Path, required=True)
     p_full.add_argument("--forklift-only-draft", action="store_true")
     p_full.add_argument("--skip-image-extract", action="store_true")
+    p_full.add_argument("--batch-size", type=int, default=None)
+    p_full.add_argument("--batch-index", type=int, default=None)
+    p_full.add_argument("--max-batches", type=int, default=None)
+    p_full.add_argument("--exclude-pilot", action="store_true")
+    p_full.add_argument("--pilot-packet", type=Path, default=DEFAULT_PILOT_PACKET_PATH)
 
     p_upload = sub.add_parser("upload-cvat", help="Upload prepared queue + draft labels to CVAT.")
     p_upload.add_argument("--export-dir", type=Path, required=True)
@@ -1004,28 +1124,25 @@ def main() -> int:
 
     if args.cmd == "prepare-full":
         manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
-        all_records: list[dict[str, Any]] = []
-        for cam in manifest["cameras"]:
-            for fr in cam["frames"]:
-                all_records.append(
-                    {
-                        "sample_id": make_sample_id(
-                            cam["recording_group"], cam["camera"], int(fr["frame_index"])
-                        ),
-                        "recording_group": cam["recording_group"],
-                        "camera": cam["camera"],
-                        "upstream_path": cam["upstream_path"],
-                        "source_sha256": cam["source_sha256"],
-                        "width": cam["width"],
-                        "height": cam["height"],
-                        "fps": cam["fps"],
-                        "frame_index": int(fr["frame_index"]),
-                        "pts_us": int(fr["pts_us"]),
-                        "offset_us": int(fr["offset_us"]),
-                        "draft_annotations": fr.get("upstream_annotations", []),
-                    }
-                )
+        exclude_ids: set[str] | None = None
+        if args.exclude_pilot:
+            pilot_packet = json.loads(args.pilot_packet.read_text(encoding="utf-8"))
+            exclude_ids = {fr["sample_id"] for fr in pilot_packet.get("frames", [])}
+        all_records = collect_full_queue_records(manifest, exclude_sample_ids=exclude_ids)
         draft_filter = {"forklift"} if args.forklift_only_draft else None
+        if args.batch_size is not None:
+            summary = prepare_batched_queue_bundles(
+                frame_records=all_records,
+                smartspaces_root=args.smartspaces_root,
+                export_dir=args.export_dir,
+                batch_size=args.batch_size,
+                batch_index=args.batch_index,
+                max_batches=args.max_batches,
+                draft_labels_only=draft_filter,
+                extract_images=not args.skip_image_extract,
+            )
+            print(json.dumps(summary, indent=2))
+            return 0
         spec = prepare_queue_bundle(
             frame_records=all_records,
             smartspaces_root=args.smartspaces_root,
