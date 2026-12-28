@@ -790,11 +790,11 @@ records:
     owner: vlm
     status: in_progress
     acceptance: ["Qwen3-VL-2B/4B Instruct revisions, licenses, and smoke spec recorded"]
-    artifacts: ["docs/warehouse/milestones/A.1.md", "docs/warehouse/milestones/VL.1.2-colab-smoke.md", "docs/warehouse/milestones/VL.1.2-evidence.md", "reports/VL.1/vl1_qwen3_vl_2b_smoke_evidence.json", "ml/notebooks/vl1_qwen3_vl_2b_smoke.ipynb"]
-    evidence_commit: "a82a357111d8ece319c547c59a93a7ff811b90e6"
-    decision_ref: "Spec §19.6, §20.4 (NVIDIA L4 Colab run verified Qwen3-VL-2B-Instruct@89644892e4d8, CUDA 13.0, 6 ordered frames, 14.46s; schema_valid=false due to max_new_tokens=256 truncation; bumped to 512 for re-run)"
-    blocker: "VL.1.2 schema_valid=true pending Colab re-run of ml/notebooks/vl1_qwen3_vl_2b_smoke.ipynb with max_new_tokens=512"
-    next_action: "Re-run ml/notebooks/vl1_qwen3_vl_2b_smoke.ipynb in Colab GPU with max_new_tokens=512 and verify schema_valid=true."
+    artifacts: ["docs/warehouse/milestones/A.1.md", "docs/warehouse/milestones/VL.1.2-colab-smoke.md", "docs/warehouse/milestones/VL.1.2-evidence.md", "reports/VL.1/vl1_qwen3_vl_2b_smoke_evidence.json", "ml/notebooks/vl1_qwen3_vl_2b_smoke.ipynb", "vision/contracts/vl1_smoke.py", "vision/tests/test_vl1_smoke.py"]
+    evidence_commit: "ce21c6fd317df7e1bff145dd51d9310e6b6d414b"
+    decision_ref: "Spec §19.6, §20.4 (NVIDIA L4 Colab rerun parsed JSON on 6 frames in 19.121s, but emitted out-of-range approximate_frame_indices [6, 7, 8] for sampled 0..5; PR #38 added strict sampled_frame_ids bounds validation & notebook metadata)"
+    blocker: "VL.1.2 frame_references_valid=true pending Colab rerun of updated ml/notebooks/vl1_qwen3_vl_2b_smoke.ipynb"
+    next_action: "Rerun ml/notebooks/vl1_qwen3_vl_2b_smoke.ipynb (Cells 3a, 3b, 4 or full notebook) in Colab GPU and verify schema_valid=true and frame_references_valid=true."
 
   - id: VL.2
     track: VL
@@ -1058,11 +1058,11 @@ records:
     owner: shared
     status: in_progress
     acceptance: ["Playable timestamped archive, queue recovery, dataset roundtrip"]
-    artifacts: ["docs/warehouse/milestones/ML.3.md", "docs/warehouse/milestones/OP.2.md", "docs/warehouse/milestones/VL.2.md", "docs/warehouse/milestones/B-s1-live-evidence.md", "docs/warehouse/milestones/VL.1.2-colab-smoke.md", "docs/warehouse/milestones/VL.1.2-evidence.md", "docs/warehouse/milestones/S1-wave4-evidence.md"]
+    artifacts: ["docs/warehouse/milestones/ML.3.md", "docs/warehouse/milestones/OP.2.md", "docs/warehouse/milestones/VL.2.md", "docs/warehouse/milestones/B-s1-live-evidence.md", "docs/warehouse/milestones/VL.1.2-colab-smoke.md", "docs/warehouse/milestones/VL.1.2-evidence.md", "docs/warehouse/milestones/S1-wave4-evidence.md", "docs/warehouse/milestones/S1-wave5-evidence.md"]
     evidence_commit: null
-    decision_ref: "Spec §20.5 (B.1-B.5, ML.3, OP.2 DVC/FiftyOne/CVAT 2.87.0 live roundtrips, and VL.2 sampler passed; open: VL.1.2 Colab re-run at max_new_tokens=512 for schema_valid=true)"
-    blocker: "VL.1.2 Colab re-run with max_new_tokens=512 required for schema_valid=true"
-    next_action: "Re-run ml/notebooks/vl1_qwen3_vl_2b_smoke.ipynb in Colab GPU with max_new_tokens=512, verify schema_valid=true, then close VL.1, VL.2, and S1."
+    decision_ref: "Spec §20.5 (B.1-B.5, ML.3, OP.2 DVC/FiftyOne/CVAT 2.87.0 live roundtrips, and VL.2 sampler passed; open: VL.1.2 Colab rerun with sampled_frame_ids bounds validation for schema_valid=true and frame_references_valid=true)"
+    blocker: "VL.1.2 Colab rerun required for schema_valid=true and frame_references_valid=true (prior rerun emitted out-of-range frame indices 6, 7, 8)"
+    next_action: "Rerun updated ml/notebooks/vl1_qwen3_vl_2b_smoke.ipynb in Colab GPU, verify schema_valid=true & frame_references_valid=true, then close VL.1, VL.2, and S1."
 
   - id: S2
     track: GATE
