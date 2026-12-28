@@ -8,6 +8,8 @@ from benchmarks.warehouse_eval import load_canonical_labels, load_split_manifest
 from scripts.warehouse.cvat_k1_heldout_roundtrip import (
     DEFAULT_REVIEW_PACKET_PATH,
     map_cvat_export_to_ml6,
+    merge_ml6_batches,
+    prepare_packet_batches,
     prepare_pilot_manifest,
     verify_review_packet,
 )
@@ -167,3 +169,64 @@ def test_coco_json_roundtrip_preserves_lineage_and_validates(tmp_path: Path) -> 
     )
     assert report["valid"] is True, report["errors"]
     assert ml6["sequences"][0]["frames"][0]["annotations"][0]["track_id"] == "k1-forklift-coco-1"
+
+
+def test_prepare_packet_batches_covers_remaining_frames_and_merges(tmp_path: Path) -> None:
+    pilot = prepare_pilot_manifest(DEFAULT_REVIEW_PACKET_PATH, frames_per_sequence=12)
+    plan = prepare_packet_batches(
+        DEFAULT_REVIEW_PACKET_PATH,
+        frames_per_sequence_per_batch=12,
+        exclude_pilot_frames=True,
+        pilot_frames_per_sequence=12,
+    )
+    assert plan["contract"] == "k1_cvat_batch_plan_v1"
+    assert plan["batch_count"] == 12
+    assert plan["total_frames"] == 276
+
+    bounded_plan = prepare_packet_batches(
+        DEFAULT_REVIEW_PACKET_PATH,
+        frames_per_sequence_per_batch=12,
+        exclude_pilot_frames=False,
+        max_batches=2,
+    )
+    assert bounded_plan["batch_count"] == 2
+    assert bounded_plan["total_frames"] == 48
+
+    empty_xml = tmp_path / "empty.xml"
+    empty_xml.write_text('<?xml version="1.0" encoding="utf-8"?><annotations><version>1.1</version></annotations>', encoding="utf-8")
+
+    pilot_ml6 = map_cvat_export_to_ml6(empty_xml, pilot, annotation_revision="human-review-ml3-v1@p", reviewed=True)
+    batch_ml6s = [
+        map_cvat_export_to_ml6(
+            empty_xml,
+            b,
+            annotation_revision=f"human-review-ml3-v1@b{b['batch_index']:03d}",
+            reviewed=True,
+        )
+        for b in plan["batches"]
+    ]
+    merged = merge_ml6_batches([pilot_ml6, *batch_ml6s], annotation_revision="human-review-ml3-v1@full")
+    assert merged["reviewed"] is True
+    assert [len(s["frames"]) for s in merged["sequences"]] == [150, 150]
+    for s in merged["sequences"]:
+        indices = [f["frame_index"] for f in s["frames"]]
+        assert indices == sorted(set(indices))
+
+    val_report = validate_k1_heldout_manifest(
+        merged,
+        allowed_labels=load_canonical_labels(),
+        splits_manifest=load_split_manifest(),
+    )
+    assert val_report["valid"] is True, val_report["errors"]
+
+    # If any batch is unreviewed, merged manifest must fail K.1 gate
+    unreviewed_batch = map_cvat_export_to_ml6(empty_xml, plan["batches"][0], reviewed=False)
+    merged_unreviewed = merge_ml6_batches([pilot_ml6, unreviewed_batch], annotation_revision="draft")
+    assert merged_unreviewed["reviewed"] is False
+    unrev_report = validate_k1_heldout_manifest(
+        merged_unreviewed,
+        allowed_labels=load_canonical_labels(),
+        splits_manifest=load_split_manifest(),
+    )
+    assert unrev_report["valid"] is False
+    assert {"unreviewed_annotations"} == {e["reason"] for e in unrev_report["errors"]}

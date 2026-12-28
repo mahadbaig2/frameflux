@@ -16,7 +16,33 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from backend.app.streams.zones import compute_geometry_sha256  # noqa: E402
+try:
+    from backend.app.streams.zones import compute_geometry_sha256
+except ImportError:
+    def compute_geometry_sha256(
+        *,
+        kind: str,
+        points: list[dict[str, float]],
+        classes: list[str],
+        min_dwell_ms: int,
+        confirm_samples: int,
+        anchor_policy: str,
+        boundary_policy: str,
+        enabled: bool,
+    ) -> str:
+        """Fallback deterministic SHA-256 digest when backend DB deps are absent."""
+        payload = {
+            "kind": kind,
+            "points": points,
+            "classes": classes,
+            "min_dwell_ms": min_dwell_ms,
+            "confirm_samples": confirm_samples,
+            "anchor_policy": anchor_policy,
+            "boundary_policy": boundary_policy,
+            "enabled": enabled,
+        }
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        return hashlib.sha256(encoded).hexdigest()
 from benchmarks.warehouse_eval import (  # noqa: E402
     DEFAULT_SPLITS_PATH,
     DEFAULT_TAXONOMY_PATH,

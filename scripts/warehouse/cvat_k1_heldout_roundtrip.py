@@ -211,32 +211,61 @@ def _default_pilot_zone(zone_id: str = "z-k1-aisle", revision: int = 1) -> dict[
     }
 
 
-def prepare_pilot_manifest(
-    packet_path: Path = DEFAULT_REVIEW_PACKET_PATH,
+def _select_pilot_indices(total_frames: int, frames_per_sequence: int) -> list[int]:
+    if total_frames <= 0 or frames_per_sequence <= 0:
+        return []
+    step = max(1, total_frames // frames_per_sequence)
+    return list(range(0, total_frames, step))[:frames_per_sequence]
+
+
+def _extract_sequence_frames(
+    seq: dict[str, Any],
+    frame_indices_needed: dict[int, Path],
+    video_dir: Path,
+) -> None:
+    import cv2
+
+    vid_name = Path(seq.get("upstream_path") or "").name
+    vid_path = video_dir / vid_name
+    cap = cv2.VideoCapture(str(vid_path))
+    if not cap.isOpened():
+        raise RuntimeError(f"Cannot open video {vid_path}")
+    try:
+        for target_idx, out_img in sorted(frame_indices_needed.items()):
+            cap.set(cv2.CAP_PROP_POS_FRAMES, target_idx)
+            ok, frame_bgr = cap.read()
+            if not ok:
+                raise RuntimeError(f"Failed to read frame {target_idx} from {vid_path}")
+            out_img.parent.mkdir(parents=True, exist_ok=True)
+            cv2.imwrite(str(out_img), frame_bgr)
+    finally:
+        cap.release()
+
+
+def _build_lineage_manifest_from_slices(
+    packet_path: Path,
+    seq_slices: list[tuple[dict[str, Any], list[dict[str, Any]]]],
     *,
-    frames_per_sequence: int = 12,
     video_dir: Path | None = None,
     extract_dir: Path | None = None,
+    include_default_excluded: bool = True,
+    batch_index: int | None = None,
+    batch_count: int | None = None,
 ) -> dict[str, Any]:
-    """Select a deterministic ~24-frame pilot from Warehouse_027 and preserve full lineage."""
-    packet = json.loads(packet_path.read_text(encoding="utf-8"))
     pilot_sequences: list[dict[str, Any]] = []
     cvat_frames: list[dict[str, Any]] = []
     cvat_frame_counter = 0
 
-    for seq in packet.get("sequences", []):
-        frames = seq.get("frames", [])
-        if not frames:
+    for seq, selected in seq_slices:
+        if not selected:
             continue
-        step = max(1, len(frames) // frames_per_sequence)
-        selected = frames[::step][:frames_per_sequence]
 
         zones = list(seq.get("zones") or [])
         if not zones:
             zones = [_default_pilot_zone(zone_id=f"z-{seq['fixture_id'][-11:]}-aisle", revision=1)]
 
         excluded = list(seq.get("excluded_intervals") or [])
-        if not excluded and len(selected) >= 3:
+        if include_default_excluded and not excluded and len(selected) >= 3:
             # Reserve the penultimate pilot frame window as an explicit excluded interval example
             excl_off = int(selected[-2].get("recording_offset_us", selected[-2]["offset_us"]))
             excluded = [
@@ -281,23 +310,7 @@ def prepare_pilot_manifest(
             cvat_frame_counter += 1
 
         if video_dir is not None and extract_dir is not None and frame_indices_needed:
-            import cv2
-
-            vid_name = Path(seq.get("upstream_path") or "").name
-            vid_path = video_dir / vid_name
-            cap = cv2.VideoCapture(str(vid_path))
-            if not cap.isOpened():
-                raise RuntimeError(f"Cannot open video {vid_path}")
-            try:
-                for target_idx, out_img in sorted(frame_indices_needed.items()):
-                    cap.set(cv2.CAP_PROP_POS_FRAMES, target_idx)
-                    ok, frame_bgr = cap.read()
-                    if not ok:
-                        raise RuntimeError(f"Failed to read frame {target_idx} from {vid_path}")
-                    out_img.parent.mkdir(parents=True, exist_ok=True)
-                    cv2.imwrite(str(out_img), frame_bgr)
-            finally:
-                cap.release()
+            _extract_sequence_frames(seq, frame_indices_needed, video_dir)
 
         pilot_sequences.append(
             {
@@ -323,7 +336,7 @@ def prepare_pilot_manifest(
             }
         )
 
-    return {
+    manifest: dict[str, Any] = {
         "schema_version": 1,
         "contract": "k1_cvat_pilot_lineage_v1",
         "source_packet": packet_path.as_posix(),
@@ -331,6 +344,158 @@ def prepare_pilot_manifest(
         "labels": list(DEFAULT_PILOT_CLASSES),
         "sequences": pilot_sequences,
         "cvat_frames": cvat_frames,
+    }
+    if batch_index is not None:
+        manifest["batch_index"] = batch_index
+    if batch_count is not None:
+        manifest["batch_count"] = batch_count
+    return manifest
+
+
+def prepare_pilot_manifest(
+    packet_path: Path = DEFAULT_REVIEW_PACKET_PATH,
+    *,
+    frames_per_sequence: int = 12,
+    video_dir: Path | None = None,
+    extract_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Select a deterministic ~24-frame pilot from Warehouse_027 and preserve full lineage."""
+    packet = json.loads(packet_path.read_text(encoding="utf-8"))
+    seq_slices: list[tuple[dict[str, Any], list[dict[str, Any]]]] = []
+    for seq in packet.get("sequences", []):
+        frames = seq.get("frames", [])
+        if not frames:
+            continue
+        indices = _select_pilot_indices(len(frames), frames_per_sequence)
+        seq_slices.append((seq, [frames[i] for i in indices]))
+
+    return _build_lineage_manifest_from_slices(
+        packet_path,
+        seq_slices,
+        video_dir=video_dir,
+        extract_dir=extract_dir,
+        include_default_excluded=True,
+    )
+
+
+def prepare_packet_batches(
+    packet_path: Path = DEFAULT_REVIEW_PACKET_PATH,
+    *,
+    frames_per_sequence_per_batch: int = 12,
+    exclude_pilot_frames: bool = True,
+    pilot_frames_per_sequence: int = 12,
+    max_batches: int | None = None,
+    video_dir: Path | None = None,
+    extract_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Partition the full Warehouse_027 packet into bounded, non-overlapping review batches."""
+    if frames_per_sequence_per_batch <= 0:
+        raise ValueError("frames_per_sequence_per_batch must be >= 1")
+    packet = json.loads(packet_path.read_text(encoding="utf-8"))
+
+    remaining_by_seq: list[tuple[dict[str, Any], list[dict[str, Any]]]] = []
+    max_len = 0
+    for seq in packet.get("sequences", []):
+        frames = seq.get("frames", [])
+        if not frames:
+            continue
+        if exclude_pilot_frames:
+            pilot_indices = set(_select_pilot_indices(len(frames), pilot_frames_per_sequence))
+            pool = [f for idx, f in enumerate(frames) if idx not in pilot_indices]
+        else:
+            pool = list(frames)
+        remaining_by_seq.append((seq, pool))
+        max_len = max(max_len, len(pool))
+
+    total_batches = (max_len + frames_per_sequence_per_batch - 1) // frames_per_sequence_per_batch if max_len else 0
+    if max_batches is not None:
+        if max_batches <= 0:
+            raise ValueError("max_batches must be >= 1")
+        total_batches = min(total_batches, max_batches)
+
+    batches: list[dict[str, Any]] = []
+    for b_idx in range(total_batches):
+        start = b_idx * frames_per_sequence_per_batch
+        end = start + frames_per_sequence_per_batch
+        seq_slices = [(seq, pool[start:end]) for seq, pool in remaining_by_seq if pool[start:end]]
+        batch_extract_dir = (extract_dir / f"batch_{b_idx + 1:03d}") if extract_dir is not None else None
+        batches.append(
+            _build_lineage_manifest_from_slices(
+                packet_path,
+                seq_slices,
+                video_dir=video_dir,
+                extract_dir=batch_extract_dir,
+                include_default_excluded=False,
+                batch_index=b_idx + 1,
+                batch_count=total_batches,
+            )
+        )
+
+    return {
+        "schema_version": 1,
+        "contract": "k1_cvat_batch_plan_v1",
+        "source_packet": packet_path.as_posix(),
+        "exclude_pilot_frames": exclude_pilot_frames,
+        "frames_per_sequence_per_batch": frames_per_sequence_per_batch,
+        "batch_count": len(batches),
+        "total_frames": sum(b["total_pilot_frames"] for b in batches),
+        "batches": batches,
+    }
+
+
+def merge_ml6_batches(
+    batch_manifests: list[dict[str, Any]],
+    *,
+    annotation_revision: str = "human-review-ml3-v1",
+    reviewed: bool | None = None,
+) -> dict[str, Any]:
+    """Merge mapped ml6_sequence_v1 batch manifests into one deduplicated packet."""
+    if not batch_manifests:
+        raise ValueError("At least one ml6_sequence_v1 batch manifest is required")
+
+    all_reviewed = all(bool(m.get("reviewed")) for m in batch_manifests) if reviewed is None else reviewed
+    merged_by_rec: dict[str, dict[str, Any]] = {}
+    frames_by_rec: dict[str, dict[int, dict[str, Any]]] = {}
+    events_by_rec: dict[str, list[dict[str, Any]]] = {}
+
+    for manifest in batch_manifests:
+        for seq in manifest.get("sequences", []):
+            rec_id = str(seq["recording_id"])
+            if rec_id not in merged_by_rec:
+                seq_copy = {k: v for k, v in seq.items() if k not in {"frames", "events"}}
+                seq_copy["annotation_revision"] = annotation_revision
+                merged_by_rec[rec_id] = seq_copy
+                frames_by_rec[rec_id] = {}
+                events_by_rec[rec_id] = []
+            for frame in seq.get("frames", []):
+                f_idx = int(frame["frame_index"])
+                existing = frames_by_rec[rec_id].get(f_idx)
+                if existing is None or (frame.get("annotations") and not existing.get("annotations")):
+                    frames_by_rec[rec_id][f_idx] = frame
+            events_by_rec[rec_id].extend(seq.get("events", []))
+
+    merged_sequences: list[dict[str, Any]] = []
+    for rec_id, seq_base in merged_by_rec.items():
+        sorted_frames = [frames_by_rec[rec_id][k] for k in sorted(frames_by_rec[rec_id])]
+        sorted_events = sorted(
+            events_by_rec[rec_id],
+            key=lambda e: (int(e.get("recording_offset_us", 0)), str(e.get("event_id", ""))),
+        )
+        for ev_idx, ev in enumerate(sorted_events):
+            ev["event_id"] = f"ev-k1-{ev_idx + 1}"
+        seq_out = dict(seq_base)
+        seq_out["frames"] = sorted_frames
+        seq_out["events"] = sorted_events
+        merged_sequences.append(seq_out)
+
+    return {
+        "schema_version": 1,
+        "contract": "ml6_sequence_v1",
+        "annotation_revision": annotation_revision,
+        "reviewed": all_reviewed,
+        "review_status": "reviewed" if all_reviewed else "pending_human_review",
+        "taxonomy_ref": "ml/configs/taxonomy.yaml",
+        "sequences": merged_sequences,
     }
 
 
@@ -723,6 +888,27 @@ def main() -> int:
     p_map.add_argument("--splits", type=Path, default=DEFAULT_SPLITS_PATH)
     p_map.add_argument("--taxonomy", type=Path, default=DEFAULT_TAXONOMY_PATH)
 
+    p_batches = sub.add_parser(
+        "prepare-batches",
+        help="Partition Warehouse_027 review packet into bounded reviewable CVAT batches",
+    )
+    p_batches.add_argument("--packet", type=Path, default=DEFAULT_REVIEW_PACKET_PATH)
+    p_batches.add_argument("--frames-per-seq-per-batch", type=int, default=12)
+    p_batches.add_argument("--include-pilot-frames", action="store_true")
+    p_batches.add_argument("--pilot-frames-per-seq", type=int, default=12)
+    p_batches.add_argument("--max-batches", type=int, default=None)
+    p_batches.add_argument("--video-dir", type=Path, default=None)
+    p_batches.add_argument("--extract-dir", type=Path, default=None)
+    p_batches.add_argument("--out-dir", type=Path, required=True)
+
+    p_merge = sub.add_parser("merge-batches", help="Merge mapped ml6_sequence_v1 batch files and validate")
+    p_merge.add_argument("--inputs", type=Path, nargs="+", required=True)
+    p_merge.add_argument("--out", type=Path, required=True)
+    p_merge.add_argument("--annotation-revision", default="human-review-ml3-v1")
+    p_merge.add_argument("--reviewed", action="store_true")
+    p_merge.add_argument("--splits", type=Path, default=DEFAULT_SPLITS_PATH)
+    p_merge.add_argument("--taxonomy", type=Path, default=DEFAULT_TAXONOMY_PATH)
+
     args = parser.parse_args()
 
     if args.command == "verify-packet":
@@ -765,6 +951,56 @@ def main() -> int:
         val_report = validate_k1_heldout_manifest(ml6, allowed_labels=allowed, splits_manifest=splits)
         print(json.dumps({"output": str(args.out), "validation": val_report}, indent=2))
         return 0 if val_report["valid"] else 1
+
+    if args.command == "prepare-batches":
+        plan = prepare_packet_batches(
+            args.packet,
+            frames_per_sequence_per_batch=args.frames_per_seq_per_batch,
+            exclude_pilot_frames=not args.include_pilot_frames,
+            pilot_frames_per_sequence=args.pilot_frames_per_seq,
+            max_batches=args.max_batches,
+            video_dir=args.video_dir,
+            extract_dir=args.extract_dir,
+        )
+        args.out_dir.mkdir(parents=True, exist_ok=True)
+        batch_files: list[str] = []
+        for batch in plan["batches"]:
+            b_path = args.out_dir / f"batch_{batch['batch_index']:03d}.json"
+            b_path.write_text(json.dumps(batch, indent=2), encoding="utf-8")
+            batch_files.append(str(b_path))
+        plan_summary = {
+            "schema_version": plan["schema_version"],
+            "contract": plan["contract"],
+            "source_packet": plan["source_packet"],
+            "exclude_pilot_frames": plan["exclude_pilot_frames"],
+            "frames_per_sequence_per_batch": plan["frames_per_sequence_per_batch"],
+            "batch_count": plan["batch_count"],
+            "total_frames": plan["total_frames"],
+            "batch_files": batch_files,
+        }
+        (args.out_dir / "batch_plan.json").write_text(json.dumps(plan_summary, indent=2), encoding="utf-8")
+        print(json.dumps(plan_summary, indent=2))
+        return 0
+
+    if args.command == "merge-batches":
+        loaded = [json.loads(p.read_text(encoding="utf-8")) for p in args.inputs]
+        merged = merge_ml6_batches(
+            loaded,
+            annotation_revision=args.annotation_revision,
+            reviewed=True if args.reviewed else None,
+        )
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(merged, indent=2), encoding="utf-8")
+        from benchmarks.warehouse_eval import load_canonical_labels, load_split_manifest
+        from scripts.warehouse.validate_k1_heldout_inputs import validate_k1_heldout_manifest
+
+        allowed = load_canonical_labels(args.taxonomy) if args.taxonomy.exists() else None
+        splits = load_split_manifest(args.splits) if args.splits.exists() else None
+        val_report = validate_k1_heldout_manifest(merged, allowed_labels=allowed, splits_manifest=splits)
+        print(json.dumps({"output": str(args.out), "validation": val_report}, indent=2))
+        return 0 if val_report["valid"] else 1
+
+    return 1
 
     return 1
 

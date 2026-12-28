@@ -8,8 +8,8 @@ from pathlib import Path
 
 import yaml
 
-from backend.app.streams.zones import compute_geometry_sha256
 from scripts.warehouse.validate_k1_heldout_inputs import (
+    compute_geometry_sha256,
     validate_detector_readiness,
     validate_k1_heldout_manifest,
 )
