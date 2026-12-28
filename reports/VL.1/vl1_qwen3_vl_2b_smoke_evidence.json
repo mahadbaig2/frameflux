@@ -36,12 +36,78 @@
     "monotonic_pts_verified": true
   },
   "metrics": {
-    "model_load_s": 32.785,
-    "inference_latency_s": 14.46,
-    "peak_vram_mb": 4187.54
+    "model_load_s": 36.597,
+    "inference_latency_s": 19.121,
+    "peak_vram_mb": 4194.41
   },
   "schema_valid": false,
-  "parsed_output": null,
-  "raw_output": "```json\n{\n  \"summary\": \"A forklift with a wooden pallet is moving across a warehouse floor. The forklift is seen in the process of moving from the right side of the frame to the left, with the operator visible. The scene is illuminated by sunlight, casting a shadow on the floor.\",\n  \"observed_classes\": [\"forklift\", \"pallet\", \"person\", \"floor\", \"light\"],\n  \"temporal_order_verified\": true,\n  \"events\": [\n    {\n      \"event_type\": \"object_appeared\",\n      \"description\": \"A forklift with a wooden pallet appears in the frame from the right side.\",\n      \"approximate_frame_indices\": [3]\n    },\n    {\n      \"event_type\": \"object_entered_zone\",\n      \"description\": \"The forklift moves from the right side of the frame to the left, entering a new area.\",\n      \"approximate_frame_indices\": [4]\n    },\n    {\n      \"event_type\": \"object_entered_zone\",\n      \"description\": \"The forklift continues to move leftward, entering a new area.\",\n      \"approximate_frame_indices\": [5]\n    },\n    {\n      \"event_type\": \"object_stationary",
-  "validation_error": "1 validation error for VL1SmokeObservation\n  Invalid JSON: EOF while parsing a string at line 22 column 38 [type=json_invalid, input_value='{\\n  \"summary\": \"A forkl...pe\": \"object_stationary', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+  "parsed_output": {
+    "summary": "A forklift with a wooden pallet is moving across a warehouse floor. The forklift is seen in the process of moving from the right side of the frame to the left, with the operator visible. The scene is illuminated by sunlight, casting a shadow on the floor.",
+    "observed_classes": [
+      "forklift",
+      "pallet",
+      "person",
+      "floor",
+      "light"
+    ],
+    "temporal_order_verified": true,
+    "events": [
+      {
+        "event_type": "object_appeared",
+        "description": "A forklift with a wooden pallet appears in the frame from the right side.",
+        "approximate_frame_indices": [
+          3
+        ]
+      },
+      {
+        "event_type": "object_entered_zone",
+        "description": "The forklift moves from the right side of the frame to the left, entering a new area.",
+        "approximate_frame_indices": [
+          4
+        ]
+      },
+      {
+        "event_type": "object_entered_zone",
+        "description": "The forklift continues to move leftward, entering a new area.",
+        "approximate_frame_indices": [
+          5
+        ]
+      },
+      {
+        "event_type": "object_stationary",
+        "description": "The forklift is now stationary in the center of the frame.",
+        "approximate_frame_indices": [
+          6
+        ]
+      },
+      {
+        "event_type": "object_entered_zone",
+        "description": "The forklift moves from the center to the left, entering a new area.",
+        "approximate_frame_indices": [
+          7
+        ]
+      },
+      {
+        "event_type": "object_appeared",
+        "description": "A person wearing a yellow safety vest appears in the forklift.",
+        "approximate_frame_indices": [
+          8
+        ]
+      }
+    ]
+  },
+  "raw_output": null,
+  "validation_error": "Out-of-range approximate_frame_indices [6, 7, 8]; valid sampled_frame_ids are [0, 1, 2, 3, 4, 5].",
+  "notebook_reported_schema_valid": true,
+  "frame_references_valid": false,
+  "out_of_range_frame_indices": [
+    6,
+    7,
+    8
+  ],
+  "audit_notes": [
+    "frameflux_commit is a static notebook string; exact notebook revision/SHA cannot be established from the uploaded JSON alone.",
+    "max_new_tokens and generation_config were not exported in the uploaded JSON.",
+    "Model-generated temporal_order_verified, observed_classes, and event descriptions are unverified claims; only sampler pts_us_ordered is verified."
+  ]
 }

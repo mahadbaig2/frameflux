@@ -16,6 +16,15 @@ from .schemas import (
     ZoneKind,
     validate_polygon_points,
 )
+from .vl1_smoke import (
+    SmokeEvent,
+    VL1SmokeObservation,
+    VL1SmokeValidationResult,
+    build_vl1_frame_manifest,
+    build_vl1_smoke_prompt,
+    strip_markdown_json_fence,
+    validate_vl1_smoke_output,
+)
 
 __all__ = [
     "AnchorPolicy",
@@ -26,11 +35,18 @@ __all__ = [
     "LineConfig",
     "NormalizedPoint",
     "PredictionMessage",
+    "SmokeEvent",
     "SourceLifecycleState",
     "StreamHealthContract",
     "TemporalEventContract",
     "TimeBase",
+    "VL1SmokeObservation",
+    "VL1SmokeValidationResult",
     "ZoneConfig",
     "ZoneKind",
+    "build_vl1_frame_manifest",
+    "build_vl1_smoke_prompt",
+    "strip_markdown_json_fence",
     "validate_polygon_points",
+    "validate_vl1_smoke_output",
 ]
