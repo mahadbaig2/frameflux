@@ -11,7 +11,9 @@ import yaml
 from scripts.warehouse.prepare_cvat_train_tasks import (
     DEFAULT_MANIFEST_PATH,
     DEFAULT_PILOT_PACKET_PATH,
+    collect_full_queue_records,
     convert_cvat_export_to_bundle,
+    prepare_batched_queue_bundles,
     prepare_queue_bundle,
     select_pilot_frames,
     verify_train_manifest,
@@ -196,4 +198,50 @@ def test_convert_export_rejects_warehouse_027_and_bad_bbox(tmp_path: Path) -> No
             train_export=train_json,
             val_export=val_json,
             output_dir=tmp_path / "out",
+        )
+
+
+def test_collect_and_prepare_batched_full_queue_excluding_pilot(tmp_path: Path) -> None:
+    manifest = json.loads(DEFAULT_MANIFEST_PATH.read_text(encoding="utf-8"))
+    pilot = json.loads(DEFAULT_PILOT_PACKET_PATH.read_text(encoding="utf-8"))
+    pilot_ids = {fr["sample_id"] for fr in pilot["frames"]}
+
+    remaining = collect_full_queue_records(manifest, exclude_sample_ids=pilot_ids)
+    assert len(remaining) == 1400 - 28 == 1372
+    assert all(rec["sample_id"] not in pilot_ids for rec in remaining)
+
+    summary = prepare_batched_queue_bundles(
+        frame_records=remaining,
+        smartspaces_root=tmp_path,
+        export_dir=tmp_path / "batches",
+        batch_size=200,
+        max_batches=2,
+        extract_images=False,
+    )
+    assert summary["total_records"] == 1372
+    assert summary["total_batches"] == 7
+    assert summary["prepared_batch_count"] == 2
+    assert summary["prepared_batches"][0]["image_count"] == 200
+    assert summary["prepared_batches"][0]["task_name"] == "frameflux_smartspaces_train_batch_001_v1"
+    assert (tmp_path / "batches/batches_manifest.json").is_file()
+    assert (tmp_path / "batches/batch_001/cvat_task_spec.json").is_file()
+    assert (tmp_path / "batches/batch_002/draft_annotations.coco.json").is_file()
+
+    with pytest.raises(ValueError, match="batch_size"):
+        prepare_batched_queue_bundles(
+            frame_records=remaining,
+            smartspaces_root=tmp_path,
+            export_dir=tmp_path / "bad_batches",
+            batch_size=501,
+            extract_images=False,
+        )
+
+    with pytest.raises(ValueError, match="batch_index"):
+        prepare_batched_queue_bundles(
+            frame_records=remaining,
+            smartspaces_root=tmp_path,
+            export_dir=tmp_path / "bad_idx",
+            batch_size=200,
+            batch_index=99,
+            extract_images=False,
         )
