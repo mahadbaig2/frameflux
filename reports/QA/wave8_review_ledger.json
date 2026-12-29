@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "milestone": "Wave 8 QA Audit",
+  "qa_reviewer": "subagent-dqa",
+  "reviewed_at_utc": "2026-12-29T17:42:00Z",
+  "baseline_branch": "origin/dev",
+  "baseline_sha": "a9dc5fe3689d7533b565b0ca869cc7c529be8905",
+  "human_reviewed": false,
+  "human_reviewed_pallet_labels": false,
+  "human_reviewed_frames": 0,
+  "splits_manifest_version": "1.0.0",
+  "splits_manifest_frozen": false,
+  "zero_warehouse_027_in_train_val": true,
+  "splits": {
+    "train_val_ml5": {
+      "author": "subagent-c",
+      "qa_reviewer": "subagent-dqa",
+      "qa_wave8_verified": true,
+      "human_reviewed": false,
+      "human_reviewed_pallet_labels": false,
+      "human_reviewed_frames": 0,
+      "cvat_job2_export": "job2_train_pilot_coco_v3.zip",
+      "cvat_job2_sha256": "5ec934aff8e7a4ffcd88a1d6d7017cb3c5c63aad689bf16a7e35d9d8bd1d8267",
+      "bundle_zip_sha256": "3a71731b70aefd60085b8019869e27fe387c6c96a51efd9b9b9e513cb3b282a8",
+      "train_annotations_sha256": "2e67c3215d3d2746da698db7da528a580e2b4378b7c9e3783d7cd6d080960262",
+      "valid_annotations_sha256": "953ef994a4990a737960b6ad8c6c0ad557b5cd82663b7bab2c94964bbd48939",
+      "pilot": {
+        "cvat_job_id": 2,
+        "cvat_task_id": 2,
+        "frames_total": 28,
+        "total_shapes": 172,
+        "f13_id173_removed": true,
+        "class_counts": {
+          "box": 12,
+          "forklift": 19,
+          "ignore": 62,
+          "pallet": 12,
+          "pallet_truck": 12,
+          "person": 49,
+          "unknown": 6
+        },
+        "export_match_verified": true
+      },
+      "bundle": {
+        "train_images": 1400,
+        "train_recording_groups": {
+          "grp_smartspaces_022": 800,
+          "grp_smartspaces_017": 600
+        },
+        "train_annotations": 7115,
+        "train_class_counts": {
+          "box": 12,
+          "forklift": 1223,
+          "ignore": 1294,
+          "pallet": 12,
+          "pallet_truck": 600,
+          "person": 3849,
+          "unknown": 125
+        },
+        "valid_images": 4,
+        "valid_recording_groups": {
+          "grp_smartspaces_026_cam0": 4
+        },
+        "valid_annotations": 12,
+        "valid_class_counts": {
+          "forklift": 4,
+          "pallet": 8
+        },
+        "small_non_ignore_lt_8px": 0,
+        "warehouse_027_images_in_train_or_valid": 0,
+        "unknown_label_policy": "preserve_as_unknown_never_treat_as_verified_negative",
+        "ignore_region_policy": "exclude_from_positive_and_negative_loss_and_eval",
+        "validation_run_mode": "pipeline_smoke"
+      }
+    },
+    "heldout_test_k1_warehouse_027": {
+      "author": "subagent-dqa",
+      "qa_reviewer": "subagent-dqa",
+      "human_reviewed": false,
+      "reviewed": false,
+      "human_reviewed_frames": 0,
+      "packet_contract": "ml6_sequence_v1",
+      "annotation_revision": "agent-review-ml3-v1@wave7",
+      "counts": {
+        "sequences": 2,
+        "frames_total": 300,
+        "covered": 298,
+        "excluded": 2,
+        "gap": 0,
+        "tracks": 15,
+        "total_boxes": 2060,
+        "events": 1
+      },
+      "excluded_frames": [
+        {
+          "recording_id": "22222222-2222-4222-8222-222222220270",
+          "frame_index": 1440,
+          "recording_offset_us": 48000000,
+          "reason": "ambiguous_occlusion"
+        },
+        {
+          "recording_id": "22222222-2222-4222-8222-222222220271",
+          "frame_index": 1440,
+          "recording_offset_us": 48000000,
+          "reason": "ambiguous_occlusion"
+        }
+      ],
+      "zone_geometry_revision": 1,
+      "validator_result": {
+        "ready_for_heldout_run": false,
+        "detector_readiness_valid": true,
+        "manifest_error_count": 3,
+        "manifest_error_reason": "unreviewed_annotations"
+      },
+      "flagged_item_resolutions": [
+        {
+          "target": "wh027-c0-person-whitehoodie / ev-k1-1",
+          "resolution": "confirmed_from_footage",
+          "detail": "Confirmed outside z-camera_0000-aisle on Job #3 frame 3 and inside on frame 4 (19,200,000 us, geometry_revision=1)."
+        },
+        {
+          "target": "wh027-c0-person-greyhoodie",
+          "resolution": "preserve_ambiguous_pending_human_attestation",
+          "detail": "Bottom edge-cropped in Job #3 frames 3-4; ground contact point not visible, so visibility=ambiguous is preserved."
+        },
+        {
+          "target": "wh027-c1-person-yellow",
+          "resolution": "preserve_occluded_pending_human_attestation",
+          "detail": "Partially occluded by cart H.52 / pillar in Job #3 frames 12-17; visibility=occluded preserved for human attestation."
+        },
+        {
+          "target": "Camera_0001 background persons (Job #3 frames 12, 16, 17)",
+          "resolution": "human_attestation_required",
+          "detail": "Confirmed from footage: red-jacket person behind wh027-c1-person-blackshirt (frame 12) and red-striped person at back-left-center (frames 16-17) are visible and unboxed; held-out labels left unmutated pending human decision."
+        }
+      ]
+    }
+  }
+}
