@@ -124,6 +124,26 @@ def test_exploratory_preflight_and_prepare_excludes_ignore_unknown(tmp_path: Pat
     assert "valid/grp_smartspaces_026_cam0_Camera_0000_f000000.jpg" in names
 
 
+def test_exploratory_prepare_masks_ignored_regions(tmp_path: Path) -> None:
+    from PIL import Image
+
+    bundle = _build_valid_bundle(tmp_path / "bundle")
+    train_img = bundle / "train" / "grp_smartspaces_017_Camera_0000_f000000.jpg"
+    Image.new("RGB", (100, 100), color=(255, 0, 0)).save(train_img)
+    val_img = bundle / "valid" / "grp_smartspaces_026_cam0_Camera_0000_f000000.jpg"
+    Image.new("RGB", (100, 100), color=(0, 255, 0)).save(val_img)
+
+    prepared = tmp_path / "prepared_masked"
+    prep = prepare_rfdetr_coco_view(bundle, prepared, mask_ignored_regions=True)
+    assert prep["mask_ignored_regions"] is True
+    with Image.open(prepared / "train" / train_img.name) as out_im:
+        px = out_im.getpixel((10, 10))
+        assert all(abs(c - exp) <= 5 for c, exp in zip(px, (124, 116, 104), strict=True))
+    # Raw bundle image remains untouched.
+    with Image.open(train_img) as raw_im:
+        assert raw_im.getpixel((10, 10)) != (124, 116, 104)
+
+
 def test_exploratory_preflight_rejects_human_reviewed_true(tmp_path: Path) -> None:
     bundle = _build_valid_bundle(tmp_path / "bundle")
     cpath = bundle / "exploratory_clearance.json"

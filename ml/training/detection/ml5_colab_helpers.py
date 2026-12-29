@@ -356,12 +356,18 @@ def _link_or_copy(src: Path, dst: Path) -> None:
 def prepare_rfdetr_coco_view(
     dataset_dir: str | Path,
     prepared_dir: str | Path,
+    *,
+    mask_ignored_regions: bool = False,
 ) -> dict[str, Any]:
     """Build a clean RF-DETR COCO view excluding ``ignore`` and ``unknown`` labels.
 
     Follows ``ml/configs/taxonomy.yaml``: ``ignore`` and ``unknown`` boxes are
     excluded from positive/negative loss and eval rather than turned into
-    trainable classes, while preserving the raw bundle untouched.
+    trainable classes, while preserving the raw bundle untouched. Because
+    ``rfdetr==1.1.0`` has no spatial ignore-region loss mask, setting
+    ``mask_ignored_regions=True`` fills ``ignore``/``unknown`` bboxes in
+    ``train`` images with neutral ImageNet mean gray ``(124, 116, 104)`` so
+    unannotated rack bays are not treated as hard background negatives.
     """
     report = preflight_exploratory_bundle(dataset_dir)
     src_root = Path(dataset_dir)
@@ -390,10 +396,12 @@ def prepare_rfdetr_coco_view(
 
         kept_anns: list[dict[str, Any]] = []
         excluded_counts: dict[str, int] = {}
+        ignored_boxes_by_img: dict[int, list[list[float]]] = {}
         for ann in coco["annotations"]:
             cname = src_cat_names[ann["category_id"]]
             if cname in EXCLUDED_EVAL_CATEGORIES:
                 excluded_counts[cname] = excluded_counts.get(cname, 0) + 1
+                ignored_boxes_by_img.setdefault(ann["image_id"], []).append(ann["bbox"])
                 continue
             if cname not in name_to_canonical_id:
                 excluded_counts[cname] = excluded_counts.get(cname, 0) + 1
@@ -401,6 +409,23 @@ def prepare_rfdetr_coco_view(
             new_ann = dict(ann)
             new_ann["category_id"] = name_to_canonical_id[cname]
             kept_anns.append(new_ann)
+
+        if mask_ignored_regions and split_name == "train" and ignored_boxes_by_img:
+            from PIL import Image, ImageDraw
+
+            img_by_id = {img["id"]: img["file_name"] for img in coco["images"]}
+            for img_id, boxes in ignored_boxes_by_img.items():
+                fname = img_by_id[img_id]
+                dst_img = dst_split / fname
+                # Replace hardlink/copy with a masked copy so raw bundle is untouched.
+                if dst_img.exists():
+                    dst_img.unlink()
+                with Image.open(src_split / fname) as im:
+                    rgb = im.convert("RGB")
+                    draw = ImageDraw.Draw(rgb)
+                    for x, y, w, h in boxes:
+                        draw.rectangle([x, y, x + w, y + h], fill=(124, 116, 104))
+                    rgb.save(dst_img)
 
         cleaned_coco = {
             "info": {
@@ -430,6 +455,12 @@ def prepare_rfdetr_coco_view(
         "release_eligible": False,
         "human_reviewed_pallet_labels": False,
         "policy": "excluded_ignore_and_unknown_from_loss_and_eval_never_treated_as_verified_negative",
+        "rfdetr_ignore_limitation": (
+            "rfdetr==1.1.0 ConvertCoco drops iscrowd=1 and has no spatial ignore-region loss mask; "
+            "ignore/unknown categories are removed from COCO JSON and train bboxes are pixel-masked "
+            "when mask_ignored_regions=True (exploratory smoke limitation only)."
+        ),
+        "mask_ignored_regions": mask_ignored_regions,
         "canonical_classes": list(CANONICAL_CLASSES),
         "excluded_annotations": excluded_summary,
         "preflight": report,
