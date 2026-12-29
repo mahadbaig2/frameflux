@@ -1,0 +1,192 @@
+{
+  "schema_version": 1,
+  "milestone": "Wave 7 QA Audit",
+  "qa_reviewer": "subagent-qa",
+  "reviewed_at_utc": "2026-12-29T12:35:00Z",
+  "human_reviewed": false,
+  "human_reviewed_pallet_labels": false,
+  "human_reviewed_frames": 0,
+  "zero_warehouse_027_in_train_val": true,
+  "splits": {
+    "train_val_ml5": {
+      "author": "subagent-c",
+      "qa_reviewer": "subagent-qa",
+      "human_reviewed": false,
+      "human_reviewed_pallet_labels": false,
+      "counts": {
+        "drafted": 1400,
+        "agent_visually_reviewed": 56,
+        "qa_independently_checked_visual": 42,
+        "qa_independently_checked_programmatic": 1400,
+        "excluded": 0,
+        "human_reviewed": 0
+      },
+      "pilot": {
+        "cvat_job_id": 2,
+        "cvat_task_id": 2,
+        "frames_total": 28,
+        "qa_visual_inspection": "full_28_of_28",
+        "qa_checked_frame_ids": [
+          0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
+          14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27
+        ],
+        "total_shapes": 173,
+        "class_counts": {
+          "box": 12,
+          "forklift": 19,
+          "ignore": 62,
+          "pallet": 12,
+          "pallet_truck": 12,
+          "person": 50,
+          "unknown": 6
+        },
+        "small_non_ignore_lt_8px": 0,
+        "export_match_verified": true
+      },
+      "batches": {
+        "batch_count": 7,
+        "frames_total": 1372,
+        "qa_visual_inspection": "sampled_14_of_1372",
+        "qa_programmatic_audit": "full_1372_of_1372",
+        "qa_checked_frame_ids": [
+          "grp_smartspaces_022_Camera_0000_f004278.jpg",
+          "grp_smartspaces_022_Camera_0001_f000000.jpg",
+          "grp_smartspaces_022_Camera_0001_f004230.jpg",
+          "grp_smartspaces_022_Camera_0001_f003365.jpg",
+          "grp_smartspaces_022_Camera_0002_f007820.jpg",
+          "grp_smartspaces_022_Camera_0002_f004784.jpg",
+          "grp_smartspaces_022_Camera_0003_f002438.jpg",
+          "grp_smartspaces_022_Camera_0003_f007084.jpg",
+          "grp_smartspaces_017_Camera_0000_f000990.jpg",
+          "grp_smartspaces_017_Camera_0000_f007425.jpg",
+          "grp_smartspaces_017_Camera_0001_f001395.jpg",
+          "grp_smartspaces_017_Camera_0001_f003780.jpg",
+          "grp_smartspaces_017_Camera_0002_f001215.jpg",
+          "grp_smartspaces_017_Camera_0002_f006705.jpg"
+        ],
+        "merged_train_images": 1400,
+        "merged_valid_images": 1,
+        "merged_train_annotations": 7116,
+        "merged_class_counts": {
+          "box": 12,
+          "forklift": 1223,
+          "ignore": 1294,
+          "pallet": 12,
+          "pallet_truck": 600,
+          "person": 3850,
+          "unknown": 125
+        },
+        "small_non_ignore_lt_8px": 0,
+        "warehouse_027_images_in_train_or_valid": 0
+      },
+      "defects_and_notes": [
+        {
+          "severity": "minor",
+          "target": "Pilot Job #2 Frame 13 (grp_smartspaces_022_Camera_0000_f002300.jpg)",
+          "detail": "Shape id=173 (person, bbox [60, 623, 96, 632], 36x9 px) is a 9px-tall false-positive sliver on a dark shelf on the far left that slipped past the <8px cutoff; reclassify to ignore or delete before human sign-off."
+        },
+        {
+          "severity": "provenance_note",
+          "target": "exploratory_ml5_bundle/exploratory_clearance.json",
+          "detail": "qa_reviewed was set to true by C prior to independent QA completion; QA audit has now independently verified the bundle and documented this provenance note."
+        }
+      ]
+    },
+    "heldout_test_k1_warehouse_027": {
+      "author": "subagent-d",
+      "qa_reviewer": "subagent-qa",
+      "human_reviewed": false,
+      "reviewed": false,
+      "counts": {
+        "drafted": 300,
+        "agent_visually_reviewed": 24,
+        "qa_independently_checked_visual": 24,
+        "qa_independently_checked_programmatic": 300,
+        "covered": 298,
+        "excluded": 2,
+        "gap": 0,
+        "human_reviewed": 0
+      },
+      "pilot": {
+        "cvat_job_id": 3,
+        "cvat_task_id": 5,
+        "frames_total": 24,
+        "qa_visual_inspection": "full_24_of_24",
+        "qa_checked_frame_ids": [
+          0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
+          12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23
+        ],
+        "annotation_revision": "agent-review-pilot-v2@wave7",
+        "tracks_count": 15,
+        "covered_frames": 22,
+        "excluded_frames": 2
+      },
+      "merged_packet": {
+        "annotation_revision": "agent-review-ml3-v1@wave7",
+        "sequences": 2,
+        "frames_total": 300,
+        "covered_frames": 298,
+        "excluded_frames": 2,
+        "gap_frames": 0,
+        "total_boxes": 2060,
+        "visibility_counts": {
+          "visible": 1975,
+          "ambiguous": 24,
+          "occluded": 61
+        },
+        "class_counts": {
+          "box": 149,
+          "ignore": 447,
+          "pallet": 298,
+          "person": 1166
+        },
+        "smoke_test_tracks_excluded": {
+          "k1-forklift-1": 0,
+          "k1-pallet-1": 0
+        },
+        "qa_checked_tracks": [
+          "wh027-c0-box-1",
+          "wh027-c0-ignore-amr",
+          "wh027-c0-pallet-1",
+          "wh027-c0-pallet-2",
+          "wh027-c0-person-blackcap",
+          "wh027-c0-person-greyhoodie",
+          "wh027-c0-person-redjacket",
+          "wh027-c0-person-striped",
+          "wh027-c0-person-whitehoodie",
+          "wh027-c0-person-yellow",
+          "wh027-c1-ignore-amr",
+          "wh027-c1-ignore-cart-h52",
+          "wh027-c1-person-blackshirt",
+          "wh027-c1-person-whitehoodie",
+          "wh027-c1-person-yellow"
+        ],
+        "qa_checked_events": [
+          {
+            "event_id": "ev-k1-1",
+            "event_type": "object_entered_zone",
+            "track_id": "wh027-c0-person-whitehoodie",
+            "object_class": "person",
+            "zone_id": "z-camera_0000-aisle",
+            "geometry_revision": 1,
+            "recording_offset_us": 19200000,
+            "capture_at": "2026-12-24T00:00:19.200000+00:00",
+            "initial_occupancy": false
+          }
+        ]
+      },
+      "defects_and_notes": [
+        {
+          "severity": "human_attestation_required",
+          "target": "Camera_0001 background persons (Pilot Job #3 frames 12, 16)",
+          "detail": "In Camera_0001, a red-jacket person standing behind wh027-c1-person-blackshirt and a red-striped person at back-left-center (frame 16) are not separate tracks; human reviewers should confirm whether to add or leave excluded."
+        },
+        {
+          "severity": "human_attestation_required",
+          "target": "Pilot Job #3 edge cases & sign-off gate",
+          "detail": "Human reviewers must confirm wh027-c0-person-greyhoodie (visibility=ambiguous, frames 3-4), wh027-c1-person-yellow (visibility=occluded, frames 12-17), ev-k1-1 (object_entered_zone at 19.2s), and 48s excluded frames (frame_index=1440) before setting reviewed=true."
+        }
+      ]
+    }
+  }
+}
