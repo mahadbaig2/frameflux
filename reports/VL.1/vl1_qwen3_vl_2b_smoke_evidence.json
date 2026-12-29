@@ -1,10 +1,16 @@
 {
   "milestone": "VL.1.2",
-  "frameflux_commit": "b77db621a9284e24a8134b21ec6494f10fa55376",
+  "frameflux_commit": null,
+  "notebook_path": "ml/notebooks/vl1_qwen3_vl_2b_smoke.ipynb",
+  "notebook_sha256": null,
   "model_id": "Qwen/Qwen3-VL-2B-Instruct",
   "model_revision": "89644892e4d8",
   "license": "Apache-2.0",
   "runtime_path": "pytorch_transformers",
+  "generation_config": {
+    "max_new_tokens": 512,
+    "do_sample": false
+  },
   "environment": {
     "python": "3.13.18",
     "torch": "2.14.1+cu130",
@@ -13,8 +19,8 @@
     "av": "19.1.0",
     "qwen_vl_utils": "0.0.14",
     "pydantic": "2.14.4",
-    "gpu_name": "NVIDIA L4",
-    "gpu_vram_gb": 22.03,
+    "gpu_name": "Tesla T4",
+    "gpu_vram_gb": 14.56,
     "disk_free_gb": 235.44
   },
   "fixture": {
@@ -25,6 +31,14 @@
   },
   "sampling": {
     "num_frames": 6,
+    "sampled_frame_ids": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
     "pts_us_ordered": [
       0,
       2375000,
@@ -33,81 +47,81 @@
       9541666,
       11958333
     ],
+    "sampled_frames": [
+      {
+        "sampled_frame_id": 0,
+        "pts_us": 0
+      },
+      {
+        "sampled_frame_id": 1,
+        "pts_us": 2375000
+      },
+      {
+        "sampled_frame_id": 2,
+        "pts_us": 4750000
+      },
+      {
+        "sampled_frame_id": 3,
+        "pts_us": 7166666
+      },
+      {
+        "sampled_frame_id": 4,
+        "pts_us": 9541666
+      },
+      {
+        "sampled_frame_id": 5,
+        "pts_us": 11958333
+      }
+    ],
     "monotonic_pts_verified": true
   },
   "metrics": {
-    "model_load_s": 36.597,
-    "inference_latency_s": 19.121,
-    "peak_vram_mb": 4194.41
+    "model_load_s": 64.817,
+    "inference_latency_s": 31.724,
+    "peak_vram_mb": 4316.2
   },
-  "schema_valid": false,
+  "schema_valid": true,
+  "frame_references_valid": true,
+  "out_of_range_frame_indices": [],
   "parsed_output": {
-    "summary": "A forklift with a wooden pallet is moving across a warehouse floor. The forklift is seen in the process of moving from the right side of the frame to the left, with the operator visible. The scene is illuminated by sunlight, casting a shadow on the floor.",
+    "summary": "A forklift moves from the right side of the frame to the left, carrying a pallet. The forklift is seen in motion, and the scene is static except for the forklift's movement.",
     "observed_classes": [
       "forklift",
       "pallet",
-      "person",
-      "floor",
-      "light"
+      "person"
     ],
     "temporal_order_verified": true,
     "events": [
       {
         "event_type": "object_appeared",
-        "description": "A forklift with a wooden pallet appears in the frame from the right side.",
+        "description": "A forklift appears in the frame at frame_id=2.",
         "approximate_frame_indices": [
-          3
+          2
         ]
       },
       {
         "event_type": "object_entered_zone",
-        "description": "The forklift moves from the right side of the frame to the left, entering a new area.",
+        "description": "The forklift enters the frame from the right side and moves towards the left.",
         "approximate_frame_indices": [
+          2,
+          3,
           4
         ]
       },
       {
-        "event_type": "object_entered_zone",
-        "description": "The forklift continues to move leftward, entering a new area.",
+        "event_type": "object_stationary",
+        "description": "The forklift is stationary in the frame at frame_id=5.",
         "approximate_frame_indices": [
           5
-        ]
-      },
-      {
-        "event_type": "object_stationary",
-        "description": "The forklift is now stationary in the center of the frame.",
-        "approximate_frame_indices": [
-          6
-        ]
-      },
-      {
-        "event_type": "object_entered_zone",
-        "description": "The forklift moves from the center to the left, entering a new area.",
-        "approximate_frame_indices": [
-          7
-        ]
-      },
-      {
-        "event_type": "object_appeared",
-        "description": "A person wearing a yellow safety vest appears in the forklift.",
-        "approximate_frame_indices": [
-          8
         ]
       }
     ]
   },
   "raw_output": null,
-  "validation_error": "Out-of-range approximate_frame_indices [6, 7, 8]; valid sampled_frame_ids are [0, 1, 2, 3, 4, 5].",
-  "notebook_reported_schema_valid": true,
-  "frame_references_valid": false,
-  "out_of_range_frame_indices": [
-    6,
-    7,
-    8
-  ],
+  "validation_error": null,
   "audit_notes": [
-    "frameflux_commit is a static notebook string; exact notebook revision/SHA cannot be established from the uploaded JSON alone.",
-    "max_new_tokens and generation_config were not exported in the uploaded JSON.",
-    "Model-generated temporal_order_verified, observed_classes, and event descriptions are unverified claims; only sampler pts_us_ordered is verified."
+    "frameflux_commit and notebook_sha256 are preserved as null because Colab executed outside a cloned Git repository (Cell 4 git rev-parse HEAD and local notebook file lookup returned None); exported fields match ml/notebooks/vl1_qwen3_vl_2b_smoke.ipynb from dev (ce21c6fd / 8a59a35a).",
+    "Independent validate_vl1_smoke_output(..., sampled_frame_ids=[0, 1, 2, 3, 4, 5]) verification confirmed schema_valid=true, frame_references_valid=true, out_of_range_frame_indices=[], and all cited approximate_frame_indices ([2, 3, 4, 5]) within 0..5.",
+    "Model-generated observed_classes, event descriptions, and temporal_order_verified are unverified model output; credited smoke evidence covers Tesla T4 execution, aisle-close.mp4 SHA-256 verification, 6 ordered frames (0..5), 31.724 s inference, 4316.2 MB peak VRAM, and valid schema/frame-reference bounds."
   ]
 }
