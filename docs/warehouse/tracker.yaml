@@ -564,9 +564,9 @@ records:
     owner: engineering
     status: in_progress
     acceptance: ["Held-out query/clip evaluation frozen prior to scoring"]
-    artifacts: ["scripts/warehouse/validate_k1_heldout_inputs.py", "scripts/warehouse/cvat_k1_heldout_roundtrip.py", "vision/tests/test_k1_heldout_validator.py", "vision/tests/test_k1_heldout_cvat_roundtrip.py", "ml/datasets/labels/k1_warehouse027_review_packet.json", "docs/warehouse/milestones/ML.6-heldout-run-spec.md", "docs/warehouse/milestones/D-wave7-ledger.md", "docs/warehouse/milestones/QA-wave7-audit.md", "reports/QA/wave7_review_ledger.json"]
-    evidence_commit: "f96c2b2aa2e80704b0b7a49ab1ecb454786f6081"
-    decision_ref: "Spec §20.1 (Warehouse_027 Camera_0000..0001 300 sampled frames [298 covered, 2 excluded at 48s, 0 gap, 15 tracks, 2,060 boxes, 1 zone event ev-k1-1] agent-reviewed & QA-audited in CVAT Task #5 + 12 batches; reviewed=false, human_reviewed=0; splits.json remains v1.0.0 pending human sign-off)"
+    artifacts: ["scripts/warehouse/validate_k1_heldout_inputs.py", "scripts/warehouse/cvat_k1_heldout_roundtrip.py", "vision/tests/test_k1_heldout_validator.py", "vision/tests/test_k1_heldout_cvat_roundtrip.py", "ml/datasets/labels/k1_warehouse027_review_packet.json", "docs/warehouse/milestones/ML.6-heldout-run-spec.md", "docs/warehouse/milestones/D-wave7-ledger.md", "docs/warehouse/milestones/QA-wave7-audit.md", "reports/QA/wave7_review_ledger.json", "docs/warehouse/milestones/QA-wave8-audit.md", "reports/QA/wave8_review_ledger.json"]
+    evidence_commit: "59678bab46f8bb291ffc61ba1b08f2555f1488b9"
+    decision_ref: "Spec §20.1 (Warehouse_027 Camera_0000..0001 300 sampled frames [298 covered, 2 excluded at 48s, 0 gap, 15 tracks, 2,060 boxes, 1 zone event ev-k1-1] agent-reviewed & QA-reverified in Wave 8; greyhoodie ambiguous, yellow occluded, and 2 unboxed Camera_0001 background persons preserved for human attestation; reviewed=false, human_reviewed=0; splits.json remains v1.0.0)"
     blocker: "Awaiting human attestation on QA items (Camera_0001 background persons, greyhoodie ambiguous, yellow occluded, ev-k1-1, 48s excluded frames) to set reviewed=true and freeze splits.json v2.0.0"
     next_action: "Complete human attestation on K.1 Warehouse_027 packet, set reviewed=true, freeze splits.json v2.0.0, and run ML.6/K.1 held-out evaluation."
 
@@ -663,11 +663,11 @@ records:
     owner: ml
     status: blocked
     acceptance: ["Predeclared gate met or skipped_conditional with baseline evidence"]
-    artifacts: ["docs/warehouse/milestones/C.3.md", "docs/warehouse/milestones/C-dataset-decision.md", "docs/warehouse/milestones/C-ml5-training.md", "docs/warehouse/milestones/C-wave7-ledger.md", "docs/warehouse/milestones/QA-wave7-audit.md", "reports/QA/wave7_review_ledger.json", "ml/notebooks/ml5_rfdetr_nano_train.ipynb", "ml/datasets/labels/train_smartspaces_pallet_sampling_manifest.json", "ml/datasets/labels/train_cvat_pilot_packet.json", "scripts/warehouse/prepare_cvat_train_tasks.py", "ml/tests/test_cvat_train_tasks.py"]
-    evidence_commit: "f96c2b2aa2e80704b0b7a49ab1ecb454786f6081"
-    decision_ref: "Spec §19.4 (Pilot Job #2 28f + 7 batches 1,372f in CVAT Tasks #6-#12 merged into exploratory 1,400 train + 1 valid bundle & QA-audited; human_reviewed_pallet_labels=false, human_reviewed=0; minor f13 id=173 defect flagged by QA; awaiting human review, Colab GPU run, ONNX parity, and CPU throughput)"
-    blocker: "Awaiting human pallet/box sign-off (and f13 id=173 cleanup), Colab GPU training run, ONNX parity, and target CPU throughput verification"
-    next_action: "Run exploratory or human-signed-off ml5_rfdetr_nano_train.ipynb in Colab GPU, complete human pallet/box sign-off, verify ONNX parity & CPU throughput, then score on frozen K.1 test."
+    artifacts: ["docs/warehouse/milestones/C.3.md", "docs/warehouse/milestones/C-dataset-decision.md", "docs/warehouse/milestones/C-ml5-training.md", "docs/warehouse/milestones/C-wave7-ledger.md", "docs/warehouse/milestones/C-wave8-ledger.md", "docs/warehouse/milestones/QA-wave7-audit.md", "docs/warehouse/milestones/QA-wave8-audit.md", "reports/QA/wave7_review_ledger.json", "reports/QA/wave8_review_ledger.json", "ml/notebooks/ml5_rfdetr_nano_train.ipynb", "ml/notebooks/ml5_rfdetr_nano_exploratory.ipynb", "ml/training/detection/ml5_colab_helpers.py", "ml/datasets/labels/train_smartspaces_pallet_sampling_manifest.json", "ml/datasets/labels/train_cvat_pilot_packet.json", "scripts/warehouse/prepare_cvat_train_tasks.py", "ml/tests/test_cvat_train_tasks.py", "ml/tests/test_ml5_exploratory.py"]
+    evidence_commit: "59678bab46f8bb291ffc61ba1b08f2555f1488b9"
+    decision_ref: "Spec §19.4 (Wave 8 fixed CVAT Job #2 f13 id=173, regenerated 1,400 train + 4 valid [grp_smartspaces_026_cam0] pipeline-smoke bundle, QA-audited with 0 missing files & 0 Warehouse_027 leakage, and built/preflighted exploratory Colab path ml5_rfdetr_nano_exploratory.ipynb; human_reviewed_pallet_labels=false, human_reviewed=0)"
+    blocker: "Awaiting human pallet/box sign-off (and human-reviewed valid split for full-taxonomy validation), Colab GPU training run, ONNX parity, and target CPU throughput verification"
+    next_action: "Run exploratory pipeline smoke in ml5_rfdetr_nano_exploratory.ipynb on Colab GPU, then complete human pallet/box sign-off, ONNX parity & CPU throughput, and frozen K.1 scoring."
 
   - id: ML.6
     track: ML
@@ -677,8 +677,8 @@ records:
     owner: ml
     status: in_progress
     acceptance: ["IDF1/HOTA, ID switches, event precision/recall"]
-    artifacts: ["docs/warehouse/milestones/D.1.md", "docs/warehouse/milestones/D.3.md", "docs/warehouse/milestones/ML.6-label-contract.md", "docs/warehouse/milestones/D-wave7-ledger.md", "docs/warehouse/milestones/QA-wave7-audit.md", "benchmarks/warehouse_eval.py", "vision/tests/test_warehouse_eval.py", "ml/datasets/labels/ml6_dense_packet_v1.json", "vision/tests/test_d3_temporal_semantics.py"]
-    evidence_commit: "f96c2b2aa2e80704b0b7a49ab1ecb454786f6081"
+    artifacts: ["docs/warehouse/milestones/D.1.md", "docs/warehouse/milestones/D.3.md", "docs/warehouse/milestones/ML.6-label-contract.md", "docs/warehouse/milestones/D-wave7-ledger.md", "docs/warehouse/milestones/QA-wave7-audit.md", "docs/warehouse/milestones/QA-wave8-audit.md", "benchmarks/warehouse_eval.py", "vision/tests/test_warehouse_eval.py", "ml/datasets/labels/ml6_dense_packet_v1.json", "vision/tests/test_d3_temporal_semantics.py"]
+    evidence_commit: "59678bab46f8bb291ffc61ba1b08f2555f1488b9"
     decision_ref: "Spec §19.4 (IDF1/HOTA & +/-1.0s zone-crossing evaluator merged + 300-frame Warehouse_027 exploratory ml6_sequence_v1 packet agent-reviewed & QA-audited with 0 schema/lineage errors; reviewed=false pending human sign-off)"
     blocker: "Awaiting human attestation on K.1 Warehouse_027 packet (reviewed=true), splits.json v2.0.0 freeze, and S2 detector candidate closure"
     next_action: "Run exploratory or human-signed-off benchmarks/warehouse_eval.py once predictions exist and S2 closes."
@@ -1074,8 +1074,8 @@ records:
     acceptance: ["Approved detector package, parity, measured latency"]
     artifacts: ["ml/registry/detector_release.yaml", "docs/warehouse/milestones/C.3.md", "docs/warehouse/milestones/S2.md", "docs/warehouse/milestones/C-dataset-decision.md", "docs/warehouse/milestones/C-ml5-training.md"]
     evidence_commit: "405cc4c4a7ed11b4d40c5ab98387b628b950e5c9"
-    decision_ref: "Spec §20.5 (OP.3 baseline release passed; 1,400 train + 1 valid exploratory ML.5 bundle & QA audit complete; S2 remains blocked on human pallet/box sign-off, Colab ML.5 training, CPU throughput, and frozen K.1 scoring)"
-    blocker: "ML.5 blocked pending human pallet/box sign-off (and f13 id=173 cleanup), Colab GPU training, ONNX CPU throughput check, and frozen K.1 Warehouse_027 test scoring"
+    decision_ref: "Spec §20.5 (OP.3 baseline release passed; Wave 8 fixed f13 id=173, built 1,400 train + 4 valid pipeline-smoke bundle & exploratory Colab path ml5_rfdetr_nano_exploratory.ipynb; S2 remains blocked on human pallet/box sign-off, Colab ML.5 training, CPU throughput, and frozen K.1 scoring)"
+    blocker: "ML.5 blocked pending human pallet/box sign-off (and broader cleared validation coverage beyond 4 smoke frames), Colab GPU training, ONNX CPU throughput check, and frozen K.1 Warehouse_027 test scoring"
     next_action: "Complete human pallet/box review, execute ml5_rfdetr_nano_train.ipynb in Colab GPU, verify CPU parity/throughput, and score on K.1 before closing S2."
 
   - id: S3
