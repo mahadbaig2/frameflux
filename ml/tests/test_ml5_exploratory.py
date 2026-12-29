@@ -1,0 +1,197 @@
+"""Tests for the exploratory ML.5 RF-DETR Nano Colab helpers and notebook."""
+
+from __future__ import annotations
+
+import json
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from ml.training.detection.ml5_colab_helpers import (
+    CANONICAL_CLASSES,
+    EXPLORATORY_SMOKE_CONFIG,
+    create_exploratory_upload_archive,
+    preflight_exploratory_bundle,
+    prepare_rfdetr_coco_view,
+)
+
+
+def _write_coco_split(
+    split_dir: Path,
+    images: list[dict],
+    annotations: list[dict],
+    *,
+    create_files: bool = True,
+) -> None:
+    split_dir.mkdir(parents=True, exist_ok=True)
+    categories = [
+        {"id": idx + 1, "name": name, "supercategory": "warehouse"}
+        for idx, name in enumerate([*CANONICAL_CLASSES, "unknown", "ignore"])
+    ]
+    coco = {
+        "images": images,
+        "annotations": annotations,
+        "categories": categories,
+    }
+    (split_dir / "_annotations.coco.json").write_text(json.dumps(coco), encoding="utf-8")
+    if create_files:
+        for img in images:
+            (split_dir / img["file_name"]).write_bytes(b"fake-jpeg-bytes")
+
+
+def _build_valid_bundle(root: Path) -> Path:
+    root.mkdir(parents=True, exist_ok=True)
+    clearance = {
+        "schema_version": 1,
+        "human_reviewed_pallet_labels": False,
+        "cvat_credentials_included": False,
+        "train_recording_groups": ["grp_smartspaces_017", "grp_smartspaces_022"],
+        "val_recording_groups": ["grp_smartspaces_026_cam0"],
+        "forbidden_groups_excluded": ["grp_smartspaces_025", "grp_smartspaces_027"],
+        "split_independence_verified": True,
+        "unknown_label_policy": "preserve_as_unknown_never_treat_as_verified_negative",
+        "agent_reviewed": True,
+        "zero_warehouse_027_verified": True,
+    }
+    (root / "exploratory_clearance.json").write_text(json.dumps(clearance), encoding="utf-8")
+
+    _write_coco_split(
+        root / "train",
+        images=[
+            {
+                "id": 1,
+                "file_name": "grp_smartspaces_017_Camera_0000_f000000.jpg",
+                "width": 1920,
+                "height": 1080,
+                "frameflux_meta": {"recording_group": "grp_smartspaces_017"},
+            }
+        ],
+        annotations=[
+            {"id": 1, "image_id": 1, "category_id": 1, "bbox": [10, 20, 100, 120]},
+            {"id": 2, "image_id": 1, "category_id": 2, "bbox": [50, 60, 40, 40]},
+            {"id": 3, "image_id": 1, "category_id": 11, "bbox": [5, 5, 20, 20]},  # unknown
+            {"id": 4, "image_id": 1, "category_id": 12, "bbox": [0, 0, 30, 30]},  # ignore
+        ],
+    )
+    _write_coco_split(
+        root / "valid",
+        images=[
+            {
+                "id": 1,
+                "file_name": "grp_smartspaces_026_cam0_Camera_0000_f000000.jpg",
+                "width": 1920,
+                "height": 1080,
+                "frameflux_meta": {"recording_group": "grp_smartspaces_026_cam0"},
+            }
+        ],
+        annotations=[
+            {"id": 1, "image_id": 1, "category_id": 1, "bbox": [15, 25, 80, 90]},
+        ],
+    )
+    return root
+
+
+def test_exploratory_preflight_and_prepare_excludes_ignore_unknown(tmp_path: Path) -> None:
+    bundle = _build_valid_bundle(tmp_path / "bundle")
+    report = preflight_exploratory_bundle(bundle)
+    assert report["status"] == "ACCEPTED"
+    assert report["run_mode"] == "exploratory_smoke"
+    assert report["release_eligible"] is False
+    assert report["human_reviewed_pallet_labels"] is False
+    assert report["train_trainable_annotations"] == 2
+    assert report["valid_trainable_annotations"] == 1
+
+    prepared = tmp_path / "prepared"
+    prep = prepare_rfdetr_coco_view(bundle, prepared)
+    assert prep["excluded_annotations"]["train"] == {"unknown": 1, "ignore": 1}
+    assert prep["excluded_annotations"]["valid"] == {}
+
+    cleaned_train = json.loads((prepared / "train" / "_annotations.coco.json").read_text(encoding="utf-8"))
+    cat_names = [c["name"] for c in cleaned_train["categories"]]
+    assert "ignore" not in cat_names
+    assert "unknown" not in cat_names
+    assert len(cleaned_train["annotations"]) == 2
+    assert (prepared / "train" / "grp_smartspaces_017_Camera_0000_f000000.jpg").exists()
+
+    archive_zip = tmp_path / "exploratory_ml5_bundle.zip"
+    create_exploratory_upload_archive(bundle, archive_zip)
+    with zipfile.ZipFile(archive_zip, "r") as zf:
+        names = set(zf.namelist())
+    assert "exploratory_clearance.json" in names
+    assert "train/_annotations.coco.json" in names
+    assert "valid/_annotations.coco.json" in names
+    assert "valid/grp_smartspaces_026_cam0_Camera_0000_f000000.jpg" in names
+
+
+def test_exploratory_preflight_rejects_human_reviewed_true(tmp_path: Path) -> None:
+    bundle = _build_valid_bundle(tmp_path / "bundle")
+    cpath = bundle / "exploratory_clearance.json"
+    c = json.loads(cpath.read_text(encoding="utf-8"))
+    c["human_reviewed_pallet_labels"] = True
+    cpath.write_text(json.dumps(c), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="human_reviewed_pallet_labels == False"):
+        preflight_exploratory_bundle(bundle)
+
+
+def test_exploratory_preflight_rejects_warehouse_027_leakage(tmp_path: Path) -> None:
+    bundle = _build_valid_bundle(tmp_path / "bundle")
+    _write_coco_split(
+        bundle / "valid",
+        images=[
+            {
+                "id": 1,
+                "file_name": "grp_smartspaces_027_Camera_0000_f000000.jpg",
+                "width": 1920,
+                "height": 1080,
+                "frameflux_meta": {"recording_group": "grp_smartspaces_027"},
+            }
+        ],
+        annotations=[{"id": 1, "image_id": 1, "category_id": 1, "bbox": [10, 10, 50, 50]}],
+    )
+    with pytest.raises(ValueError, match="LEAKAGE in valid"):
+        preflight_exploratory_bundle(bundle)
+
+
+def test_exploratory_preflight_rejects_missing_valid_image_and_empty_valid_anns(tmp_path: Path) -> None:
+    bundle = _build_valid_bundle(tmp_path / "bundle")
+    _write_coco_split(
+        bundle / "valid",
+        images=[
+            {
+                "id": 1,
+                "file_name": "grp_smartspaces_026_cam0_Camera_0000_f000000.jpg",
+                "width": 1920,
+                "height": 1080,
+                "frameflux_meta": {"recording_group": "grp_smartspaces_026_cam0"},
+            }
+        ],
+        annotations=[],
+        create_files=False,
+    )
+    (bundle / "valid" / "grp_smartspaces_026_cam0_Camera_0000_f000000.jpg").unlink(missing_ok=True)
+    with pytest.raises(ValueError) as exc_info:
+        preflight_exploratory_bundle(bundle)
+    msg = str(exc_info.value)
+    assert "missing on disk" in msg
+    assert "0 usable canonical annotations" in msg
+
+
+def test_notebooks_separation_and_exploratory_config() -> None:
+    assert EXPLORATORY_SMOKE_CONFIG["release_eligible"] is False
+    assert EXPLORATORY_SMOKE_CONFIG["human_reviewed_pallet_labels"] is False
+    assert EXPLORATORY_SMOKE_CONFIG["registry_target"] is None
+
+    repo_root = Path(__file__).resolve().parents[2]
+    release_nb_text = (repo_root / "ml" / "notebooks" / "ml5_rfdetr_nano_train.ipynb").read_text(encoding="utf-8")
+    assert "human_reviewed_pallet_labels') is True" in release_nb_text
+
+    exp_nb = json.loads((repo_root / "ml" / "notebooks" / "ml5_rfdetr_nano_exploratory.ipynb").read_text(encoding="utf-8"))
+    assert exp_nb["nbformat"] == 4
+    exp_nb_text = json.dumps(exp_nb)
+    assert "preflight_exploratory_bundle" in exp_nb_text
+    assert "prepare_rfdetr_coco_view" in exp_nb_text
+    assert EXPLORATORY_SMOKE_CONFIG["evidence_bundle_name"] == "ml5_exploratory_evidence_bundle.zip"
+    assert "evidence_bundle_name" in exp_nb_text
+    assert "exploratory_smoke" in exp_nb_text
