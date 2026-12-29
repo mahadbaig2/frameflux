@@ -564,11 +564,11 @@ records:
     owner: engineering
     status: in_progress
     acceptance: ["Held-out query/clip evaluation frozen prior to scoring"]
-    artifacts: ["scripts/warehouse/validate_k1_heldout_inputs.py", "scripts/warehouse/cvat_k1_heldout_roundtrip.py", "vision/tests/test_k1_heldout_validator.py", "vision/tests/test_k1_heldout_cvat_roundtrip.py", "ml/datasets/labels/k1_warehouse027_review_packet.json", "docs/warehouse/milestones/ML.6-heldout-run-spec.md"]
-    evidence_commit: "88a7630f181741b8fd6d7592ecf8cb378126f508"
-    decision_ref: "Spec §20.1 (Warehouse_027 Camera_0000..0001 acquired, live CVAT Task #5 k1_warehouse027_heldout_pilot created & export->ml6_sequence_v1 roundtrip verified; splits.json remains v1.0.0 pending human review)"
-    blocker: "CVAT Task #5 (k1_warehouse027_heldout_pilot) & full 300-frame packet await human review (reviewed: true) and splits.json v2.0.0 freeze"
-    next_action: "Complete human review in CVAT Task #5 / full packet, freeze splits.json v2.0.0, and run ML.6/K.1 held-out evaluation."
+    artifacts: ["scripts/warehouse/validate_k1_heldout_inputs.py", "scripts/warehouse/cvat_k1_heldout_roundtrip.py", "vision/tests/test_k1_heldout_validator.py", "vision/tests/test_k1_heldout_cvat_roundtrip.py", "ml/datasets/labels/k1_warehouse027_review_packet.json", "docs/warehouse/milestones/ML.6-heldout-run-spec.md", "docs/warehouse/milestones/D-wave7-ledger.md", "docs/warehouse/milestones/QA-wave7-audit.md", "reports/QA/wave7_review_ledger.json"]
+    evidence_commit: "f96c2b2aa2e80704b0b7a49ab1ecb454786f6081"
+    decision_ref: "Spec §20.1 (Warehouse_027 Camera_0000..0001 300 sampled frames [298 covered, 2 excluded at 48s, 0 gap, 15 tracks, 2,060 boxes, 1 zone event ev-k1-1] agent-reviewed & QA-audited in CVAT Task #5 + 12 batches; reviewed=false, human_reviewed=0; splits.json remains v1.0.0 pending human sign-off)"
+    blocker: "Awaiting human attestation on QA items (Camera_0001 background persons, greyhoodie ambiguous, yellow occluded, ev-k1-1, 48s excluded frames) to set reviewed=true and freeze splits.json v2.0.0"
+    next_action: "Complete human attestation on K.1 Warehouse_027 packet, set reviewed=true, freeze splits.json v2.0.0, and run ML.6/K.1 held-out evaluation."
 
   - id: K.2
     track: SYS
@@ -663,11 +663,11 @@ records:
     owner: ml
     status: blocked
     acceptance: ["Predeclared gate met or skipped_conditional with baseline evidence"]
-    artifacts: ["docs/warehouse/milestones/C.3.md", "docs/warehouse/milestones/C-dataset-decision.md", "docs/warehouse/milestones/C-ml5-training.md", "ml/notebooks/ml5_rfdetr_nano_train.ipynb", "ml/datasets/labels/train_smartspaces_pallet_sampling_manifest.json", "ml/datasets/labels/train_cvat_pilot_packet.json", "scripts/warehouse/prepare_cvat_train_tasks.py", "ml/tests/test_cvat_train_tasks.py"]
-    evidence_commit: "34a24e2edc3440dcf51a0ae3387880496c4660ea"
-    decision_ref: "Spec §19.4 (live CVAT Task #2 frameflux_smartspaces_train_pilot_v1 created & COCO export/convert-export verified; awaiting human pallet/box review, Colab GPU run, ONNX parity, and CPU throughput)"
-    blocker: "Awaiting human-reviewed pallet/box labels in CVAT Task #2 & full 1,400-frame queue, Colab GPU training run, and target CPU throughput verification"
-    next_action: "Complete human pallet/box review in CVAT Task #2 / full queue, run ml5_rfdetr_nano_train.ipynb in Colab GPU, verify ONNX parity & CPU throughput, then score on frozen K.1 test."
+    artifacts: ["docs/warehouse/milestones/C.3.md", "docs/warehouse/milestones/C-dataset-decision.md", "docs/warehouse/milestones/C-ml5-training.md", "docs/warehouse/milestones/C-wave7-ledger.md", "docs/warehouse/milestones/QA-wave7-audit.md", "reports/QA/wave7_review_ledger.json", "ml/notebooks/ml5_rfdetr_nano_train.ipynb", "ml/datasets/labels/train_smartspaces_pallet_sampling_manifest.json", "ml/datasets/labels/train_cvat_pilot_packet.json", "scripts/warehouse/prepare_cvat_train_tasks.py", "ml/tests/test_cvat_train_tasks.py"]
+    evidence_commit: "f96c2b2aa2e80704b0b7a49ab1ecb454786f6081"
+    decision_ref: "Spec §19.4 (Pilot Job #2 28f + 7 batches 1,372f in CVAT Tasks #6-#12 merged into exploratory 1,400 train + 1 valid bundle & QA-audited; human_reviewed_pallet_labels=false, human_reviewed=0; minor f13 id=173 defect flagged by QA; awaiting human review, Colab GPU run, ONNX parity, and CPU throughput)"
+    blocker: "Awaiting human pallet/box sign-off (and f13 id=173 cleanup), Colab GPU training run, ONNX parity, and target CPU throughput verification"
+    next_action: "Run exploratory or human-signed-off ml5_rfdetr_nano_train.ipynb in Colab GPU, complete human pallet/box sign-off, verify ONNX parity & CPU throughput, then score on frozen K.1 test."
 
   - id: ML.6
     track: ML
@@ -677,11 +677,11 @@ records:
     owner: ml
     status: in_progress
     acceptance: ["IDF1/HOTA, ID switches, event precision/recall"]
-    artifacts: ["docs/warehouse/milestones/D.1.md", "docs/warehouse/milestones/D.3.md", "docs/warehouse/milestones/ML.6-label-contract.md", "benchmarks/warehouse_eval.py", "vision/tests/test_warehouse_eval.py", "ml/datasets/labels/ml6_dense_packet_v1.json", "vision/tests/test_d3_temporal_semantics.py"]
-    evidence_commit: "eaad0a897430f533480e937099572bd020b7b5d9"
-    decision_ref: "Spec §19.4 (IDF1/HOTA & +/-1.0s zone-crossing evaluator merged in PR #22 eaad0a89 + exploratory dev/val packet human-review-ml3-v1@c4c30a5302c6 in PR #23 6fe625ac; held-out test split has 0 independent real cameras)"
-    blocker: "Independent held-out K.1 multi-camera test footage not yet provisioned (0 independent real test cameras); S1/S2 remain open"
-    next_action: "Score independent held-out K.1 test footage once S1, S2, and K.1 camera acquisition complete."
+    artifacts: ["docs/warehouse/milestones/D.1.md", "docs/warehouse/milestones/D.3.md", "docs/warehouse/milestones/ML.6-label-contract.md", "docs/warehouse/milestones/D-wave7-ledger.md", "docs/warehouse/milestones/QA-wave7-audit.md", "benchmarks/warehouse_eval.py", "vision/tests/test_warehouse_eval.py", "ml/datasets/labels/ml6_dense_packet_v1.json", "vision/tests/test_d3_temporal_semantics.py"]
+    evidence_commit: "f96c2b2aa2e80704b0b7a49ab1ecb454786f6081"
+    decision_ref: "Spec §19.4 (IDF1/HOTA & +/-1.0s zone-crossing evaluator merged + 300-frame Warehouse_027 exploratory ml6_sequence_v1 packet agent-reviewed & QA-audited with 0 schema/lineage errors; reviewed=false pending human sign-off)"
+    blocker: "Awaiting human attestation on K.1 Warehouse_027 packet (reviewed=true), splits.json v2.0.0 freeze, and S2 detector candidate closure"
+    next_action: "Run exploratory or human-signed-off benchmarks/warehouse_eval.py once predictions exist and S2 closes."
 
   - id: ML.7
     track: ML
@@ -1074,8 +1074,8 @@ records:
     acceptance: ["Approved detector package, parity, measured latency"]
     artifacts: ["ml/registry/detector_release.yaml", "docs/warehouse/milestones/C.3.md", "docs/warehouse/milestones/S2.md", "docs/warehouse/milestones/C-dataset-decision.md", "docs/warehouse/milestones/C-ml5-training.md"]
     evidence_commit: "405cc4c4a7ed11b4d40c5ab98387b628b950e5c9"
-    decision_ref: "Spec §20.5 (OP.3 baseline release passed; live CVAT Task #2 pilot created & export verified; S2 remains blocked on human pallet/box review, Colab ML.5 training, CPU throughput, and K.1 scoring)"
-    blocker: "ML.5 blocked pending human pallet/box review in CVAT Task #2 & full queue, Colab GPU training, ONNX CPU throughput check, and frozen K.1 Warehouse_027 test scoring"
+    decision_ref: "Spec §20.5 (OP.3 baseline release passed; 1,400 train + 1 valid exploratory ML.5 bundle & QA audit complete; S2 remains blocked on human pallet/box sign-off, Colab ML.5 training, CPU throughput, and frozen K.1 scoring)"
+    blocker: "ML.5 blocked pending human pallet/box sign-off (and f13 id=173 cleanup), Colab GPU training, ONNX CPU throughput check, and frozen K.1 Warehouse_027 test scoring"
     next_action: "Complete human pallet/box review, execute ml5_rfdetr_nano_train.ipynb in Colab GPU, verify CPU parity/throughput, and score on K.1 before closing S2."
 
   - id: S3
@@ -1088,9 +1088,9 @@ records:
     acceptance: ["Tracking/event regression and provenance"]
     artifacts: ["docs/warehouse/milestones/D.1.md", "docs/warehouse/milestones/D.2.md", "docs/warehouse/milestones/D.3.md", "docs/warehouse/milestones/D.4.md", "docs/warehouse/milestones/OP.4.md"]
     evidence_commit: null
-    decision_ref: "Spec §20.5, §20.6 (D.1-D.4 and OP.4 passed on dev; ML.6 evaluator + exploratory dev/val run merged; S3 remains OPEN due to ML.6 held-out test footage gap and open prerequisite gates S1 & S2)"
-    blocker: "Open dependencies: ML.6 (0 independent held-out test cameras) and prerequisite gates S1 (in_progress) & S2 (blocked) per §20.6 execution order."
-    next_action: "Close S1/S2 prerequisites and score ML.6 on independent held-out K.1 test footage before closing S3."
+    decision_ref: "Spec §20.5, §20.6 (D.1-D.4 and OP.4 passed on dev; ML.6 evaluator + 300-frame Warehouse_027 exploratory packet QA-audited; S3 remains OPEN due to ML.6 human sign-off / predictions gap and open prerequisite gate S2; S1 closed)"
+    blocker: "Open dependencies: ML.6 (awaiting human K.1 sign-off & candidate predictions) and prerequisite gate S2 (blocked) per §20.6 execution order; S1 passed."
+    next_action: "Close S2 prerequisite, complete K.1 human attestation, and score ML.6 on frozen Warehouse_027 test footage before closing S3."
 
   - id: S4
     track: GATE
