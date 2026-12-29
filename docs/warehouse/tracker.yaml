@@ -788,13 +788,13 @@ records:
     depends_on: []
     optional_depends_on: []
     owner: vlm
-    status: in_progress
+    status: passed
     acceptance: ["Qwen3-VL-2B/4B Instruct revisions, licenses, and smoke spec recorded"]
     artifacts: ["docs/warehouse/milestones/A.1.md", "docs/warehouse/milestones/VL.1.2-colab-smoke.md", "docs/warehouse/milestones/VL.1.2-evidence.md", "reports/VL.1/vl1_qwen3_vl_2b_smoke_evidence.json", "ml/notebooks/vl1_qwen3_vl_2b_smoke.ipynb", "vision/contracts/vl1_smoke.py", "vision/tests/test_vl1_smoke.py"]
-    evidence_commit: "ce21c6fd317df7e1bff145dd51d9310e6b6d414b"
-    decision_ref: "Spec §19.6, §20.4 (NVIDIA L4 Colab rerun parsed JSON on 6 frames in 19.121s, but emitted out-of-range approximate_frame_indices [6, 7, 8] for sampled 0..5; PR #38 added strict sampled_frame_ids bounds validation & notebook metadata)"
-    blocker: "VL.1.2 frame_references_valid=true pending Colab rerun of updated ml/notebooks/vl1_qwen3_vl_2b_smoke.ipynb"
-    next_action: "Rerun ml/notebooks/vl1_qwen3_vl_2b_smoke.ipynb (Cells 3a, 3b, 4 or full notebook) in Colab GPU and verify schema_valid=true and frame_references_valid=true."
+    evidence_commit: "73e71e5092ca8aafa08c9d6daff1adc3f130c620"
+    decision_ref: "Spec §19.6, §20.4 (PR #40 merge 73e71e50; Tesla T4 Qwen3-VL-2B-Instruct@89644892e4d8 max_new_tokens=512 do_sample=false smoke verified aisle-close.mp4, 6 ordered frames 0..5, 31.724s, 4316.2MB VRAM, schema_valid=true, frame_references_valid=true; standalone Colab null commit/notebook_sha256 preserved)"
+    blocker: null
+    next_action: "VL.1 passed; proceed to VL.3 temporal activity reasoning benchmark as needed."
 
   - id: VL.2
     track: VL
@@ -802,13 +802,13 @@ records:
     depends_on: [VL.1, B.3]
     optional_depends_on: []
     owner: vlm
-    status: in_progress
+    status: passed
     acceptance: ["4-16 frame sampler with PTS/UTC mapping and discontinuity tests"]
     artifacts: ["docs/warehouse/milestones/VL.2.md", "vision/sampling/clip_sampler.py", "vision/tests/test_vl2_sampler.py"]
-    evidence_commit: null
-    decision_ref: "Spec §19.6 (bounded two-pass sampler, distinct source_pts_us/recording_offset_us, playback_ref, and discontinuity/missing-PTS tests complete locally; reconciled in_progress until VL.1.2 runtime smoke completes)"
-    blocker: "Upstream dependency VL.1 (VL.1.2 Qwen3-VL isolated Linux/WSL2 runtime smoke) remains in_progress"
-    next_action: "Complete VL.1.2 isolated Linux/WSL2 smoke and integrate with VL.2 sampler to close VL.2."
+    evidence_commit: "e3daeb7a557f6aecf69b6ca9876b123aae10a29f"
+    decision_ref: "Spec §19.6 (bounded two-pass sampler, distinct source_pts_us/recording_offset_us, playback_ref, and discontinuity/missing-PTS tests passed in PR #19; upstream VL.1 now closed at 73e71e50)"
+    blocker: null
+    next_action: "VL.2 passed; available for VL.3 and optional VLM tier."
 
   - id: VL.3
     track: VL
@@ -1056,13 +1056,13 @@ records:
     depends_on: [B.1, B.2, B.3, B.4, B.5, ML.3, VL.2, OP.2]
     optional_depends_on: []
     owner: shared
-    status: in_progress
+    status: passed
     acceptance: ["Playable timestamped archive, queue recovery, dataset roundtrip"]
-    artifacts: ["docs/warehouse/milestones/ML.3.md", "docs/warehouse/milestones/OP.2.md", "docs/warehouse/milestones/VL.2.md", "docs/warehouse/milestones/B-s1-live-evidence.md", "docs/warehouse/milestones/VL.1.2-colab-smoke.md", "docs/warehouse/milestones/VL.1.2-evidence.md", "docs/warehouse/milestones/S1-wave4-evidence.md", "docs/warehouse/milestones/S1-wave5-evidence.md"]
-    evidence_commit: null
-    decision_ref: "Spec §20.5 (B.1-B.5, ML.3, OP.2 DVC/FiftyOne/CVAT 2.87.0 live roundtrips, and VL.2 sampler passed; open: VL.1.2 Colab rerun with sampled_frame_ids bounds validation for schema_valid=true and frame_references_valid=true)"
-    blocker: "VL.1.2 Colab rerun required for schema_valid=true and frame_references_valid=true (prior rerun emitted out-of-range frame indices 6, 7, 8)"
-    next_action: "Rerun updated ml/notebooks/vl1_qwen3_vl_2b_smoke.ipynb in Colab GPU, verify schema_valid=true & frame_references_valid=true, then close VL.1, VL.2, and S1."
+    artifacts: ["docs/warehouse/milestones/ML.3.md", "docs/warehouse/milestones/OP.2.md", "docs/warehouse/milestones/VL.2.md", "docs/warehouse/milestones/B-s1-live-evidence.md", "docs/warehouse/milestones/VL.1.2-colab-smoke.md", "docs/warehouse/milestones/VL.1.2-evidence.md", "docs/warehouse/milestones/S1-wave4-evidence.md", "docs/warehouse/milestones/S1-wave5-evidence.md", "docs/warehouse/milestones/S1-wave6-evidence.md"]
+    evidence_commit: "73e71e5092ca8aafa08c9d6daff1adc3f130c620"
+    decision_ref: "Spec §20.5 (PR #40 merge 73e71e50; B.1-B.5, ML.3, OP.2 DVC/FiftyOne/CVAT 2.87.0 live roundtrips, VL.1/VL.1.2 v2 Colab smoke, and VL.2 sampler all passed; 0 independent held-out test cameras carried in K.1)"
+    blocker: null
+    next_action: "S1 closed; complete human review in CVAT Jobs #2/#3 and ML.5/K.1 to unblock S2 and S3."
 
   - id: S2
     track: GATE
