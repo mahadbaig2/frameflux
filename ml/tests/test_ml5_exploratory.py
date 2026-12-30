@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import warnings
 import zipfile
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from ml.training.detection.ml5_colab_helpers import (
     CANONICAL_CLASSES,
     EXPLORATORY_SMOKE_CONFIG,
+    PINNED_PACKAGES,
+    apply_rfdetr_numpy_scalar_patch,
     create_exploratory_upload_archive,
     preflight_exploratory_bundle,
     prepare_rfdetr_coco_view,
@@ -106,6 +111,9 @@ def test_exploratory_preflight_and_prepare_excludes_ignore_unknown(tmp_path: Pat
     prep = prepare_rfdetr_coco_view(bundle, prepared)
     assert prep["excluded_annotations"]["train"] == {"unknown": 1, "ignore": 1}
     assert prep["excluded_annotations"]["valid"] == {}
+    assert prep["rfdetr_test_loader"] == {"source": "valid", "evaluation_enabled": False}
+    assert (prepared / "test" / "_annotations.coco.json").is_file()
+    assert (prepared / "test" / "grp_smartspaces_026_cam0_Camera_0000_f000000.jpg").is_file()
 
     cleaned_train = json.loads((prepared / "train" / "_annotations.coco.json").read_text(encoding="utf-8"))
     cat_names = [c["name"] for c in cleaned_train["categories"]]
@@ -198,10 +206,61 @@ def test_exploratory_preflight_rejects_missing_valid_image_and_empty_valid_anns(
     assert "0 usable canonical annotations" in msg
 
 
+def _load_temp_module(path: Path, name: str):
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_apply_rfdetr_numpy_scalar_patch(tmp_path: Path) -> None:
+    fake_path = tmp_path / "fake_rfdetr_engine.py"
+    fake_path.write_text(
+        "import numpy as np\n"
+        "def coco_extended_metrics(iou_thrs):\n"
+        "    iou50_idx = int(np.argwhere(np.isclose(iou_thrs, 0.50)))\n"
+        "    return iou50_idx\n",
+        encoding="utf-8",
+    )
+    fake_engine = _load_temp_module(fake_path, "fake_rfdetr_engine")
+    iou_thrs = np.linspace(0.50, 0.95, 10)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        try:
+            fake_engine.coco_extended_metrics(iou_thrs)
+        except TypeError:
+            pass
+        else:
+            assert any(issubclass(w.category, DeprecationWarning) for w in caught)
+
+    first = apply_rfdetr_numpy_scalar_patch(fake_engine)
+    assert first["active"] is True
+    assert first["already_compatible"] is False
+    with warnings.catch_warnings(record=True) as post_caught:
+        warnings.simplefilter("error", DeprecationWarning)
+        assert fake_engine.coco_extended_metrics(iou_thrs) == 0
+        assert not post_caught
+
+    second = apply_rfdetr_numpy_scalar_patch(fake_engine)
+    assert second["active"] is False
+    assert second["already_compatible"] is True
+
+    unexpected_path = tmp_path / "unexpected_rfdetr_engine.py"
+    unexpected_path.write_text("def coco_extended_metrics(iou_thrs):\n    return 0\n", encoding="utf-8")
+    unexpected_engine = _load_temp_module(unexpected_path, "unexpected_rfdetr_engine")
+    with pytest.raises(RuntimeError, match=r"Unexpected rfdetr\.engine\.coco_extended_metrics"):
+        apply_rfdetr_numpy_scalar_patch(unexpected_engine)
+
+
 def test_notebooks_separation_and_exploratory_config() -> None:
     assert EXPLORATORY_SMOKE_CONFIG["release_eligible"] is False
     assert EXPLORATORY_SMOKE_CONFIG["human_reviewed_pallet_labels"] is False
     assert EXPLORATORY_SMOKE_CONFIG["registry_target"] is None
+    assert "rfdetr[onnxexport]==1.2.1" in PINNED_PACKAGES
+    assert "transformers==4.51.3" in PINNED_PACKAGES
+    assert "peft==0.15.2" in PINNED_PACKAGES
+    assert "onnx==1.18.0" in PINNED_PACKAGES
 
     repo_root = Path(__file__).resolve().parents[2]
     release_nb_text = (repo_root / "ml" / "notebooks" / "ml5_rfdetr_nano_train.ipynb").read_text(encoding="utf-8")
@@ -212,6 +271,11 @@ def test_notebooks_separation_and_exploratory_config() -> None:
     exp_nb_text = json.dumps(exp_nb)
     assert "preflight_exploratory_bundle" in exp_nb_text
     assert "prepare_rfdetr_coco_view" in exp_nb_text
+    assert "apply_rfdetr_numpy_scalar_patch" in exp_nb_text
+    assert "torchaudio" in exp_nb_text
+    assert "from rfdetr import RFDETRNano" in exp_nb_text
+    assert "run_test=False" in exp_nb_text
+    assert "exploratory_ml5_bundle.zip" in exp_nb_text
     assert EXPLORATORY_SMOKE_CONFIG["evidence_bundle_name"] == "ml5_exploratory_evidence_bundle.zip"
     assert "evidence_bundle_name" in exp_nb_text
     assert "exploratory_smoke" in exp_nb_text
