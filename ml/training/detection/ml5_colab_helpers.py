@@ -1,4 +1,4 @@
-"""Shared RF-DETR Nano config and exploratory Colab preflight helpers.
+"""Shared RF-DETR Nano config and Colab preflight helpers.
 
 This module keeps the release-grade ML.5 workflow (which requires
 ``human_reviewed_pallet_labels is True``) strictly separate from the
@@ -16,6 +16,7 @@ import math
 import os
 import shutil
 import sys
+import warnings
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -97,6 +98,17 @@ EXPLORATORY_SMOKE_CONFIG: dict[str, Any] = {
     "output_drive_dir": "/content/drive/MyDrive/frameflux-ml5-exploratory/runs/rfdetr_nano_exploratory_smoke_v1",
     "onnx_filename": "rfdetr_nano_warehouse_exploratory.onnx",
     "evidence_bundle_name": "ml5_exploratory_evidence_bundle.zip",
+}
+
+RELEASE_CONFIG: dict[str, Any] = {
+    **RELEASE_BASE_CONFIG,
+    "run_mode": "release",
+    "release_eligible": True,
+    "human_reviewed_pallet_labels": True,
+    "registry_target": "ml/registry/detector_release.yaml",
+    "output_drive_dir": "/content/drive/MyDrive/frameflux-ml5/runs/rfdetr_nano_v1",
+    "onnx_filename": "rfdetr_nano_warehouse_v1.onnx",
+    "evidence_bundle_name": "ml5_release_evidence_bundle.zip",
 }
 
 IMAGE_EXTENSIONS: frozenset[str] = frozenset({".jpg", ".jpeg", ".png"})
@@ -245,23 +257,27 @@ def _validate_coco_split(
     }
 
 
-def preflight_exploratory_bundle(dataset_dir: str | Path) -> dict[str, Any]:
-    """Run strict preflight checks on an exploratory ML.5 COCO bundle.
+def _preflight_bundle(dataset_dir: str | Path, *, run_mode: str) -> dict[str, Any]:
+    """Run strict preflight checks on an ML.5 COCO bundle for the given run_mode."""
+    if run_mode not in {"exploratory_smoke", "release"}:
+        raise ValueError(f"Unsupported run_mode={run_mode!r}; expected 'exploratory_smoke' or 'release'")
 
-    Raises ``ValueError`` if any governance, leakage, layout, or data integrity
-    check fails. Returns a machine-readable preflight summary dict on success.
-    """
+    is_release = run_mode == "release"
+    clearance_filename = "dataset_clearance.json" if is_release else "exploratory_clearance.json"
+    expected_human_reviewed = is_release
+    error_prefix = "RELEASE PREFLIGHT FAILED" if is_release else "EXPLORATORY PREFLIGHT FAILED"
+
     root = Path(dataset_dir)
     errors: list[str] = []
 
     if not root.exists() or not root.is_dir():
-        raise ValueError(f"Exploratory dataset bundle directory not found: {root}")
+        raise ValueError(f"Dataset bundle directory not found: {root}")
 
-    clearance_path = root / "exploratory_clearance.json"
+    clearance_path = root / clearance_filename
     if not clearance_path.exists():
         raise ValueError(
-            f"Missing exploratory_clearance.json in {root}; "
-            "exploratory notebook requires explicit exploratory clearance metadata"
+            f"Missing {clearance_filename} in {root}; "
+            f"{run_mode} notebook requires explicit clearance metadata"
         )
 
     try:
@@ -269,20 +285,27 @@ def preflight_exploratory_bundle(dataset_dir: str | Path) -> dict[str, Any]:
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f"Failed to parse {clearance_path}: {exc}") from exc
 
-    if clearance.get("human_reviewed_pallet_labels") is not False:
-        errors.append(
-            "exploratory_clearance.json must explicitly preserve "
-            "human_reviewed_pallet_labels == False (got "
-            f"{clearance.get('human_reviewed_pallet_labels')!r}); use the release notebook for human-reviewed runs"
-        )
+    if clearance.get("human_reviewed_pallet_labels") is not expected_human_reviewed:
+        if is_release:
+            errors.append(
+                "dataset_clearance.json must record human_reviewed_pallet_labels == True "
+                f"(got {clearance.get('human_reviewed_pallet_labels')!r}); "
+                "use ml5_rfdetr_nano_exploratory.ipynb for unreviewed smoke runs"
+            )
+        else:
+            errors.append(
+                "exploratory_clearance.json must explicitly preserve "
+                "human_reviewed_pallet_labels == False (got "
+                f"{clearance.get('human_reviewed_pallet_labels')!r}); use the release notebook for human-reviewed runs"
+            )
     if clearance.get("cvat_credentials_included", True) is not False:
         errors.append("CVAT credentials must NOT be included (cvat_credentials_included must be False)")
-    if clearance.get("agent_reviewed") is not True:
+    if not is_release and clearance.get("agent_reviewed") is not True:
         errors.append("exploratory_clearance.json must record agent_reviewed == True")
     if clearance.get("zero_warehouse_027_verified") is not True:
-        errors.append("exploratory_clearance.json must record zero_warehouse_027_verified == True")
+        errors.append(f"{clearance_filename} must record zero_warehouse_027_verified == True")
     if clearance.get("split_independence_verified") is not True:
-        errors.append("exploratory_clearance.json must record split_independence_verified == True")
+        errors.append(f"{clearance_filename} must record split_independence_verified == True")
     if clearance.get("unknown_label_policy") != EXPECTED_UNKNOWN_POLICY:
         errors.append(
             f"unknown_label_policy must be {EXPECTED_UNKNOWN_POLICY!r}, "
@@ -325,13 +348,13 @@ def preflight_exploratory_bundle(dataset_dir: str | Path) -> dict[str, Any]:
 
     if errors:
         bullet_list = "\n - ".join(errors)
-        raise ValueError(f"EXPLORATORY PREFLIGHT FAILED ({len(errors)} issue(s)):\n - {bullet_list}")
+        raise ValueError(f"{error_prefix} ({len(errors)} issue(s)):\n - {bullet_list}")
 
     return {
         "status": "ACCEPTED",
-        "run_mode": "exploratory_smoke",
-        "release_eligible": False,
-        "human_reviewed_pallet_labels": False,
+        "run_mode": run_mode,
+        "release_eligible": is_release,
+        "human_reviewed_pallet_labels": expected_human_reviewed,
         "dataset_dir": str(root),
         "train_recording_groups": sorted(train_groups),
         "val_recording_groups": sorted(val_groups),
@@ -346,6 +369,25 @@ def preflight_exploratory_bundle(dataset_dir: str | Path) -> dict[str, Any]:
     }
 
 
+def preflight_exploratory_bundle(dataset_dir: str | Path) -> dict[str, Any]:
+    """Run strict preflight checks on an exploratory ML.5 COCO bundle.
+
+    Raises ``ValueError`` if any governance, leakage, layout, or data integrity
+    check fails. Returns a machine-readable preflight summary dict on success.
+    """
+    return _preflight_bundle(dataset_dir, run_mode="exploratory_smoke")
+
+
+def preflight_release_bundle(dataset_dir: str | Path) -> dict[str, Any]:
+    """Run strict preflight checks on a human-reviewed release ML.5 COCO bundle.
+
+    Requires ``dataset_clearance.json`` with ``human_reviewed_pallet_labels == True``,
+    ``split_independence_verified == True``, ``zero_warehouse_027_verified == True``,
+    ``cvat_credentials_included == False``, and valid non-leaking COCO splits.
+    """
+    return _preflight_bundle(dataset_dir, run_mode="release")
+
+
 def _link_or_copy(src: Path, dst: Path) -> None:
     """Create a symlink/hardlink when possible, otherwise copy the file."""
     if dst.exists():
@@ -356,12 +398,26 @@ def _link_or_copy(src: Path, dst: Path) -> None:
         shutil.copy2(src, dst)
 
 
+def _bbox_intersection_area(box_a: list[float], box_b: list[float]) -> float:
+    """Return intersection area between two COCO [x, y, w, h] bounding boxes."""
+    ax1, ay1, aw, ah = box_a
+    bx1, by1, bw, bh = box_b
+    ix1 = max(ax1, bx1)
+    iy1 = max(ay1, by1)
+    ix2 = min(ax1 + aw, bx1 + bw)
+    iy2 = min(ay1 + ah, by1 + bh)
+    if ix2 <= ix1 or iy2 <= iy1:
+        return 0.0
+    return (ix2 - ix1) * (iy2 - iy1)
+
+
 def prepare_rfdetr_coco_view(
     dataset_dir: str | Path,
     prepared_dir: str | Path,
     *,
     mask_ignored_regions: bool = False,
     create_loader_test_split: bool = True,
+    run_mode: str = "exploratory_smoke",
 ) -> dict[str, Any]:
     """Build a clean RF-DETR COCO view excluding ``ignore`` and ``unknown`` labels.
 
@@ -370,14 +426,18 @@ def prepare_rfdetr_coco_view(
     trainable classes, while preserving the raw bundle untouched. Because
     ``rfdetr==1.2.1`` has no spatial ignore-region loss mask, setting
     ``mask_ignored_regions=True`` fills ``ignore``/``unknown`` bboxes in
-    ``train`` images with neutral ImageNet mean gray ``(124, 116, 104)`` so
-    unannotated rack bays are not treated as hard background negatives.
+    ``train`` images with neutral ImageNet mean gray ``(124, 116, 104)`` while
+    restoring any overlapping retained positive box pixels so positive
+    instances are never erased.
 
     When ``create_loader_test_split=True``, copies ``valid/`` to ``test/``
     because ``rfdetr==1.2.1`` constructs the ``test`` dataloader even when
     ``run_test=False``. ``Warehouse_027`` is never included.
     """
-    report = preflight_exploratory_bundle(dataset_dir)
+    report = _preflight_bundle(dataset_dir, run_mode=run_mode)
+    is_release = run_mode == "release"
+    clearance_filename = "dataset_clearance.json" if is_release else "exploratory_clearance.json"
+    prep_manifest_filename = "release_prep_manifest.json" if is_release else "exploratory_prep_manifest.json"
     src_root = Path(dataset_dir)
     dst_root = Path(prepared_dir)
     if dst_root.exists():
@@ -391,6 +451,7 @@ def prepare_rfdetr_coco_view(
     name_to_canonical_id = {c["name"]: c["id"] for c in canonical_cats}
 
     excluded_summary: dict[str, dict[str, int]] = {}
+    ignore_positive_overlaps: list[dict[str, Any]] = []
     for split_name in ("train", "valid"):
         src_split = src_root / split_name
         dst_split = dst_root / split_name
@@ -405,6 +466,7 @@ def prepare_rfdetr_coco_view(
         kept_anns: list[dict[str, Any]] = []
         excluded_counts: dict[str, int] = {}
         ignored_boxes_by_img: dict[int, list[list[float]]] = {}
+        kept_anns_by_img: dict[int, list[tuple[dict[str, Any], str]]] = {}
         for ann in coco["annotations"]:
             cname = src_cat_names[ann["category_id"]]
             if cname in EXCLUDED_EVAL_CATEGORIES:
@@ -417,6 +479,7 @@ def prepare_rfdetr_coco_view(
             new_ann = dict(ann)
             new_ann["category_id"] = name_to_canonical_id[cname]
             kept_anns.append(new_ann)
+            kept_anns_by_img.setdefault(ann["image_id"], []).append((new_ann, cname))
 
         if mask_ignored_regions and split_name == "train" and ignored_boxes_by_img:
             from PIL import Image, ImageDraw
@@ -424,22 +487,60 @@ def prepare_rfdetr_coco_view(
             img_by_id = {img["id"]: img["file_name"] for img in coco["images"]}
             for img_id, boxes in ignored_boxes_by_img.items():
                 fname = img_by_id[img_id]
+                pos_entries = kept_anns_by_img.get(img_id, [])
+                for pos_ann, pos_cname in pos_entries:
+                    pos_box = pos_ann["bbox"]
+                    pos_area = pos_box[2] * pos_box[3]
+                    if pos_area <= 0:
+                        continue
+                    for ign_box in boxes:
+                        inter_area = _bbox_intersection_area(ign_box, pos_box)
+                        if inter_area > 0:
+                            coverage = inter_area / pos_area
+                            ignore_positive_overlaps.append(
+                                {
+                                    "image_id": img_id,
+                                    "file_name": fname,
+                                    "annotation_id": pos_ann["id"],
+                                    "category": pos_cname,
+                                    "coverage_ratio": round(coverage, 4),
+                                }
+                            )
+                            warnings.warn(
+                                f"Ignored box overlaps positive {pos_cname!r} annotation "
+                                f"id={pos_ann['id']} in {fname} (coverage={coverage:.2%}); "
+                                "preserving positive box pixels during masking.",
+                                UserWarning,
+                                stacklevel=2,
+                            )
+
                 dst_img = dst_split / fname
                 # Replace hardlink/copy with a masked copy so raw bundle is untouched.
                 if dst_img.exists():
                     dst_img.unlink()
                 with Image.open(src_split / fname) as im:
-                    rgb = im.convert("RGB")
+                    rgb_orig = im.convert("RGB")
+                    rgb = rgb_orig.copy()
                     draw = ImageDraw.Draw(rgb)
                     for x, y, w, h in boxes:
                         draw.rectangle([x, y, x + w, y + h], fill=(124, 116, 104))
+                    # Restore original pixels inside retained positive boxes so masking never erases them.
+                    img_w, img_h = rgb_orig.size
+                    for pos_ann, _ in pos_entries:
+                        px, py, pw, ph = pos_ann["bbox"]
+                        x0 = max(0, math.floor(px))
+                        y0 = max(0, math.floor(py))
+                        x1 = min(img_w, math.ceil(px + pw))
+                        y1 = min(img_h, math.ceil(py + ph))
+                        if x1 > x0 and y1 > y0:
+                            rgb.paste(rgb_orig.crop((x0, y0, x1, y1)), (x0, y0))
                     rgb.save(dst_img)
 
         cleaned_coco = {
             "info": {
                 **(coco.get("info") or {}),
-                "frameflux_run_mode": "exploratory_smoke",
-                "human_reviewed_pallet_labels": False,
+                "frameflux_run_mode": run_mode,
+                "human_reviewed_pallet_labels": is_release,
                 "excluded_non_trainable_annotations": excluded_counts,
             },
             "licenses": coco.get("licenses") or [],
@@ -453,8 +554,8 @@ def prepare_rfdetr_coco_view(
         excluded_summary[split_name] = excluded_counts
 
     shutil.copy2(
-        src_root / "exploratory_clearance.json",
-        dst_root / "exploratory_clearance.json",
+        src_root / clearance_filename,
+        dst_root / clearance_filename,
     )
     rfdetr_test_loader: dict[str, Any] | None = None
     if create_loader_test_split:
@@ -467,22 +568,23 @@ def prepare_rfdetr_coco_view(
     prep_manifest = {
         "schema_version": 1,
         "generated_at": datetime.now(UTC).isoformat(),
-        "run_mode": "exploratory_smoke",
-        "release_eligible": False,
-        "human_reviewed_pallet_labels": False,
+        "run_mode": run_mode,
+        "release_eligible": is_release,
+        "human_reviewed_pallet_labels": is_release,
         "policy": "excluded_ignore_and_unknown_from_loss_and_eval_never_treated_as_verified_negative",
         "rfdetr_ignore_limitation": (
             "rfdetr==1.2.1 ConvertCoco drops iscrowd=1 and has no spatial ignore-region loss mask; "
             "ignore/unknown categories are removed from COCO JSON and train bboxes are pixel-masked "
-            "when mask_ignored_regions=True (exploratory smoke limitation only)."
+            "when mask_ignored_regions=True (while preserving overlapping positive box pixels)."
         ),
         "mask_ignored_regions": mask_ignored_regions,
+        "ignore_positive_overlaps": ignore_positive_overlaps,
         "canonical_classes": list(CANONICAL_CLASSES),
         "excluded_annotations": excluded_summary,
         "preflight": report,
         "rfdetr_test_loader": rfdetr_test_loader,
     }
-    (dst_root / "exploratory_prep_manifest.json").write_text(
+    (dst_root / prep_manifest_filename).write_text(
         json.dumps(prep_manifest, indent=2), encoding="utf-8"
     )
     return prep_manifest
@@ -561,23 +663,34 @@ def create_exploratory_upload_archive(
 
 def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Preflight and optionally prepare/archive an exploratory ML.5 COCO bundle."
+        description="Preflight and optionally prepare/archive an ML.5 COCO bundle."
     )
-    parser.add_argument("--bundle-dir", required=True, help="Path to exploratory_ml5_bundle")
+    parser.add_argument("--bundle-dir", required=True, help="Path to COCO bundle directory")
+    parser.add_argument(
+        "--mode",
+        choices=("exploratory_smoke", "release"),
+        default="exploratory_smoke",
+        help="Preflight mode: exploratory_smoke or release (default: exploratory_smoke)",
+    )
     parser.add_argument("--prepare-dir", help="Optional output path for cleaned RF-DETR COCO view")
-    parser.add_argument("--archive-zip", help="Optional output zip path for Colab upload")
+    parser.add_argument("--archive-zip", help="Optional output zip path for Colab upload (exploratory_smoke only)")
     args = parser.parse_args(argv)
 
     try:
-        report = preflight_exploratory_bundle(args.bundle_dir)
+        report = _preflight_bundle(args.bundle_dir, run_mode=args.mode)
         print(
-            f"PREFLIGHT ACCEPTED (exploratory_smoke): "
+            f"PREFLIGHT ACCEPTED ({args.mode}): "
             f"train={report['train_images']} imgs/{report['train_trainable_annotations']} anns, "
             f"valid={report['valid_images']} imgs/{report['valid_trainable_annotations']} anns, "
             f"human_reviewed_pallet_labels={report['human_reviewed_pallet_labels']}"
         )
         if args.prepare_dir:
-            prep = prepare_rfdetr_coco_view(args.bundle_dir, args.prepare_dir)
+            prep = prepare_rfdetr_coco_view(
+                args.bundle_dir,
+                args.prepare_dir,
+                mask_ignored_regions=True,
+                run_mode=args.mode,
+            )
             print(f"Prepared RF-DETR COCO view at {args.prepare_dir}: excluded={prep['excluded_annotations']}")
         if args.archive_zip:
             out_zip = create_exploratory_upload_archive(args.bundle_dir, args.archive_zip)
