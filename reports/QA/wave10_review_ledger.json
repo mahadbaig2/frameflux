@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "milestone": "Wave 10 QA Audit",
+  "qa_reviewer": "subagent-dqa",
+  "reviewed_at_utc": "2026-12-30T23:12:00Z",
+  "baseline_branch": "origin/dev",
+  "baseline_sha": "1872f3319f073b712921a2f3079e831f1d48987e",
+  "human_reviewed": false,
+  "human_reviewed_pallet_labels": false,
+  "human_reviewed_frames": 0,
+  "splits_manifest_version": "1.0.0",
+  "splits_manifest_frozen": false,
+  "zero_warehouse_027_in_train_val": true,
+  "splits": {
+    "train_val_ml5": {
+      "author": "subagent-c",
+      "qa_reviewer": "subagent-dqa",
+      "qa_wave10_verified": true,
+      "status": "verified_pending_human_review",
+      "human_reviewed": false,
+      "human_reviewed_pallet_labels": false,
+      "human_reviewed_frames": 0,
+      "bundle_path": "%TEMP%\\frameflux-cvat-pilot\\release_candidate_ml5_bundle_v1",
+      "bundle_zip_sha256": "1b3bda4a7c34ac78b5a09568da24ae395506346e1ada50588c3cbfbe3a3e2e0",
+      "train_annotations_sha256": "f079fdbd6f0ef079deba85e3bc84597d3278161b01b41eb6a6bcbf78534064fa",
+      "valid_annotations_sha256": "b5000f95fdcbc91c7288a577b7fafefa8c9ba6de1eaeefb51d1b3329558e1a6c",
+      "bundle": {
+        "train_images": 1400,
+        "train_recording_groups": {
+          "grp_smartspaces_022": 800,
+          "grp_smartspaces_017": 600
+        },
+        "train_annotations": 9899,
+        "train_class_counts": {
+          "box": 2199,
+          "forklift": 1223,
+          "ignore": 106,
+          "pallet": 1797,
+          "pallet_truck": 600,
+          "person": 3849,
+          "unknown": 125
+        },
+        "valid_images": 12,
+        "valid_recording_groups": {
+          "grp_smartspaces_026_cam0": 8,
+          "grp_taltech_cam1": 4
+        },
+        "valid_annotations": 99,
+        "valid_class_counts": {
+          "box": 16,
+          "forklift": 12,
+          "ignore": 16,
+          "pallet": 40,
+          "person": 15
+        },
+        "missing_files": 0,
+        "small_non_ignore_lt_8px": 0,
+        "oob_boxes": 0,
+        "ignore_unknown_pos_overlaps_gt_0_5": 0,
+        "duplicate_boxes_iou_gt_0_85": {
+          "train": 1,
+          "valid": 0,
+          "note": "Minor upstream SmartSpaces person duplicate (id=5186 vs id=5189, IoU=0.863) in grp_smartspaces_022_Camera_0002_f007314.jpg; 0 pallet/box propagation duplicates."
+        },
+        "warehouse_027_images_in_train_or_valid": 0,
+        "visual_qa_overlays_inspected": 8,
+        "warehouse_022_visually_checked_frames": 25,
+        "warehouse_022_propagated_uninspected_frames": 775,
+        "valid_visually_checked_frames": 12
+      }
+    },
+    "heldout_test_k1_warehouse_027": {
+      "author": "subagent-dqa",
+      "qa_reviewer": "subagent-dqa",
+      "human_reviewed": false,
+      "reviewed": false,
+      "human_reviewed_frames": 0,
+      "packet_path": "%TEMP%\\frameflux-cvat-pilot\\exploratory_k1_packet\\k1_warehouse027_agent_reviewed_v1.json",
+      "packet_contract": "ml6_sequence_v1",
+      "annotation_revision": "agent-review-ml3-v1@wave7",
+      "counts": {
+        "sequences": 2,
+        "frames_total": 300,
+        "covered": 298,
+        "excluded": 2,
+        "gap": 0,
+        "tracks": 15,
+        "total_boxes": 2060,
+        "events": 1
+      },
+      "excluded_frames": [
+        {
+          "recording_id": "22222222-2222-4222-8222-222222220270",
+          "frame_index": 1440,
+          "recording_offset_us": 48000000,
+          "reason": "ambiguous_occlusion"
+        },
+        {
+          "recording_id": "22222222-2222-4222-8222-222222220271",
+          "frame_index": 1440,
+          "recording_offset_us": 48000000,
+          "reason": "ambiguous_occlusion"
+        }
+      ],
+      "zone_geometry_revision": 1,
+      "validator_result": {
+        "ready_for_heldout_run": false,
+        "detector_readiness_valid": true,
+        "detector_readiness_ready_opt_in_candidate": true,
+        "manifest_error_count": 3,
+        "manifest_error_reason": "unreviewed_annotations"
+      },
+      "open_cases_preserved": [
+        "wh027-c0-person-whitehoodie / ev-k1-1 (19,200,000 us, geometry_revision=1)",
+        "wh027-c0-person-greyhoodie (ambiguous, 24 boxes)",
+        "wh027-c1-person-yellow (occluded, 61 boxes)",
+        "Camera_0001 unboxed background persons (frames 12, 16, 17)",
+        "48s excluded frames (frame_index=1440, ambiguous_occlusion)"
+      ]
+    }
+  }
+}
