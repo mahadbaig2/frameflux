@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import inspect
 import json
 import math
 import os
@@ -21,10 +22,12 @@ from pathlib import Path
 from typing import Any
 
 PINNED_PACKAGES: tuple[str, ...] = (
-    "rfdetr==1.1.0",
+    "rfdetr[onnxexport]==1.2.1",
+    "transformers==4.51.3",
+    "peft==0.15.2",
     "torch==2.6.0",
     "torchvision==0.21.0",
-    "onnx==1.17.0",
+    "onnx==1.18.0",
     "onnxruntime==1.21.0",
     "supervision==0.25.1",
 )
@@ -358,16 +361,21 @@ def prepare_rfdetr_coco_view(
     prepared_dir: str | Path,
     *,
     mask_ignored_regions: bool = False,
+    create_loader_test_split: bool = True,
 ) -> dict[str, Any]:
     """Build a clean RF-DETR COCO view excluding ``ignore`` and ``unknown`` labels.
 
     Follows ``ml/configs/taxonomy.yaml``: ``ignore`` and ``unknown`` boxes are
     excluded from positive/negative loss and eval rather than turned into
     trainable classes, while preserving the raw bundle untouched. Because
-    ``rfdetr==1.1.0`` has no spatial ignore-region loss mask, setting
+    ``rfdetr==1.2.1`` has no spatial ignore-region loss mask, setting
     ``mask_ignored_regions=True`` fills ``ignore``/``unknown`` bboxes in
     ``train`` images with neutral ImageNet mean gray ``(124, 116, 104)`` so
     unannotated rack bays are not treated as hard background negatives.
+
+    When ``create_loader_test_split=True``, copies ``valid/`` to ``test/``
+    because ``rfdetr==1.2.1`` constructs the ``test`` dataloader even when
+    ``run_test=False``. ``Warehouse_027`` is never included.
     """
     report = preflight_exploratory_bundle(dataset_dir)
     src_root = Path(dataset_dir)
@@ -448,6 +456,14 @@ def prepare_rfdetr_coco_view(
         src_root / "exploratory_clearance.json",
         dst_root / "exploratory_clearance.json",
     )
+    rfdetr_test_loader: dict[str, Any] | None = None
+    if create_loader_test_split:
+        loader_placeholder = dst_root / "test"
+        shutil.copytree(dst_root / "valid", loader_placeholder, dirs_exist_ok=True)
+        if not (loader_placeholder / "_annotations.coco.json").is_file():
+            raise RuntimeError(f"Failed to create RF-DETR loader placeholder at {loader_placeholder}")
+        rfdetr_test_loader = {"source": "valid", "evaluation_enabled": False}
+
     prep_manifest = {
         "schema_version": 1,
         "generated_at": datetime.now(UTC).isoformat(),
@@ -456,7 +472,7 @@ def prepare_rfdetr_coco_view(
         "human_reviewed_pallet_labels": False,
         "policy": "excluded_ignore_and_unknown_from_loss_and_eval_never_treated_as_verified_negative",
         "rfdetr_ignore_limitation": (
-            "rfdetr==1.1.0 ConvertCoco drops iscrowd=1 and has no spatial ignore-region loss mask; "
+            "rfdetr==1.2.1 ConvertCoco drops iscrowd=1 and has no spatial ignore-region loss mask; "
             "ignore/unknown categories are removed from COCO JSON and train bboxes are pixel-masked "
             "when mask_ignored_regions=True (exploratory smoke limitation only)."
         ),
@@ -464,11 +480,57 @@ def prepare_rfdetr_coco_view(
         "canonical_classes": list(CANONICAL_CLASSES),
         "excluded_annotations": excluded_summary,
         "preflight": report,
+        "rfdetr_test_loader": rfdetr_test_loader,
     }
     (dst_root / "exploratory_prep_manifest.json").write_text(
         json.dumps(prep_manifest, indent=2), encoding="utf-8"
     )
     return prep_manifest
+
+
+def apply_rfdetr_numpy_scalar_patch(engine_module: Any | None = None) -> dict[str, Any]:
+    """Patch ``rfdetr.engine.coco_extended_metrics`` for NumPy 2.x scalar conversion.
+
+    ``rfdetr==1.2.1`` calls ``int(np.argwhere(np.isclose(iou_thrs, 0.50)))`` which
+    raises ``TypeError: only 0-dimensional arrays can be converted to Python scalars``
+    under NumPy 2.x. This helper scopes the replacement to that exact upstream
+    expression and reports whether the patch is active.
+    """
+    if engine_module is None:
+        import rfdetr.engine as engine_module  # type: ignore[import-not-found]
+
+    target_fn = engine_module.coco_extended_metrics
+    if getattr(target_fn, "_frameflux_numpy_scalar_patched", False):
+        return {
+            "active": False,
+            "already_compatible": True,
+            "detail": "rfdetr.engine.coco_extended_metrics already patched by FrameFlux",
+        }
+
+    old = "int(np.argwhere(np.isclose(iou_thrs, 0.50)))"
+    new = "np.argwhere(np.isclose(iou_thrs, 0.50)).item()"
+    source = inspect.getsource(target_fn)
+
+    if new in source:
+        return {
+            "active": False,
+            "already_compatible": True,
+            "detail": "rfdetr.engine.coco_extended_metrics already uses .item()",
+        }
+    if source.count(old) != 1:
+        raise RuntimeError(
+            "Unexpected rfdetr.engine.coco_extended_metrics implementation; "
+            "cannot safely apply NumPy 2.x scalar patch."
+        )
+
+    patched_source = source.replace(old, new)
+    exec(compile(patched_source, "<rfdetr-metrics-fix>", "exec"), vars(engine_module))
+    engine_module.coco_extended_metrics._frameflux_numpy_scalar_patched = True
+    return {
+        "active": True,
+        "already_compatible": False,
+        "detail": "Patched rfdetr.engine.coco_extended_metrics for NumPy 2.x scalar conversion (.item())",
+    }
 
 
 def create_exploratory_upload_archive(
