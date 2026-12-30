@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "milestone": "Wave 11 QA Audit",
+  "qa_reviewer": "subagent-dqa",
+  "reviewed_at_utc": "2026-12-30T23:50:00Z",
+  "baseline_branch": "origin/dev",
+  "baseline_sha": "20c9f230d3046d2ea6f68b8a46a34f64580ddc20",
+  "human_reviewed": false,
+  "human_reviewed_pallet_labels": false,
+  "human_reviewed_frames": 0,
+  "splits_manifest_version": "1.0.0",
+  "splits_manifest_frozen": false,
+  "zero_warehouse_027_in_train_val": true,
+  "splits": {
+    "train_val_ml5": {
+      "author": "subagent-c",
+      "qa_reviewer": "subagent-dqa",
+      "qa_wave11_verified": true,
+      "status": "verified_pending_human_review",
+      "human_reviewed": false,
+      "human_reviewed_pallet_labels": false,
+      "human_reviewed_frames": 0,
+      "bundle_path": "%TEMP%\\frameflux-cvat-pilot\\release_candidate_ml5_bundle_v2",
+      "bundle_zip_sha256": "9e898e71c66150187df688b0343e463b4c1b30861284b7dc199fe44d895cc38b",
+      "train_annotations_sha256": "77aa3f25fdb5f76db1277e41d467a4f63ea3e1c5ba8a77e5fc2c8d323e65bc62",
+      "valid_annotations_sha256": "b5000f95fdcbc91c7288a577b7fafefa8c9ba6de1eaeefb51d1b3329558e1a6c",
+      "batch_exports_v3_sha256": {
+        "batch_001": "973db14cef8b7f81df6bf2be318aafbaf2949aedbf6c7adc629c783c3c0bd8b6",
+        "batch_002": "280b4d540c03a70227adf5523f46ab564b54648677348630d654e00a81cb7953",
+        "batch_003": "9e211008aa1d1759a479da4c70ca001d3a44a153a7647585ab2c8afdee7f3603",
+        "batch_004": "dd900e93cb9d57cd969cf187c921bd067bea8be9f77d646f79d9ecbda2cd217f"
+      },
+      "bundle": {
+        "train_images": 1400,
+        "train_recording_groups": {
+          "grp_smartspaces_022": 800,
+          "grp_smartspaces_017": 600
+        },
+        "train_annotations": 9898,
+        "train_class_counts": {
+          "box": 2199,
+          "forklift": 1223,
+          "ignore": 106,
+          "pallet": 1797,
+          "pallet_truck": 600,
+          "person": 3848,
+          "unknown": 125
+        },
+        "valid_images": 12,
+        "valid_recording_groups": {
+          "grp_smartspaces_026_cam0": 8,
+          "grp_taltech_cam1": 4
+        },
+        "valid_annotations": 99,
+        "valid_class_counts": {
+          "box": 16,
+          "forklift": 12,
+          "ignore": 16,
+          "pallet": 40,
+          "person": 15
+        },
+        "missing_files": 0,
+        "small_non_ignore_lt_8px": 0,
+        "oob_boxes": 0,
+        "ignore_unknown_pos_overlaps_gt_0_5": 0,
+        "duplicate_boxes_iou_gt_0_85": {
+          "train": 0,
+          "valid": 0,
+          "note": "Wave 10 f007314 duplicate (id=5186 vs id=5189) resolved by retaining full-body id=5186 (batch_003 id=1555) and removing clipped id=5189 (batch_003 id=1558)."
+        },
+        "warehouse_027_images_in_train_or_valid": 0,
+        "visual_qa_samples_inspected": {
+          "f007314_fix_overlays": 2,
+          "all_26_dups_sheet": 1,
+          "batch_001_002_overlays": 5,
+          "batch_003_004_overlays": 4
+        }
+      },
+      "metadata_note": "dataset_clearance.json matches v2 (9,898 train / person 3,848); bundle-local review_ledger.json still carries Wave 10 person=3849 and batch_001..003 hashes (non-blocking for COCO training inputs)."
+    },
+    "heldout_test_k1_warehouse_027": {
+      "author": "subagent-dqa",
+      "qa_reviewer": "subagent-dqa",
+      "human_reviewed": false,
+      "reviewed": false,
+      "human_reviewed_frames": 0,
+      "packet_path": "%TEMP%\\frameflux-cvat-pilot\\exploratory_k1_packet\\k1_warehouse027_agent_reviewed_v1.json",
+      "packet_contract": "ml6_sequence_v1",
+      "annotation_revision": "agent-review-ml3-v1@wave7",
+      "counts": {
+        "sequences": 2,
+        "frames_total": 300,
+        "covered": 298,
+        "excluded": 2,
+        "gap": 0,
+        "tracks": 15,
+        "total_boxes": 2060,
+        "events": 1
+      },
+      "excluded_frames": [
+        {
+          "recording_id": "22222222-2222-4222-8222-222222220270",
+          "frame_index": 1440,
+          "recording_offset_us": 48000000,
+          "reason": "ambiguous_occlusion"
+        },
+        {
+          "recording_id": "22222222-2222-4222-8222-222222220271",
+          "frame_index": 1440,
+          "recording_offset_us": 48000000,
+          "reason": "ambiguous_occlusion"
+        }
+      ],
+      "zone_geometry_revision": 1,
+      "validator_result": {
+        "ready_for_heldout_run": false,
+        "detector_readiness_valid": true,
+        "detector_readiness_ready_opt_in_candidate": true,
+        "manifest_error_count": 3,
+        "manifest_error_reason": "unreviewed_annotations"
+      },
+      "open_cases_preserved": [
+        "wh027-c0-person-whitehoodie / ev-k1-1 (19,200,000 us, geometry_revision=1)",
+        "wh027-c0-person-greyhoodie (ambiguous, 24 boxes, verified in job3 f03/f04)",
+        "wh027-c1-person-yellow (occluded, 61 boxes, verified in job3 f12/f16)",
+        "Camera_0001 unboxed background persons (verified in job3 f12/f16)",
+        "48s excluded frames (frame_index=1440, ambiguous_occlusion)"
+      ]
+    }
+  }
+}
