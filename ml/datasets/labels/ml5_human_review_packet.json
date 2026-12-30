@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "milestone": "ML.5",
+  "gate": "S2",
+  "wave": "wave9",
+  "created_at": "2026-12-30T19:30:00Z",
+  "human_reviewed_pallet_labels": false,
+  "human_reviewed_frames": 0,
+  "release_eligible": false,
+  "warehouse_027_excluded": true,
+  "detector_release_registry_untouched": true,
+  "wave8_baseline": {
+    "bundle_path": "%TEMP%\\frameflux-cvat-pilot\\exploratory_ml5_bundle",
+    "archive_sha256": "3a71731b70aefd60085b8019869e27fe387c6c96a51efd9b9b9e513cb3b282a8",
+    "train_images": 1400,
+    "train_annotations": 7115,
+    "train_class_counts": {
+      "box": 12,
+      "forklift": 1223,
+      "ignore": 1294,
+      "pallet": 12,
+      "pallet_truck": 600,
+      "person": 3849,
+      "unknown": 125
+    },
+    "train_images_with_pallet": 5,
+    "train_images_with_box": 5,
+    "valid_images": 4,
+    "valid_annotations": 12,
+    "valid_class_counts": {
+      "forklift": 4,
+      "pallet": 8
+    },
+    "valid_recording_groups": [
+      "grp_smartspaces_026_cam0"
+    ]
+  },
+  "wave9_expanded_bundle": {
+    "bundle_path": "%TEMP%\\frameflux-cvat-pilot\\exploratory_ml5_bundle_v2",
+    "archive_path": "%TEMP%\\frameflux-cvat-pilot\\exploratory_ml5_bundle_v2.zip",
+    "archive_sha256": "9e03d2b40910073693fefce6a40352c57171230921469dda4bfdd1ce8524bf5e",
+    "train_images": 1400,
+    "train_annotations": 7140,
+    "train_trainable_annotations": 5736,
+    "train_class_counts": {
+      "box": 34,
+      "forklift": 1223,
+      "ignore": 1279,
+      "pallet": 30,
+      "pallet_truck": 600,
+      "person": 3849,
+      "unknown": 125
+    },
+    "train_images_with_pallet": 13,
+    "train_images_with_box": 13,
+    "valid_images": 8,
+    "valid_annotations": 51,
+    "valid_trainable_annotations": 51,
+    "valid_class_counts": {
+      "box": 16,
+      "forklift": 8,
+      "pallet": 16,
+      "person": 11
+    },
+    "valid_recording_groups": [
+      "grp_smartspaces_026_cam0"
+    ],
+    "agent_visually_reviewed_frames": 68,
+    "human_reviewed_frames": 0
+  },
+  "wave9_train_pallet_box_frames": [
+    "grp_smartspaces_022_Camera_0000_f000000.jpg",
+    "grp_smartspaces_022_Camera_0000_f000046.jpg",
+    "grp_smartspaces_022_Camera_0000_f006118.jpg",
+    "grp_smartspaces_022_Camera_0001_f000000.jpg",
+    "grp_smartspaces_022_Camera_0001_f000046.jpg",
+    "grp_smartspaces_022_Camera_0001_f003061.jpg",
+    "grp_smartspaces_022_Camera_0002_f000000.jpg",
+    "grp_smartspaces_022_Camera_0002_f000046.jpg",
+    "grp_smartspaces_022_Camera_0002_f000092.jpg",
+    "grp_smartspaces_022_Camera_0002_f001518.jpg",
+    "grp_smartspaces_022_Camera_0003_f000000.jpg",
+    "grp_smartspaces_022_Camera_0003_f000046.jpg",
+    "grp_smartspaces_022_Camera_0003_f000598.jpg"
+  ],
+  "wave9_valid_frames": [
+    "grp_smartspaces_026_cam0_Camera_0000_f000000.jpg",
+    "grp_smartspaces_026_cam0_Camera_0000_f000300.jpg",
+    "grp_smartspaces_026_cam0_Camera_0000_f000600.jpg",
+    "grp_smartspaces_026_cam0_Camera_0000_f000900.jpg",
+    "grp_smartspaces_026_cam0_Camera_0000_f001218.jpg",
+    "grp_smartspaces_026_cam0_Camera_0000_f001278.jpg",
+    "grp_smartspaces_026_cam0_Camera_0000_f001338.jpg",
+    "grp_smartspaces_026_cam0_Camera_0000_f001398.jpg"
+  ],
+  "remaining_release_gaps": [
+    {
+      "id": "GAP-1",
+      "area": "train_pallet_box_scale",
+      "detail": "Only 13 of 1,400 train frames have pallet/box labels (30 pallet, 34 box). Propagating static rack pallet/box templates in CVAT across batch_001..004 (795 Warehouse_022 frames, removing overlapping ignore boxes and checking dynamic occlusion) scales pallet/box to ~1,800+ instances each."
+    },
+    {
+      "id": "GAP-2",
+      "area": "valid_pallet_truck_coverage",
+      "detail": "grp_smartspaces_026_cam0 (Warehouse_026 Camera_0000) covers person, forklift, pallet, and box across 8 frames, but has 0 pallet_truck instances. Add cleared frames from grp_taltech_cam1 (Camera1.mp4, already in ALLOWED_VAL_GROUPS) or another cleared camera containing pallet_truck."
+    },
+    {
+      "id": "GAP-3",
+      "area": "release_notebook_ignore_handling",
+      "detail": "ml/notebooks/ml5_rfdetr_nano_train.ipynb Cell 8 passes DATASET_DIR directly to model.train() without calling prepare_rfdetr_coco_view(..., mask_ignored_regions=True). rfdetr==1.1.0 ConvertCoco only filters iscrowd=1, so CVAT ignore/unknown annotations (iscrowd=0) would be trained as positive classes unless filtered and pixel-masked before training."
+    },
+    {
+      "id": "GAP-4",
+      "area": "human_attestation",
+      "detail": "human_reviewed_pallet_labels remains false (0 human-reviewed frames). A qualified human reviewer must inspect and sign off before setting human_reviewed_pallet_labels: true in dataset_clearance.json and reviewed: true in ml/datasets/manifests/sources.yaml."
+    }
+  ],
+  "human_attestation_checklist": [
+    "Inspect sampled train pallet/box/ignore boxes across grp_smartspaces_022 (Camera_0000..0003) and grp_smartspaces_017 (Camera_0000..0002), confirming tight boxes and no unmasked unannotated rack bays treated as negatives.",
+    "Inspect all valid frames in grp_smartspaces_026_cam0 (and any added pallet_truck val frames), confirming all 5 target classes (person, forklift, pallet_truck, pallet, box) are covered and tight.",
+    "Verify 0 frames from grp_smartspaces_027 or grp_smartspaces_025 in train or valid.",
+    "Verify dataset_clearance.json sets human_reviewed_pallet_labels: true and cvat_credentials_included: false, and ml/datasets/manifests/sources.yaml records reviewed: true.",
+    "Ensure release notebook applies ignore/unknown exclusion + train-image pixel masking (prepare_rfdetr_coco_view logic) before RFDETRNano.train()."
+  ]
+}
